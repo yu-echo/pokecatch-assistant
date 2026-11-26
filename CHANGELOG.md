@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.5 — 2026-11-26（私人构建）
+
+- 资源基线更新至线上当前构建 `app.e2eb68ec8c.js` / 简体中文包 `lang-zh-Hans.be0c65fd1e.js`，物种表由 721 增至 727。
+- 构建脚本不再绑定混淆后的命名空间：`a.POKEDEX=` / `a.STATUS=` 等改为按属性名匹配，并新增 `extractLiteralEndingAtPattern` 处理 `STATUS=function(){const s={` 这类嵌套括号，修复新包内变量改名导致的提取失败。
+- 移除 `@updateURL` / `@downloadURL`：私人仓库没有可匿名访问的 raw 地址，保留它们会被上游 0.17.4 自动覆盖。
+- `@match` 增加 `https://pokecatch-online.app/*`，与 `.netlify.app` / `.pages.dev` 两个域名同等支持。
+- 无保活、无心跳：脚本零网络请求（全文无 `fetch` / `XMLHttpRequest` / `WebSocket`），只读 `localStorage` 存档并通过页面原生按钮操作。
+
 ## 0.17.4 — 未发布
 
 - 核验并更新官方资源基线至 `app.afa835c8d5.js`；简体中文语言包仍为 `lang-zh-Hans.db096ca203.js`。

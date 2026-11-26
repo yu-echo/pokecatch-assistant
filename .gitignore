@@ -3,3 +3,7 @@ node_modules/
 *.log
 .env
 
+
+# 构建用的游戏包（本地下载，不入库）
+app.*.js
+lang-*.js

@@ -77,17 +77,49 @@ function extractLiteralFromPattern(pattern, open, close) {
   throw new Error(`unterminated literal after pattern: ${pattern}`);
 }
 
+/**
+ * 与 extractLiteralFromPattern 相同，但字面量必须紧贴 pattern 末尾。
+ * 用于 `xxx.STATUS=function(){const s={` 这种「括号前面还有嵌套括号」的标记，
+ * 否则会错误地截到函数体而不是对象字面量。
+ */
+function extractLiteralEndingAtPattern(pattern, open, close) {
+  const match = bundle.match(pattern);
+  if (!match || match.index == null) throw new Error(`pattern not found: ${pattern}`);
+  const literalStart = match.index + match[0].length - 1;
+  if (bundle[literalStart] !== open) throw new Error(`pattern does not end at "${open}": ${pattern}`);
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  for (let i = literalStart; i < bundle.length; i += 1) {
+    const char = bundle[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (char === open) depth += 1;
+    else if (char === close && --depth === 0) return bundle.slice(literalStart, i + 1);
+  }
+  throw new Error(`unterminated literal ending at pattern: ${pattern}`);
+}
+
 function evaluateLiteral(source, args = {}) {
   return Function(...Object.keys(args), `"use strict"; return (${source});`)(...Object.values(args));
 }
 
-const pokedex = evaluateLiteral(extractLiteral("a.POKEDEX=[", "[", "]"));
-const moves = evaluateLiteral(extractLiteral("a.MOVES={", "{", "}"));
-const evolutions = evaluateLiteral(extractLiteral("a.EVOLUTIONS={", "{", "}"));
-const statusMoves = evaluateLiteral(extractLiteral("a.STATUS=function(){const t={", "{", "}"));
-const typeChart = evaluateLiteral(extractLiteral("a.TYPE_CHART={", "{", "}"));
-const encounters = evaluateLiteral(extractLiteral("a.ENCOUNTERS={", "{", "}"));
-const habitats = evaluateLiteral(extractLiteral("a.HABITATS={", "{", "}"));
+// 标记只按属性名匹配，不绑定混淆后的命名空间变量（a./s./i. 每次构建都会变）
+const pokedex = evaluateLiteral(extractLiteralEndingAtPattern(/\.POKEDEX=\[/, "[", "]"));
+const moves = evaluateLiteral(extractLiteralEndingAtPattern(/\.MOVES=\{/, "{", "}"));
+const evolutions = evaluateLiteral(extractLiteralEndingAtPattern(/\.EVOLUTIONS=\{/, "{", "}"));
+const statusMoves = evaluateLiteral(extractLiteralEndingAtPattern(/\.STATUS=function\(\)\{const [A-Za-z_$][\w$]*=\{/, "{", "}"));
+const typeChart = evaluateLiteral(extractLiteralEndingAtPattern(/\.TYPE_CHART=\{/, "{", "}"));
+const encounters = evaluateLiteral(extractLiteralEndingAtPattern(/\.ENCOUNTERS=\{/, "{", "}"));
+const habitats = evaluateLiteral(extractLiteralEndingAtPattern(/\.HABITATS=\{/, "{", "}"));
 const weather = evaluateLiteral(extractLiteral("WEATHER:{", "{", "}"));
 const roamingWeather = evaluateLiteral(extractLiteral("MIN_LEVEL:100,WEATHER:{", "{", "}"));
 const roamingGroups = evaluateLiteral(extractLiteral("ROAMING:{GROUPS:[", "[", "]"));

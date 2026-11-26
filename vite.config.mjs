@@ -47,11 +47,12 @@ export default defineConfig({
       userscript: {
         name: "Dev: PokeCatch Assistant / 全图鉴与推图助手",
         namespace: "local.pokecatch.assistant.dev",
-        version: "0.17.4",
+        version: "0.17.5",
         description: "Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。",
         match: [
           "https://pokecatch-online.netlify.app/*",
           "https://pokecatch-online.pages.dev/*",
+          "https://pokecatch-online.app/*",
         ],
         "run-at": "document-idle",
         grant: ["GM_notification"],

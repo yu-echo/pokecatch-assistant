@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/stdAri/pokecatch-assistant/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/stdAri/pokecatch-assistant/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="CHANGELOG.md"><img alt="Version 0.17.4" src="https://img.shields.io/badge/version-0.17.4-blue"></a>
+  <a href="CHANGELOG.md"><img alt="Version 0.17.5" src="https://img.shields.io/badge/version-0.17.5-blue"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Tampermonkey userscript" src="https://img.shields.io/badge/Tampermonkey-userscript-00485b?logo=tampermonkey">
   <img alt="Simplified Chinese and English" src="https://img.shields.io/badge/UI-简体中文%20%7C%20English-7c3aed">
@@ -18,7 +18,7 @@
 <p>
   <a href="#中文">中文</a> ·
   <a href="#english">English</a> ·
-  <a href="https://raw.githubusercontent.com/stdAri/pokecatch-assistant/main/dist/pokecatch-assistant.user.js"><strong>🚀 一键安装</strong></a> ·
+  <a href="#安装私人版"><strong>🚀 安装</strong></a> ·
   <a href="CHANGELOG.md">📋 更新日志</a>
 </p>
 
@@ -26,6 +26,12 @@
 
 > [!WARNING]
 > 当前为实验性 Beta。它是玩家制作的非官方工具，与 Poke'Catch 作者、Nintendo、Game Freak、Creatures 或 The Pokémon Company 无关。
+
+> [!NOTE]
+> **本仓库是私人构建（yu-echo/pokecatch-assistant）**，非上游官方发布。相对上游 0.17.4 的差异只有四条：
+> 资源基线跟到线上当前构建 `app.e2eb68ec8c`；构建脚本按属性名匹配、不再绑定混淆命名空间；
+> 去掉 `@updateURL`/`@downloadURL`（私人仓库无法匿名拉取，避免被上游版本覆盖）；`@match` 增加 `pokecatch-online.app`。
+> 代码里没有任何保活/心跳/联网逻辑，原作者与许可（MIT）见 `LICENSE` 与上游仓库。
 
 ---
 
@@ -71,7 +77,17 @@
 
 固定地点使用你当前保存的专属队伍。挑战时可以点「手动换队」，调整后随游戏下一次整队生效。同一队伍连败三场后，助手才根据已启用的候选池、有效 BST 和出战规则自动轮换，并优先参考游戏的「最常选用」成员。对战塔船票、蛋和世界首领奖励仍按游戏各自的流程获取。
 
-### 🚀 安装
+### 🚀 安装（私人版）
+
+私人仓库的 raw 地址需要令牌，Tampermonkey 拉不到，所以不要用 `@updateURL` 自动更新，改用下面任一方式：
+
+1. **粘贴**：打开 Tampermonkey → 添加新脚本 → 清空 → 粘贴 `dist/pokecatch-assistant.user.js` 全文 → 保存。
+2. **本地服务器**：在仓库根目录 `python -m http.server 8765`，浏览器打开 `http://127.0.0.1:8765/dist/pokecatch-assistant.user.js`，Tampermonkey 会弹安装页。
+3. **拖拽**：把 `dist/pokecatch-assistant.user.js` 直接拖进浏览器窗口。
+
+升级时重复同一动作即可（新版会覆盖旧版，设置保存在 `pca.settings.v1`，不会丢）。
+
+### 🚀 安装（上游公开版）
 
 日常游玩请使用 GitHub 稳定版。它完整保存在 Tampermonkey 中，刷新页面或重启浏览器都不依赖本地开发服务。
 
@@ -93,6 +109,26 @@
 - 不替换随机数，不伪造捕获结果，不访问身份令牌，不调用云端存档接口。
 - 自动操作采用随机节流；这用于降低连续操作频率，不代表绕过游戏平台规则。
 - 未知游戏资源版本会显示警告并继续运行；关键 DOM 或存档结构不兼容时安全暂停并显示诊断。
+
+### 🔄 跟进游戏新版本（私人版日常）
+
+游戏几乎每天换混淆包，资源基线过期时面板会提示「未知版本」。三步跟到最新：
+
+```bash
+# 1. 看线上当前构建号
+curl -s https://pokecatch-online.pages.dev/boot.js | grep -o "app\.[a-z0-9]*\.js\|lang-zh-Hans\.[a-z0-9]*\.js"
+
+# 2. 下载（换成上一步得到的文件名）
+curl -O https://pokecatch-online.pages.dev/bundle/app.e2eb68ec8c.js
+curl -O https://pokecatch-online.pages.dev/bundle/lang-zh-Hans.be0c65fd1e.js
+
+# 3. 重建 + 自检
+node scripts/build.mjs app.e2eb68ec8c.js lang-zh-Hans.be0c65fd1e.js
+npm test && npm run check
+```
+
+`npm test` 里 `generated data matches the inspected game build` 会核对 build 号与物种数；官方新增形态时把预期值一并更新即可。
+构建脚本按属性名（`.POKEDEX=`、`.STATUS=`）匹配，不再绑定 `a./s./i.` 这类混淆变量，小版本更新通常不用改代码。
 
 ### 🧑‍💻 开发与验证
 
