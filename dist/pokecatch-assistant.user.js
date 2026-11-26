@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.17.5
+// @version      0.18.0
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.17.5";
+  const VERSION = "0.18.0";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "7acad22262", "021c85dbba", "6e45170313"]);
@@ -53,9 +53,24 @@
   const TEXT = {
     zh: {
       assistant: "PokéCatch 助手", auto: "跟随游戏", expand: "打开助手", collapse: "关闭", floatWindow: "浮动窗口", dockWindow: "回到顶部", progress: "进度",
-      pushTab: "推图", collectTab: "收集", trainingTab: "培养", teamTab: "阵容", berriesTab: "果子", diagnosticsTab: "诊断",
+      pushTab: "推图", collectTab: "收集", trainingTab: "培养", teamTab: "阵容", berriesTab: "果子", pensionTab: "培育屋", diagnosticsTab: "诊断",
       startPush: "开始推图", pauseResume: "暂停/继续", stop: "停止",
       pushNote: "从当前地区的剧情前沿持续推进；推图期间不会追踪神兽。",
+      pensionTitle: "培育屋蛋闪预测", pensionNote: "按游戏内置哈希（trainer.since:id + 蛋序号 k）本地推算，只读存档、不改变任何结果；亲本顺序以培育屋当前排列为准，换人后立即重算。",
+      pensionEmpty: "培育屋里还没有能产蛋的宝可梦（百变怪 + 至少一只可产蛋成员才会开始出蛋）。",
+      pensionNoDitto: "缺少百变怪：培育屋不会出蛋。",
+      pensionMembers: "培育屋成员", pensionLayable: "可产蛋", pensionCannotLay: "不产蛋",
+      pensionIncubator: "孵化栏", pensionEggGoal: "产蛋进度", pensionPerEgg: "每颗需", pensionShinyCharges: "闪光果层数",
+      pensionCurrentEggs: "孵化栏内已产出的蛋", pensionNoCurrentEggs: "孵化栏空着",
+      pensionSlots: "槽位", pensionHatchIn: "还需", pensionShinyYes: "闪光", pensionShinyNo: "普通", pensionShinyUnknown: "未定",
+      pensionFuture: "接下来会产出的蛋", pensionFutureCount: "预测颗数",
+      pensionIndex: "序号", pensionParent: "亲本（哈希已定）", pensionRate: "闪光率", pensionResult: "结果", pensionEta: "距产出",
+      pensionCompareTitle: "亲代交换对比", pensionCompareNote: "把指定位置的成员换成闪光个体后，未来这些蛋里的闪光数量变化；层数按当前闪光果计算，未考虑期间继续喂果。",
+      pensionSwapNone: "当前配置下，未来这颗数内没有闪光蛋。",
+      pensionSwapAdvice: "把第 {slot} 位（{name}）换成闪光个体，可把闪光蛋从 {from} 颗提到 {to} 颗。",
+      pensionBerryAdvice: "再喂 {n} 颗靛莓果（闪光果），闪光蛋可到 {count} 颗。",
+      pensionAlreadyBest: "现有配置已是最优，换谁都一样。",
+      pensionStageLocked: "三阶进化体不产蛋", pensionParentShiny: "✨ 闪光亲本", pensionMon: "宝可梦", pensionState: "状态",
       prioritizeDailyRaid: "每天优先完成团体战",
       prioritizeDailyRaidNote: "启动任一自动任务后，每天先完成可用的异色团体战；己方2人队使用游戏原生“优化”，两个盟友槽依次选择列表第一项，不会改动第五队。",
       dailyRaid: "每日团体战", raidTeamMissing: "请先在团体战页面配置2只宝可梦", raidAlliesMissing: "请先在团体战页面选择2名盟友",
@@ -99,9 +114,24 @@
     },
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", floatWindow: "Float window", dockWindow: "Dock to top", progress: "Progress",
-      pushTab: "Story", collectTab: "Collect", trainingTab: "Training", teamTab: "Team", berriesTab: "Berries", diagnosticsTab: "Diagnostics",
+      pushTab: "Story", collectTab: "Collect", trainingTab: "Training", teamTab: "Team", berriesTab: "Berries", pensionTab: "Day Care", diagnosticsTab: "Diagnostics",
       startPush: "Start story", pauseResume: "Pause / Resume", stop: "Stop",
       pushNote: "Continue from the current region's story frontier; roaming legendaries are not tracked in Story mode.",
+      pensionTitle: "Day Care egg Shiny forecast", pensionNote: "Computed locally from the game's own hash (trainer.since:id plus the egg index k). The save is only read; parent order follows the Day Care as it is right now.",
+      pensionEmpty: "No breeding-capable Pokemon in the Day Care yet (Ditto plus at least one eligible partner is required).",
+      pensionNoDitto: "Ditto missing: the Day Care will not lay eggs.",
+      pensionMembers: "Day Care residents", pensionLayable: "Can lay", pensionCannotLay: "Cannot lay",
+      pensionIncubator: "Incubator", pensionEggGoal: "Egg progress", pensionPerEgg: "Per egg", pensionShinyCharges: "Belue charges",
+      pensionCurrentEggs: "Eggs already in the incubator", pensionNoCurrentEggs: "Incubator is empty",
+      pensionSlots: "Slot", pensionHatchIn: "Hatch in", pensionShinyYes: "Shiny", pensionShinyNo: "Normal", pensionShinyUnknown: "Undetermined",
+      pensionFuture: "Upcoming eggs", pensionFutureCount: "Forecast size",
+      pensionIndex: "Index", pensionParent: "Parent (hash-decided)", pensionRate: "Shiny odds", pensionResult: "Result", pensionEta: "Lays in",
+      pensionCompareTitle: "Parent swap comparison", pensionCompareNote: "Shiny eggs among the forecast if the resident in that slot were a Shiny individual. Charges use the current Belue count; extra berries are not assumed.",
+      pensionSwapNone: "No Shiny egg appears in this window with the current setup.",
+      pensionSwapAdvice: "Swapping slot {slot} ({name}) for a Shiny individual raises Shiny eggs from {from} to {to}.",
+      pensionBerryAdvice: "Feeding {n} more Belue Berry makes {count} Shiny eggs reachable.",
+      pensionAlreadyBest: "The current setup is already optimal; swapping changes nothing.",
+      pensionStageLocked: "Final-stage forms cannot lay", pensionParentShiny: "✨ Shiny parent", pensionMon: "Pokémon", pensionState: "State",
       prioritizeDailyRaid: "Prioritize the daily raid",
       prioritizeDailyRaidNote: "Before any automatic task, optimize the raid's two-Pokemon team with the game's own control, choose the first available option for each ally slot, and complete the daily Shiny raid. Team 5 is never changed.",
       dailyRaid: "Daily raid", raidTeamMissing: "Configure two Pokemon on the Raids page first", raidAlliesMissing: "Choose two allies on the Raids page first",
@@ -161,6 +191,7 @@
     soundNotifications: true,
     debugBattle: false,
     debugLimit: 20,
+    pensionForecast: 12,
     regionScope: "current",
     customRegions: ["kanto", "johto"],
     autoPushForCollection: true,
@@ -4992,6 +5023,254 @@
     return true;
   }
 
+  // ───────────────────────── 培育屋蛋闪预测 ─────────────────────────
+  // 逻辑对齐游戏原生实现（app bundle 内的 or() / ao() / wo() / qo()）：
+  //   哈希：qo(`${trainer.since}:${trainer.id}|egg|${k}|${offset}`)
+  //   亲本：candidates[floor(roll(k, 1) * candidates.length)]，只从"可产蛋成员"里取
+  //   闪光：roll(k, 0) < max(亲本闪光 ? 1/16 : 0, 1/512) × (靛莓果 ? 2 : 1)
+  // 只读存档，不写任何字段。
+
+  const EGG_RULES = {
+    shinyRate: 1 / 512,
+    shinyParentRate: 1 / 16,
+    shinyBerryMult: 2,
+    dittoId: 132,
+    noEgg: [137, 442, 479, 47901, 47902, 47903, 47904, 47905, 556],
+    eggGoalMs: 240 * 60 * 1000,
+    maxShinyCharges: 4,
+  };
+
+  let eggEvolutionIndex = null;
+
+  function eggEvolution() {
+    if (eggEvolutionIndex) return eggEvolutionIndex;
+    const parentOf = new Map();
+    for (const [from, list] of Object.entries(DATA.evolutions || {})) {
+      for (const option of list || []) {
+        const to = Number(option?.to);
+        if (Number.isFinite(to) && !parentOf.has(to)) parentOf.set(to, Number(from));
+      }
+    }
+    eggEvolutionIndex = { parentOf };
+    return eggEvolutionIndex;
+  }
+
+  function eggStage(id) {
+    const { parentOf } = eggEvolution();
+    let current = Number(id);
+    let stage = 1;
+    for (let guard = 0; guard < 6 && parentOf.has(current); guard += 1) {
+      current = parentOf.get(current);
+      stage += 1;
+    }
+    return stage;
+  }
+
+  function eggHash(text) {
+    let a = 1779033703 ^ ((24348 << 16) | 41597);
+    let b = 3144134277 ^ ((15337 << 16) | 49222);
+    for (let i = 0; i < text.length; i += 1) {
+      const code = text.charCodeAt(i);
+      a = Math.imul(a ^ code, 2654435761);
+      b = Math.imul(b ^ code, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)) / 9007199254740992;
+  }
+
+  function eggRoll(save, k, offset = 0) {
+    return eggHash(`${save?.trainer?.since ?? ""}:${save?.trainer?.id ?? ""}|egg|${k}|${offset}`);
+  }
+
+  function pensionEggRate(shinyParent, berry) {
+    const base = Math.max(shinyParent ? EGG_RULES.shinyParentRate : 0, EGG_RULES.shinyRate);
+    return Math.min(1, base * (berry ? EGG_RULES.shinyBerryMult : 1));
+  }
+
+  function pensionResidents(save) {
+    const list = Array.isArray(save?.pension?.mons) ? save.pension.mons : [];
+    return list.map((entry, index) => {
+      const mon = entry?.mon || entry || {};
+      const id = Number(mon.id);
+      const stage = eggStage(id);
+      const isDitto = id === EGG_RULES.dittoId;
+      const noEgg = Boolean(mon.noEgg) || EGG_RULES.noEgg.includes(id);
+      return {
+        index,
+        id,
+        name: species(id)?.n || String(id),
+        shiny: Boolean(mon.shiny),
+        isDitto,
+        stage,
+        noEgg,
+        lays: !isDitto && !noEgg && stage < 3,
+      };
+    });
+  }
+
+  function pensionLaid(save) {
+    if (Number.isFinite(+save?.pension?.laid)) return +save.pension.laid;
+    const hatched = Number(save?.stats?.hatched) || 0;
+    const incubating = Array.isArray(save?.pension?.eggs) ? save.pension.eggs.length : 0;
+    return hatched + incubating;
+  }
+
+  function pensionForecast(save, count, overrides = null, chargeOverride = null) {
+    const residents = pensionResidents(save);
+    const candidates = residents.filter((resident) => resident.lays);
+    const laid = pensionLaid(save);
+    const charges = Math.max(0, Number(chargeOverride ?? save?.pension?.bx) || 0);
+    const eggs = [];
+    for (let i = 0; i < count; i += 1) {
+      const k = laid + i;
+      const parent = candidates.length
+        ? candidates[Math.min(candidates.length - 1, Math.floor(eggRoll(save, k, 1) * candidates.length))]
+        : null;
+      const shinyParent = parent ? (overrides?.[parent.index]?.shiny ?? parent.shiny) : false;
+      const berry = charges - i > 0;
+      const rate = pensionEggRate(shinyParent, berry);
+      eggs.push({
+        k,
+        slot: parent ? parent.index + 1 : 0,
+        parent: parent?.name || "—",
+        shinyParent,
+        berry,
+        rate,
+        shiny: eggRoll(save, k, 0) < rate,
+      });
+    }
+    return { eggs, residents, candidates, charges, laid };
+  }
+
+  function pensionEggIsShiny(save, egg) {
+    if (!egg) return undefined;
+    if (typeof egg.shiny === "boolean") return egg.shiny;
+    if (!Number.isInteger(egg.k)) return undefined;
+    return eggRoll(save, egg.k, 0) < pensionEggRate(Number(egg.sp) > 0, Boolean(egg.bx));
+  }
+
+  function pensionAdvice(save, count) {
+    const base = pensionForecast(save, count);
+    const baseShiny = base.eggs.filter((egg) => egg.shiny).length;
+    const swaps = [];
+    for (const candidate of base.candidates) {
+      if (candidate.shiny) continue;
+      const alt = pensionForecast(save, count, { [candidate.index]: { shiny: true } });
+      const shiny = alt.eggs.filter((egg) => egg.shiny).length;
+      if (shiny > baseShiny) swaps.push({ slot: candidate.index + 1, name: candidate.name, shiny, delta: shiny - baseShiny });
+    }
+    swaps.sort((left, right) => right.delta - left.delta);
+    let berry = null;
+    for (let extra = base.charges + 1; extra <= EGG_RULES.maxShinyCharges; extra += 1) {
+      const alt = pensionForecast(save, count, null, extra);
+      const shiny = alt.eggs.filter((egg) => egg.shiny).length;
+      if (shiny > (berry?.shiny ?? baseShiny)) berry = { charges: extra, needed: extra - base.charges, shiny };
+    }
+    return { baseShiny, swap: swaps[0] || null, berry };
+  }
+
+  function pensionMinutes(ms) {
+    const minutes = Math.max(0, Math.round(ms / 60000));
+    if (minutes < 60) return language() === "en" ? `${minutes} min` : `${minutes} 分钟`;
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return language() === "en" ? `${hours} h ${rest} min` : `${hours} 小时 ${rest} 分`;
+  }
+
+  function pensionPanelHtml(save) {
+    if (!save?.pension) {
+      return `<div class="pca-card"><h4>${t("pensionTitle")}</h4><div class="pca-note">${t("pensionEmpty")}</div></div>`;
+    }
+    const count = Math.max(1, Math.min(48, Number(settings.pensionForecast) || 12));
+    const forecast = pensionForecast(save, count);
+    const { residents, candidates, charges } = forecast;
+    const incubator = Array.isArray(save.pension.eggs) ? save.pension.eggs : [];
+    const capacity = Math.max(1, Math.min(4, Number(save.pension.open?.eggs) || incubator.length || 1));
+    const hasDitto = residents.some((resident) => resident.isDitto);
+    const eggGoal = candidates.length ? EGG_RULES.eggGoalMs : 0;
+    const progress = Math.max(0, Number(save.pension.egg) || 0);
+    const gold = (value) => `<b style="color:#ffe08a">${escapeHtml(String(value))}</b>`;
+
+    if (!candidates.length) {
+      return `<div class="pca-card"><h4>${t("pensionTitle")}</h4>
+        <div class="pca-note">${t("pensionEmpty")}</div>
+        ${hasDitto ? "" : `<div class="pca-note" style="color:#ffb4a9">${t("pensionNoDitto")}</div>`}
+        <div class="pca-note">${t("pensionNote")}</div></div>`;
+    }
+
+    const summary = `<div class="pca-card"><h4>${t("pensionTitle")}</h4><div class="pca-kv">
+      <span>${t("pensionIncubator")}</span><span>${gold(`${incubator.length} / ${capacity}`)}</span>
+      <span>${t("pensionEggGoal")}</span><span>${gold(eggGoal ? `${Math.min(100, Math.round((progress / eggGoal) * 100))}%` : "—")}</span>
+      <span>${t("pensionPerEgg")}</span><span>${gold(pensionMinutes(eggGoal))}</span>
+      <span>${t("pensionShinyCharges")}</span><span>${gold(`${charges} / ${EGG_RULES.maxShinyCharges}`)}</span>
+    </div>${hasDitto ? "" : `<div class="pca-note" style="color:#ffb4a9">${t("pensionNoDitto")}</div>`}
+    <div class="pca-note">${t("pensionNote")}</div></div>`;
+
+    const memberRows = residents.map((resident) => `<tr><td>${resident.index + 1}</td>
+      <td>${resident.shiny ? "✨ " : ""}${escapeHtml(resident.name)}</td>
+      <td>${resident.lays ? `<span class="pca-status run">${t("pensionLayable")}</span>`
+        : `<span class="pca-note">${resident.isDitto ? "百变怪" : resident.noEgg ? t("pensionCannotLay") : t("pensionStageLocked")}</span>`}</td></tr>`).join("");
+    const members = `<div class="pca-card"><h4>${t("pensionMembers")}</h4><div class="pca-egg-host"><table class="pca-egg-table">
+      <thead><tr><th>#</th><th>${t("pensionMon")}</th><th>${t("pensionState")}</th></tr></thead><tbody>${memberRows || `<tr><td colspan="3">—</td></tr>`}</tbody></table></div></div>`;
+
+    const now = Date.now();
+    const currentRows = incubator.map((egg, index) => {
+      const shiny = pensionEggIsShiny(save, egg);
+      const left = Number(egg.hatchAt) ? Number(egg.hatchAt) - now : 0;
+      return `<tr class="${shiny ? "shiny" : ""}"><td>${index + 1}</td><td>${escapeHtml(species(egg.id)?.n || String(egg.id))}</td>
+        <td>${shiny === undefined ? t("pensionShinyUnknown") : shiny ? `✨ ${t("pensionShinyYes")}` : t("pensionShinyNo")}</td>
+        <td>${pensionMinutes(left)}</td></tr>`;
+    }).join("");
+    const current = `<div class="pca-card"><h4>${t("pensionCurrentEggs")}</h4><div class="pca-egg-host"><table class="pca-egg-table">
+      <thead><tr><th>${t("pensionSlots")}</th><th>${t("pensionMon")}</th><th>${t("pensionResult")}</th><th>${t("pensionHatchIn")}</th></tr></thead>
+      <tbody>${currentRows || `<tr><td colspan="4">${t("pensionNoCurrentEggs")}</td></tr>`}</tbody></table></div></div>`;
+
+    let eta = eggGoal ? Math.max(0, eggGoal - progress) : 0;
+    const futureRows = forecast.eggs.map((egg, index) => {
+      const row = `<tr class="${egg.shiny ? "shiny" : ""}"><td>${egg.k}</td>
+        <td>${egg.shinyParent ? "✨ " : ""}${escapeHtml(egg.parent)}<small class="pca-note"> · #${egg.slot}</small></td>
+        <td>${(egg.rate * 100).toFixed(2)}%${egg.berry ? " ×2" : ""}</td>
+        <td>${egg.shiny ? `✨ ${t("pensionShinyYes")}` : t("pensionShinyNo")}</td>
+        <td>${pensionMinutes(eta)}</td></tr>`;
+      eta += eggGoal;
+      return row;
+    }).join("");
+    const future = `<div class="pca-card"><h4>${t("pensionFuture")}</h4>
+      <div class="pca-row"><label>${t("pensionFutureCount")}</label><select class="pca-select" data-select-setting="pensionForecast">${[6, 12, 24, 48].map((value) => `<option value="${value}" ${count === value ? "selected" : ""}>${value}</option>`).join("")}</select></div>
+      <div class="pca-egg-host"><table class="pca-egg-table"><thead><tr><th>${t("pensionIndex")}</th><th>${t("pensionParent")}</th><th>${t("pensionRate")}</th><th>${t("pensionResult")}</th><th>${t("pensionEta")}</th></tr></thead>
+      <tbody>${futureRows}</tbody></table></div></div>`;
+
+    const advice = pensionAdvice(save, count);
+    let adviceText = "";
+    if (advice.swap) {
+      adviceText += `<div>${t("pensionSwapAdvice").replace("{slot}", String(advice.swap.slot)).replace("{name}", escapeHtml(advice.swap.name)).replace("{from}", String(advice.baseShiny)).replace("{to}", String(advice.swap.shiny))}</div>`;
+    } else if (!advice.baseShiny) {
+      adviceText += `<div>${t("pensionSwapNone")}</div>`;
+    } else {
+      adviceText += `<div>${t("pensionAlreadyBest")}</div>`;
+    }
+    if (advice.berry) {
+      adviceText += `<div>${t("pensionBerryAdvice").replace("{n}", String(advice.berry.needed)).replace("{count}", String(advice.berry.shiny))}</div>`;
+    }
+    const compare = `<div class="pca-card"><h4>${t("pensionCompareTitle")}</h4>
+      <div class="pca-note">${t("pensionCompareNote")}</div>
+      <div style="margin-top:6px;color:#dbe5ff">${adviceText}</div></div>`;
+
+    return summary + members + current + future + compare;
+  }
+
+  function renderPensionPanel() {
+    const holder = document.getElementById("pca-pension-body");
+    if (!holder) return;
+    let save = null;
+    try { save = readSave(); } catch { /* ignore */ }
+    const html = pensionPanelHtml(save);
+    if (holder.dataset.signature === html) return;
+    holder.dataset.signature = html;
+    holder.innerHTML = html;
+  }
+
   function renderPanel() {
     document.getElementById(PANEL_ID)?.remove();
     document.getElementById(`${PANEL_ID}-style`)?.remove();
@@ -5018,6 +5297,11 @@
       .pca-targets{display:grid;gap:4px;margin-top:6px}.pca-target{display:flex;justify-content:space-between;gap:8px;border:1px solid #3b4667;border-radius:6px;padding:4px 6px;background:#171c2d}.pca-target small{color:#8fa0c6;text-align:right}.pca-target.valid{border-color:#35684c}.pca-target.warn{border-color:#766129}.pca-target.invalid{border-color:#7b3941;color:#ff9b94}
       .pca-queue-title{margin-top:10px!important}
       .pca-task-grid{display:grid;grid-template-columns:1fr;gap:7px}.pca-task-btn{width:100%;min-height:36px}.pca-controls .pca-btn{flex:1}
+      .pca-egg-host{width:100%;overflow:auto;max-height:46vh}
+      .pca-egg-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+      .pca-egg-table th,.pca-egg-table td{padding:4px 6px;border-bottom:1px solid #303a55;text-align:left;white-space:nowrap}
+      .pca-egg-table th{color:#8fa0c6;font-weight:500;position:sticky;top:0;background:#1d2235}
+      .pca-egg-table tr.shiny td{background:#3a3115;color:#ffe08a}
       .pca-region-list{flex-wrap:wrap}
       #${PANEL_ID}.training-open .pca-dialog{width:min(780px,calc(100vw - 32px))}.pca-training-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:5px;max-height:38vh;overflow:auto;margin:8px 0}.pca-training-mon{display:flex;align-items:flex-start;gap:6px;padding:7px;background:#111827;border:1px solid #3a4560;border-radius:8px;cursor:pointer}.pca-training-mon:has(input:checked){border-color:#75a2ff;background:#243556}.pca-training-mon.unavailable{opacity:.65}.pca-training-mon small{display:block;color:#a4b3d1;font-size:11px;margin-top:3px}.pca-training-min{width:82px}
       @media(max-width:900px){.pca-native-brand{display:none}.pca-native-bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto}}
@@ -5034,7 +5318,7 @@
       <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver">v${VERSION}</span><a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="${t("author")}: stdAri · GitHub" aria-label="${t("author")}: stdAri · GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="float">${settings.floating ? t("dockWindow") : t("floatWindow")}</button><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
-          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
+          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "push" ? "active" : ""}" role="tabpanel" data-tabpanel="push">
           <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="push">${t("startPush")}</button><button class="pca-btn pca-grow" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
@@ -5103,6 +5387,9 @@
           </div><div class="pca-note">${t("berryNote")}</div></div>
           <div class="pca-card"><h4>${t("pensionBerryTitle")}</h4>${Object.entries(PENSION_BERRIES).map(([key, info]) => `<div class="pca-row"><span class="pca-grow">${escapeHtml(pensionBerryLabel(info))}<small class="pca-note" style="display:block">${escapeHtml(pensionBerryEffect(info))}</small></span><span>${t("stock")} <b data-berry-stock="${key}">—</b></span></div>`).join("")}<button class="pca-btn" data-act="pension-berries">${t("pensionBerryButton")}</button><div class="pca-note">${t("pensionBerryNote")}</div></div>
         </div>
+        <div class="pca-tabpanel ${settings.activeTab === "pension" ? "active" : ""}" role="tabpanel" data-tabpanel="pension">
+          <div id="pca-pension-body"></div>
+        </div>
         <div class="pca-tabpanel ${settings.activeTab === "diagnostics" ? "active" : ""}" role="tabpanel" data-tabpanel="diagnostics">
           <div class="pca-card"><h4>${t("notifications")}</h4><label class="pca-row"><input type="checkbox" data-setting="soundNotifications" ${settings.soundNotifications ? "checked" : ""}>${t("sound")}</label><label class="pca-row"><input type="checkbox" data-setting="desktopNotifications" ${settings.desktopNotifications ? "checked" : ""}>${t("desktop")}</label></div>
           <div class="pca-card"><h4>${t("debugMode")}</h4>
@@ -5134,6 +5421,7 @@
       if (tab) {
         selectPanelTab(panel, tab);
         if (tab === "training") renderCandidatePool();
+        if (tab === "pension") renderPensionPanel();
         return;
       }
       const action = event.target.closest("[data-act]")?.dataset.act;
@@ -5267,6 +5555,13 @@
         saveSettings();
         if (settings.autoBuddy) queueMicrotask(() => tick());
       }
+      if (selectSetting === "pensionForecast") {
+        settings.pensionForecast = [6, 12, 24, 48].includes(Number(event.target.value)) ? Number(event.target.value) : 12;
+        saveSettings();
+        const holder = document.getElementById("pca-pension-body");
+        if (holder) holder.dataset.signature = "";
+        renderPensionPanel();
+      }
       if (selectSetting === "debugLimit") {
         settings.debugLimit = [20, 50, 100].includes(Number(event.target.value)) ? Number(event.target.value) : 20;
         saveSettings();
@@ -5292,6 +5587,7 @@
     renderLog();
     refreshDebugRecent();
     if (settings.activeTab === "training") renderCandidatePool();
+    if (settings.activeTab === "pension") renderPensionPanel();
     if (!runtime.floatResizeBound) {
       window.addEventListener("resize", () => {
         const current = document.getElementById(PANEL_ID);
@@ -5308,7 +5604,7 @@
   }
 
   function selectPanelTab(panel, tab) {
-    const allowed = new Set(["push", "collect", "training", "team", "berries", "diagnostics"]);
+    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "diagnostics"]);
     if (!allowed.has(tab)) return;
     settings.activeTab = tab;
     saveSettings();
@@ -5547,6 +5843,7 @@
     renderRoamingPriority();
     renderCollectionScope(save);
     renderCollectionQueue();
+    if (settings.activeTab === "pension") renderPensionPanel();
   }
 
   function renderLog() {
