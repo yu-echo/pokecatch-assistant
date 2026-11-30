@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokeCatch 助手 · 使用说明书 v0.18.1</title>
+<style>
+  :root{
+    --bg:#fbfaf7; --paper:#fff; --ink:#1c1f24; --sub:#5b6472; --line:#e3e0d8;
+    --accent:#2f6f4f; --accent-2:#8a6d1f; --warn:#8a3b2a; --code:#f2efe8;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.75 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{display:grid; grid-template-columns:236px minmax(0,1fr); gap:48px; max-width:1180px; margin:0 auto; padding:56px 32px 96px}
+  nav{position:sticky; top:40px; align-self:start; font-size:13.5px; color:var(--sub)}
+  nav h2{font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:#9aa0a8; margin:0 0 14px}
+  nav a{display:block; color:var(--sub); text-decoration:none; padding:5px 0 5px 12px; border-left:2px solid transparent}
+  nav a:hover{color:var(--accent); border-left-color:var(--accent)}
+  nav a.sub{padding-left:24px; font-size:12.5px}
+  main{min-width:0}
+  header.title{border-bottom:2px solid var(--ink); padding-bottom:22px; margin-bottom:40px}
+  header.title .kicker{font-size:12px; letter-spacing:.18em; text-transform:uppercase; color:var(--accent-2); margin-bottom:10px}
+  header.title h1{font-size:34px; line-height:1.25; margin:0 0 12px; letter-spacing:-.01em}
+  header.title p{margin:0; color:var(--sub); font-size:14.5px}
+  h2{font-size:23px; margin:56px 0 16px; padding-top:18px; border-top:1px solid var(--line); letter-spacing:-.01em}
+  h2:first-of-type{border-top:0; padding-top:0; margin-top:0}
+  h3{font-size:17px; margin:32px 0 10px}
+  h4{font-size:15px; margin:22px 0 8px; color:var(--sub)}
+  p{margin:10px 0}
+  ul,ol{margin:10px 0; padding-left:22px}
+  li{margin:5px 0}
+  code{background:var(--code); padding:1.5px 5px; border-radius:4px; font-size:13.5px; font-family:ui-monospace,Consolas,monospace}
+  pre{background:#22262c; color:#e8e6e0; padding:14px 16px; border-radius:8px; overflow:auto; font-size:13px; line-height:1.6}
+  pre code{background:none; padding:0; color:inherit}
+  table{width:100%; border-collapse:collapse; margin:16px 0; font-size:14.5px}
+  th,td{border-bottom:1px solid var(--line); padding:9px 10px; text-align:left; vertical-align:top}
+  th{background:#f4f2ec; font-weight:600; font-size:13.5px; color:#3a4048; border-bottom:1.5px solid #d8d4ca}
+  td:first-child{white-space:nowrap; font-weight:600}
+  .note{border-left:3px solid var(--accent); background:#f1f6f2; padding:12px 16px; margin:18px 0; border-radius:0 6px 6px 0; font-size:14.5px}
+  .warn{border-left:3px solid var(--warn); background:#fbf1ee; padding:12px 16px; margin:18px 0; border-radius:0 6px 6px 0; font-size:14.5px}
+  .tip{border-left:3px solid var(--accent-2); background:#fbf7ea; padding:12px 16px; margin:18px 0; border-radius:0 6px 6px 0; font-size:14.5px}
+  .lead{font-size:17px; color:#35393f}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:18px 0}
+  .card{border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--paper)}
+  .card h4{margin:0 0 6px; color:var(--ink); font-size:14.5px}
+  .card p{margin:0; font-size:13.5px; color:var(--sub); line-height:1.6}
+  /* 界面示意 */
+  .mock{border:1px solid #cfcabd; border-radius:10px; overflow:hidden; margin:18px 0; font-size:13px; background:#fff; box-shadow:0 1px 3px #0000000a}
+  .mock .bar{display:flex; align-items:center; gap:10px; padding:9px 12px; background:#eef1f4; border-bottom:1px solid #d9dde2; font-family:ui-monospace,monospace; font-size:12px; color:#4a5160; flex-wrap:wrap}
+  .mock .bar b{color:#1c1f24}
+  .mock .bar .segs{display:flex; gap:14px; flex-wrap:wrap}
+  .mock .tabs{display:flex; gap:2px; padding:0 8px; background:#f7f5f0; border-bottom:1px solid #e5e2da; flex-wrap:wrap}
+  .mock .tabs span{padding:7px 10px; font-size:12.5px; color:#5b6472; border-bottom:2px solid transparent}
+  .mock .tabs span.on{color:#1c1f24; border-bottom-color:#2f6f4f; background:#fff; font-weight:600}
+  .mock .body{padding:12px; background:#fff; color:#5b6472; font-size:12.5px; line-height:1.7}
+  .mock .kv{display:grid; grid-template-columns:auto 1fr; gap:2px 14px; font-family:ui-monospace,monospace; font-size:12px}
+  .mock .kv b{color:#1c1f24; font-weight:600}
+  .legend{font-size:12.5px; color:#8a9099; margin-top:-8px}
+  footer{margin-top:72px; padding-top:20px; border-top:1px solid var(--line); font-size:12.5px; color:#9aa0a8}
+  @media (max-width:900px){
+    .wrap{grid-template-columns:1fr; padding:32px 20px 64px}
+    nav{position:static; border-bottom:1px solid var(--line); padding-bottom:18px}
+    nav a{display:inline-block; padding:4px 10px; border-left:0}
+    .grid{grid-template-columns:1fr}
+    header.title h1{font-size:26px}
+  }
+  @media print{
+    nav{display:none} .wrap{display:block; max-width:none; padding:0}
+    body{background:#fff} h2{page-break-after:avoid} table,.mock{page-break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <h2>目录</h2>
+  <a href="#s0">三十秒速览</a>
+  <a href="#s1">1 · 它是什么</a>
+  <a href="#s2">2 · 安装</a>
+  <a href="#s3">3 · 界面总览</a>
+  <a href="#s4">4 · 七个页签</a>
+  <a class="sub" href="#s41">推图</a>
+  <a class="sub" href="#s42">收集</a>
+  <a class="sub" href="#s43">培养</a>
+  <a class="sub" href="#s44">阵容</a>
+  <a class="sub" href="#s45">果子</a>
+  <a class="sub" href="#s46">培育屋</a>
+  <a class="sub" href="#s47">诊断</a>
+  <a href="#s5">5 · 四种自动任务</a>
+  <a href="#s6">6 · 第一次使用</a>
+  <a href="#s7">7 · 挂机注意</a>
+  <a href="#s8">8 · 安全边界</a>
+  <a href="#s9">9 · 常见问题</a>
+  <a href="#s10">10 · 术语表</a>
+  <a href="#s11">11 · 版本与更新</a>
+</nav>
+
+<main>
+
+<header class="title">
+  <div class="kicker">PokeCatch Assistant · 私人构建</div>
+  <h1>使用说明书</h1>
+  <p>版本 0.18.1 ｜ 适用游戏构建 <code>app.355cbfe644</code> ｜ 2026-11-30</p>
+</header>
+
+<h2 id="s0">三十秒速览</h2>
+<p class="lead">这是一个跑在你浏览器里的油猴脚本，给网页游戏 <b>Poke'Catch</b> 加一个面板：能自动推图、自动补图鉴、追神兽、配队、管果子，还能预测培育屋的闪光蛋。</p>
+<p>装好之后，游戏顶部状态栏会多一条 <code>PokéCatch 任务 / 目标 / 进度 / 打开助手</code>。点它就能打开面板。</p>
+<div class="note">
+  <b>它不会替你玩。</b>所有操作都走游戏自己的按钮和拖拽，脚本只是"点得比你快、算得比你细"。你随时可以暂停、接管、停掉。
+</div>
+
+<h2 id="s1">1 · 它是什么，它不做什么</h2>
+
+<h3>它是什么</h3>
+<ul>
+  <li><b>一个 Tampermonkey 用户脚本</b>，单个 <code>.user.js</code> 文件，装在浏览器里，只在 <code>pokecatch-online.app</code>（及另外两个官方域名）上运行。</li>
+  <li><b>一个执行型助手</b>：推主线、补图鉴、追神兽、算阵容、续果子。判断依据是游戏存档里的真实数据 + 游戏包里的真实数值，不是拍脑袋。</li>
+  <li><b>纯本地</b>：没有任何联网请求，不上传存档，不接第三方接口。</li>
+</ul>
+
+<h3>它不做什么</h3>
+<ul>
+  <li>不修改存档文件（只读）、不改随机数结果、不伪造捕获。</li>
+  <li>不改游戏代码、不注入战斗逻辑、不加速游戏时钟。</li>
+  <li>不做培育屋自动孵蛋、不做地下通道模拟 —— 那是另一套插件的领域。</li>
+  <li>不是官方工具。它与游戏作者、任天堂、Game Freak、Creatures、The Pokémon Company 均无关。</li>
+</ul>
+
+<h2 id="s2">2 · 安装</h2>
+
+<h3>2.1 前置条件</h3>
+<table>
+  <tr><th>需要</th><th>说明</th></tr>
+  <tr><td>浏览器</td><td>Edge 或 Chrome 桌面版。手机端需支持油猴的浏览器（见 9.9）。</td></tr>
+  <tr><td>Tampermonkey</td><td>扩展商店装「篡改猴」。装完确认扩展是<b>启用</b>状态。</td></tr>
+  <tr><td>允许用户脚本</td><td>Chrome / Edge <b>138 及以上</b>必须打开：扩展详情页里的「允许用户脚本」开关，或浏览器扩展页的「开发人员模式」。<b>不开的话脚本装了也不会跑</b>，这是最常见的失败原因。</td></tr>
+  <tr><td>游戏账号</td><td>能正常进游戏、有存档（面板要读 <code>gachamon-save-v1</code>）。</td></tr>
+</table>
+
+<h3>2.2 两种装法，选一个</h3>
+<h4>方式 A：拖拽（最省事）</h4>
+<ol>
+  <li>把 <code>PokeCatch助手-v0.18.1.user.js</code> 直接拖进浏览器窗口。</li>
+  <li>Tampermonkey 会弹出安装页，显示脚本名和权限，点「安装」。</li>
+</ol>
+<h4>方式 B：粘贴</h4>
+<ol>
+  <li>点 Tampermonkey 图标 →「管理面板」→「+」新建脚本。</li>
+  <li>把文件内容全选粘贴进去，覆盖模板，<code>Ctrl+S</code> 保存。</li>
+</ol>
+<div class="tip">
+  同一个脚本重复安装会<b>直接覆盖旧版</b>，不会变成两个（脚本名和命名空间一致）。所以升级就是再装一次。
+</div>
+
+<h3>2.3 装完怎么确认成功</h3>
+<ol>
+  <li>刷新游戏页面（<b>必须刷新</b>，脚本是页面加载时注入的）。</li>
+  <li>游戏顶部状态栏出现 <code>PokéCatch&nbsp;&nbsp;任务 空闲&nbsp;&nbsp;目标 —&nbsp;&nbsp;进度 0&nbsp;&nbsp;打开助手</code>。</li>
+  <li>点开面板 →「诊断」页，最上面一行应该显示：</li>
+</ol>
+<pre><code>无异常 · 游戏 355cbfe644 · 数据 355cbfe644</code></pre>
+<p>两个哈希<b>一致</b>就说明版本对齐了。如果显示「未知版本」或两个值不同，说明游戏更新了而脚本还是旧的，去换新版脚本（见第 11 节）。</p>
+
+<h3>2.4 卸载 / 升级</h3>
+<ul>
+  <li><b>升级</b>：直接装新版，覆盖即可，设置和候选池会保留（存在 <code>localStorage</code> 的 <code>pca.settings.v1</code>）。</li>
+  <li><b>卸载</b>：Tampermonkey 面板里删掉脚本，刷新游戏。</li>
+  <li><b>清空设置</b>：浏览器控制台执行 <code>localStorage.removeItem("pca.settings.v1")</code> 后刷新。</li>
+</ul>
+
+<h2 id="s3">3 · 界面总览</h2>
+
+<h3>3.1 顶部状态条</h3>
+<p>游戏顶栏里的这一条，任何时候都能看到当前在干什么：</p>
+<div class="mock">
+  <div class="bar">
+    <b>PokéCatch</b>
+    <div class="segs">
+      <span>任务 <b>推图</b></span>
+      <span>目标 <b>愤怒之湖</b></span>
+      <span>进度 <b>3</b></span>
+    </div>
+    <span style="margin-left:auto">打开助手</span>
+  </div>
+</div>
+<ul>
+  <li><b>任务</b>：空闲 / 推图 / 普通图鉴收集 / 神兽收集 / 普通 + 神兽协同；后面可能跟「(暂停)」或「(操作中)」。</li>
+  <li><b>目标</b>：当前盯着的章节或宝可梦。</li>
+  <li><b>进度</b>：本轮尝试次数。</li>
+</ul>
+
+<h3>3.2 面板结构</h3>
+<div class="mock">
+  <div class="bar"><b>PokéCatch 助手</b><span>语言▾</span><span>v0.18.1</span><span>GitHub</span><span>浮动窗口</span><span>关闭</span></div>
+  <div class="bar" style="background:#f7f9fa">
+    <div class="kv">
+      <span>任务</span><b>推图</b><span>目标</span><b>愤怒之湖</b><span>进度</span><b>3</b>
+      <span>位置</span><b>愤怒之湖</b><span>增益</span><b>凰梨果、兰萨果</b><span>第五队</span><b>暴鲤龙 / 大奶罐 / …</b>
+    </div>
+  </div>
+  <div class="tabs"><span class="on">推图</span><span>收集</span><span>培养</span><span>阵容</span><span>果子</span><span>培育屋</span><span>诊断</span></div>
+  <div class="body">↑ 七个页签，点标签切换。内容随游戏状态实时刷新。</div>
+</div>
+<p class="legend">示意，实际排版随窗口宽度变化。</p>
+
+<table>
+  <tr><th>区域</th><th>作用</th></tr>
+  <tr><td>标题栏</td><td>语言（跟随游戏 / 中文 / English）、版本号、GitHub 入口、「浮动窗口」把面板变成可拖动缩放的独立窗口、「关闭」收起面板。</td></tr>
+  <tr><td>状态汇总</td><td>六格：任务、目标、进度、位置、增益（当前生效的果子）、第五队（脚本配的队伍）。</td></tr>
+  <tr><td>页签</td><td>推图 · 收集 · 培养 · 阵容 · 果子 · 培育屋 · 诊断。</td></tr>
+</table>
+
+<h2 id="s4">4 · 七个页签逐个讲</h2>
+
+<h3 id="s41">4.1 推图</h3>
+<p>最常用的页签。作用是：从当前地区<b>最后解锁的那一章</b>（剧情前沿）一路往下推，自动配队、自动换队、失败了自动重配。</p>
+<table>
+  <tr><th>控件</th><th>说明</th></tr>
+  <tr><td>开始推图</td><td>启动。会先切换到剧情前沿章节，按 Boss 阵容和已观察到的敌人算一套队伍，通过游戏原生拖拽写进<b>第五队</b>。</td></tr>
+  <tr><td>暂停/继续</td><td>暂停不会停止游戏里的冒险，只是脚本不动手了。</td></tr>
+  <tr><td>停止</td><td>结束任务，回到空闲状态。</td></tr>
+  <tr><td>每天优先完成团体战</td><td>默认开。每天第一次启动任务时，先把可用的异色团体战打掉：己方 2 人队用游戏自带的「优化」，两个盟友槽依次选列表第一项，<b>不动第五队</b>，打完恢复原任务。</td></tr>
+</table>
+<div class="warn">
+  <b>推图会覆盖你的第五队。</b>如果你有一支精心配好的队伍不想被动，去「阵容」页勾上「锁定第五队，不自动覆盖」。
+</div>
+
+<h3 id="s42">4.2 收集</h3>
+<p>补图鉴。三个入口互相独立，点哪个进哪个模式：</p>
+<table>
+  <tr><th>入口</th><th>干什么</th></tr>
+  <tr><td>普通图鉴收集</td><td>只找还没抓到的普通宝可梦，按章节/地点自动去打。</td></tr>
+  <tr><td>神兽收集</td><td>只处理传说／幻兽：先追实时出现的徘徊神兽，没有就去打满足条件的固定地点。</td></tr>
+  <tr><td>普通 + 神兽协同</td><td>两者兼顾，徘徊神兽优先，其次按手填顺序和固定地点。</td></tr>
+</table>
+
+<h4>下面几块设置</h4>
+<ul>
+  <li><b>地区</b>：当前地区 / 所有已解锁地区 / 自定义（勾选关都、城都、丰缘、神奥、合众）。范围决定"去哪找"，不影响已有队列。</li>
+  <li><b>为全收集自动推图</b>（默认开）：当没有可抓目标、但还有目标被剧情锁着时，脚本会往前推，推到下一个解锁点就立刻回头重新扫描。<b>不会</b>一口气猛推。</li>
+  <li><b>手动优先编号</b>：填图鉴编号或特殊编号，比如 <code>214,201-H,493-A</code>，按填写顺序优先。右边「应用」生效，下面会实时显示这些编号对应哪只、能不能加入。</li>
+  <li><b>当前待抓队列</b>：最多显示 5 个目标，按执行顺序排。</li>
+  <li><b>徘徊神兽</b>：列表可以上下调整优先级。神兽状态会显示「出现中 / 未出现 / 已捕获」。</li>
+  <li><b>固定地点与其他传说</b>：49 个特殊地点（漩涡列岛、铃铛塔等），会直接告诉你缺什么前置——缺徽章、缺某只宝可梦、还是剧情没到。</li>
+</ul>
+
+<h3 id="s43">4.3 培养</h3>
+<p>两块独立功能。</p>
+<h4>自动伙伴练级</h4>
+<ul>
+  <li>开关 + 候选范围（队伍内外全部 / 仅队伍内 / 仅队伍外）。</li>
+  <li>逻辑：从范围里挑综合能力最高、且<b>没到该地区徽章等级上限</b>的宝可梦当伙伴；练到上限或 100 级自动换下一只。</li>
+  <li>战斗和事件进行中不会切换，避免打断。</li>
+</ul>
+<h4>培养候选池</h4>
+<ul>
+  <li>启用后，<b>自动配队只会从你勾选的个体里挑</b>，避免脚本拿你的素材宠去送。</li>
+  <li>「最低综合能力值」默认 500。综合能力值 = 当前形态六项种族值和 × 异色加成 × 地下强化加成，<b>只用来筛人，不代表胜率</b>；填 0 不设门槛。</li>
+  <li>可以搜索名称/编号、只看当前地区可出战的、全选当前结果、把队伍里的选进来、清空。</li>
+  <li>改完记得点「保存候选池」；「撤销未保存」回滚。</li>
+</ul>
+
+<h3 id="s44">4.4 阵容</h3>
+<table>
+  <tr><th>功能</th><th>说明</th></tr>
+  <tr><td>锁定第五队，不自动覆盖</td><td>勾上之后，任何任务都不会改第五队。想自己掌控队伍就勾它。</td></tr>
+  <tr><td>复制队伍</td><td>把 1–5 任意一支队伍复制到另一支（默认复制到第五队）。</td></tr>
+  <tr><td>重新生成当前目标阵容</td><td>按当前目标重算一套队伍并应用。</td></tr>
+  <tr><td>重复宝可梦保留</td><td>按图鉴编号逐个开关「保留重复」。可先选地区，再「全部开启 / 全部关闭」，中途能「取消批量操作」。注意游戏是<b>按进化家族共享开关</b>，异色和普通个体也共用一个设置；开启后该家族会少约 3 级的家族经验。</td></tr>
+</table>
+
+<h3 id="s45">4.5 果子</h3>
+<h4>战斗增益果（默认全关）</h4>
+<p>每种果一个开关 + 一个「最低保留数量」。脚本只会用超出保留量的部分，可自动续用。</p>
+<table>
+  <tr><th>果子</th><th>效果</th></tr>
+  <tr><td>蔓莓果</td><td>捕获率 ×1.25</td></tr>
+  <tr><td>金色蔓莓果</td><td>捕获率 ×1.5（和蔓莓果同时开时优先这个）</td></tr>
+  <tr><td>蕉香果</td><td>地区稀有种类 ×2</td></tr>
+  <tr><td>谜芝果</td><td>本地区未捕获种类 ×3</td></tr>
+  <tr><td>凰梨果</td><td>战斗经验 +25%</td></tr>
+  <tr><td>兰萨果</td><td>金币 +25%</td></tr>
+  <tr><td>星桃果</td><td>野生异色 ×2</td></tr>
+  <tr><td>雾莲果</td><td>徘徊宝可梦多留 30 分钟</td></tr>
+</table>
+<h4>培育屋专用果</h4>
+<p>橙橙果（产蛋进度 +5 分）、桃桃果（+15 分）、文柚果（+30 分）、靛莓果（下一颗蛋闪率 ×2）。<b>只显示效果和库存，脚本不会自动用</b>——点「前往培育屋使用」自己手动喂。</p>
+
+<h3 id="s46">4.6 培育屋</h3>
+<p>这一页只做计算，不动游戏。它把游戏内部的产蛋随机数在本地重算了一遍，所以能<b>提前知道每颗蛋闪不闪</b>。</p>
+
+<h4>卡片一：概况</h4>
+<table>
+  <tr><th>字段</th><th>含义</th></tr>
+  <tr><td>孵化栏</td><td>已占用 / 总容量（最大 4）。</td></tr>
+  <tr><td>产蛋进度</td><td>距离下一颗蛋的百分比。</td></tr>
+  <tr><td>每颗需</td><td>产一颗蛋要多久（满编时 4 小时）。</td></tr>
+  <tr><td>闪光果层数</td><td>靛莓果叠了几层（0–4），每产一颗蛋消耗一层。</td></tr>
+</table>
+
+<h4>卡片二：培育屋成员</h4>
+<p>列出培育屋里的每一只，并标注能不能产蛋。不能产蛋的原因会直接写出来：</p>
+<ul>
+  <li><b>百变怪</b>——它是配对的那一方，本身不产蛋（但没有它根本不出蛋）。</li>
+  <li><b>不产蛋</b>——在不产蛋名单里：多边兽、花岩怪、洛托姆（含各形态）、沙铃仙人掌。</li>
+  <li><b>三阶进化体不产蛋</b>——比如大竺葵、妙蛙花，游戏规则里只有一阶/二阶能产。</li>
+</ul>
+
+<h4>卡片三：孵化栏内已产出的蛋</h4>
+<p>每颗显示：槽位、物种、<b>闪光判定</b>（✨闪光 / 普通 / 未定）、还差多久破壳。</p>
+
+<h4>卡片四：接下来会产出的蛋</h4>
+<p>这是核心。选「预测颗数」（6 / 12 / 24 / 48），表格给出每一颗：</p>
+<table>
+  <tr><th>列</th><th>含义</th></tr>
+  <tr><td>序号</td><td>蛋的序号 k。当前进度决定起点，往后一直递增。</td></tr>
+  <tr><td>亲本（哈希已定）</td><td><b>这颗蛋会由谁产</b>。注意：不是随机的，是哈希定死的。后面 <code>· #3</code> 是它在培育屋列表里的位置。</td></tr>
+  <tr><td>闪光率</td><td>这颗蛋的闪光概率。普通亲本 0.20%；闪光亲本 6.25%；叠一层靛莓果各 ×2。</td></tr>
+  <tr><td>结果</td><td>✨闪光 / 普通。<b>这一列是确定答案</b>，不是概率。</td></tr>
+  <tr><td>距产出</td><td>从现在算，这颗蛋大概什么时候出来。</td></tr>
+</table>
+<div class="note">
+  <b>怎么用：</b>往下扫「结果」列，看到 ✨ 就记住序号，一直等到那颗。中间都是普通蛋，可以随收随孵。
+</div>
+
+<h4>卡片五：亲代交换对比</h4>
+<p>告诉你<b>换人值不值</b>。它会把"把第 N 位换成闪光个体"重算一遍，给出闪光蛋数量提升最多的方案，以及"再喂几颗靛莓果能到多少"。例如：</p>
+<pre><code>把第 3 位（暴鲤龙）换成闪光个体，可把闪光蛋从 0 颗提到 2 颗。
+再喂 1 颗靛莓果（闪光果），闪光蛋可到 3 颗。</code></pre>
+<div class="warn">
+  <b>三条前提，务必知道：</b><br>
+  ① 预测基于<b>当前培育屋排列</b>，你换人、换顺序、喂果，结果立刻变（面板会自动重算）。<br>
+  ② 行首的序号 k 与亲本由存档里的 <code>trainer.since</code> 和 <code>trainer.id</code> 决定，<b>换号就全变</b>。<br>
+  ③ 期间如果又喂了靛莓果，后面几颗的实际概率会比表里高——表按"当前层数不再增加"算。
+</div>
+
+<h3 id="s47">4.7 诊断</h3>
+<table>
+  <tr><th>块</th><th>说明</th></tr>
+  <tr><td>通知</td><td>页面提示音、桌面通知。不需要可以全关。</td></tr>
+  <tr><td>战斗调试模式</td><td>默认<b>关</b>。开启后，一次完整章节挑战会被完整记录：配队决策、每个节点的敌我状态、伤害、结果。数据只存浏览器 IndexedDB，<b>不写游戏存档</b>。可设保留条数（20/50/100），可导出 JSON、清空。</td></tr>
+  <tr><td>诊断</td><td>一行健康状态 + 「复制诊断」按钮。报问题时先复制这个。</td></tr>
+  <tr><td>项目与反馈</td><td>源码与 Issue 入口。</td></tr>
+  <tr><td>日志</td><td>最近的动作流水，报错会红字显示。</td></tr>
+</table>
+
+<h2 id="s5">5 · 四种自动任务，怎么配合</h2>
+<p>同一时间只能跑一个模式。切换方式：点对应入口按钮，脚本会自己停掉旧任务。</p>
+<table>
+  <tr>
+    <th>模式</th><th>会抓宠吗</th><th>会推图吗</th><th>适合什么时候用</th>
+  </tr>
+  <tr><td>推图</td><td>路上遇到没抓过的会自动扔球</td><td>一直推</td><td>想把剧情往前赶、解锁后面地区</td></tr>
+  <tr><td>普通图鉴收集</td><td>会</td><td>只在目标被剧情锁住时按需推</td><td>补图鉴，但不想乱推剧情</td></tr>
+  <tr><td>神兽收集</td><td>只抓神兽</td><td>神兽需要解锁时</td><td>专心蹲传说</td></tr>
+  <tr><td>协同</td><td>会</td><td>需要时</td><td>挂机长跑，什么都想要</td></tr>
+</table>
+
+<h2 id="s6">6 · 第一次使用，建议这么走</h2>
+<ol>
+  <li><b>先别开自动。</b>装上后打开面板，翻一遍七个页签，确认「诊断」显示无异常、版本两个哈希一致。</li>
+  <li><b>配好保护。</b>「阵容」→ 勾「锁定第五队」，或者至少先截图记下自己现在的第五队。</li>
+  <li><b>跑一次推图，看着它跑完一章。</b>观察它是否真的自己配队、换队、过节点。第一次跑建议守着，出问题立刻「停止」。</li>
+  <li><b>确认没问题再挂长跑。</b>这时候可以把「每天优先完成团体战」打开。</li>
+  <li><b>要补图鉴再切收集。</b>先选地区范围（建议先「当前地区」），再开「为全收集自动推图」。</li>
+  <li><b>果子最后再碰。</b>默认全关，等你清楚每种果的存货和保留量了再逐个开。</li>
+</ol>
+
+<h2 id="s7">7 · 挂机必须知道的四件事</h2>
+<div class="warn">
+  <b>① 游戏在后台标签页会停。</b>这不是脚本的问题，是游戏自己的行为：标签页切走或窗口被挡住，战斗会冻结，回来时弹一个「欢迎回来」给你离线结算。想让脚本连续跑，<b>游戏标签页得留在前台可见</b>。
+</div>
+<div class="warn">
+  <b>② 你手动点游戏的「进入 / 继续章节」，脚本会自动暂停。</b>面板状态变成「推图 (暂停)」，日志写「检测到用户手动切换章节，自动任务已暂停」。这是保护机制——避免你刚手动切完，它又给你切回去。想继续，回面板点「暂停/继续」。
+</div>
+<div class="warn">
+  <b>③ Boss 打不过时，章节会重头再来。</b>游戏规则是失败就重开本章，所以你会看到进度从 27/30 掉回 5/30。脚本的换队条件是「<b>同一对手连续失败 3 次</b>」且我方全员等级不低于敌方最高级，没到阈值不会乱换人。
+</div>
+<div class="warn">
+  <b>④ 停止脚本 ≠ 停止游戏。</b>「停止」只是让脚本松手，游戏里的冒险还在继续跑。想让角色也停下，得回游戏里自己停章节。
+</div>
+
+<h2 id="s8">8 · 安全边界（它到底碰了什么）</h2>
+<table>
+  <tr><th>项目</th><th>实际情况</th></tr>
+  <tr><td>网络请求</td><td><b>零</b>。全文没有 <code>fetch</code> / <code>XMLHttpRequest</code> / <code>WebSocket</code> / <code>sendBeacon</code>。不建心跳、不保活。</td></tr>
+  <tr><td>存档</td><td>只读 <code>localStorage["gachamon-save-v1"]</code>。<b>从不写入</b>。脚本自己的设置存在另一个键里。</td></tr>
+  <tr><td>游戏操作</td><td>只点页面上本来就有的按钮、用游戏原生拖拽换队。<b>不注入代码、不改随机数</b>。</td></tr>
+  <tr><td>数据去向</td><td>不出浏览器。除了你主动点「导出 JSON」，没有任何东西离开本机。</td></tr>
+  <tr><td>节流</td><td>所有操作都有随机间隔，不是无脑连点。这只是降低操作频率，<b>不代表免除平台规则风险</b>，用不用自行判断。</td></tr>
+</table>
+
+<h2 id="s9">9 · 常见问题</h2>
+
+<h4>9.1 装了没反应，顶栏没有那条状态？</h4>
+<p>按顺序查：Tampermonkey 是否启用 → 脚本是否启用（面板里开关是绿的）→ 浏览器是否开了「允许用户脚本」/开发人员模式（Chrome/Edge 138+ 必须）→ 是否<b>刷新</b>过游戏页面。</p>
+
+<h4>9.2 顶栏有，但面板打不开？</h4>
+<p>点状态条本身（整条都是按钮）。或者点右侧的「打开助手」。</p>
+
+<h4>9.3 诊断页显示「未知版本」怎么办？</h4>
+<p>说明游戏更新了，脚本内嵌的数据还是旧包。一般不影响使用（会警告但继续跑），但新物种/新章节可能识别不到。去换一份对应新构建的脚本。</p>
+
+<h4>9.4 我的队伍怎么被改了？</h4>
+<p>推图、收集这些任务都会写<b>第五队</b>。不想被动就去「阵容」勾「锁定第五队，不自动覆盖」。</p>
+
+<h4>9.5 点了停止，角色还在打？</h4>
+<p>正常。脚本只是停止操作，游戏自己的冒险是你没停。回游戏里停章节。</p>
+
+<h4>9.6 会不会被封号？</h4>
+<p>脚本不联网、不改存档、不伪造结果，风险面比"外挂"小得多。但任何自动化都违反多数游戏的服务条款精神，后果自负。想稳就只用只读功能（培育屋预测、配队预览），别开自动任务。</p>
+
+<h4>9.7 能同时开两个号吗？</h4>
+<p>不建议在同一个浏览器里开。存档在同一个 <code>localStorage</code> 键上，两个标签页会互相踩。要双开请用两个浏览器配置文件。</p>
+
+<h4>9.8 换设备/换号，培育屋预测还准吗？</h4>
+<p>准，但结果会变。预测的输入是存档里的 <code>trainer.since</code> 和 <code>trainer.id</code>，换号等于换了一套随机序列，从头重算。</p>
+
+<h4>9.9 手机能用吗？</h4>
+<p>能，但有前提：安卓需要支持油猴的浏览器（如 Kiwi、Lemur），iOS 需要 Safari 扩展（如 Userscripts）。另外手机切到后台一定会被系统冻结，只能前台挂着。</p>
+
+<h4>9.10 培育屋表里"亲本"为什么老是同一只？</h4>
+<p>因为亲本由哈希决定，不是随机抽。培育屋里可产蛋的成员越少，重复概率越高。想让结果多样，就多放几只可产蛋的进去——但那样闪光率通常更低。</p>
+
+<h4>9.11 为什么明明有百变怪，还是不出蛋？</h4>
+<p>出蛋需要两个条件同时满足：<b>百变怪在培育屋</b>，且<b>至少一只可产蛋成员</b>。三阶进化体、不产蛋名单里的种类都不算。</p>
+
+<h4>9.12 数据存在哪，会不会被清掉？</h4>
+<p>设置存在游戏域名的 <code>localStorage</code>；战斗调试记录存在 IndexedDB。清浏览器缓存/站点数据会一起没。</p>
+
+<h2 id="s10">10 · 术语表</h2>
+<table>
+  <tr><th>说法</th><th>意思</th></tr>
+  <tr><td>第五队</td><td>游戏标题栏第 5 个队伍槽。脚本所有自动配队都写这里，不动你前四队。</td></tr>
+  <tr><td>剧情前沿</td><td>当前地区最后解锁的那一章。推图就是从这里往下打。</td></tr>
+  <tr><td>徘徊神兽</td><td>会在地图间移动的传说宝可梦。出现时间和地点不固定。</td></tr>
+  <tr><td>特殊地点</td><td>漩涡列岛、铃铛塔这类有前置条件的地点，共 49 个。</td></tr>
+  <tr><td>徽章等级上限</td><td>没打下一个馆主前，宝可梦等级被卡住的天花板。</td></tr>
+  <tr><td>k（蛋序号）</td><td>培育屋每产一颗蛋递增 1 的编号，是蛋闪预测的输入之一。</td></tr>
+  <tr><td>靛莓果层数</td><td>喂给百变怪的闪光果，每层让接下来那颗蛋闪率 ×2，最多 4 层，用一颗扣一层。</td></tr>
+  <tr><td>综合能力值</td><td>种族值和 × 异色加成 × 地下强化。只用于筛培养对象，不是胜率。</td></tr>
+</table>
+
+<h2 id="s11">11 · 版本与更新</h2>
+<p>这是<b>私人构建</b>（<code>yu-echo/pokecatch-assistant</code>），不是上游官方发布。和上游的差别只有几处：资源基线跟到线上最新构建、构建脚本不再绑定混淆命名空间、去掉了自动更新地址、多了一个培育屋页签。</p>
+<div class="note">
+  <b>没有自动更新。</b>游戏每次重新打包（大约几天一次）都会换 <code>app.xxxxxxxxxx.js</code> 的文件名，脚本靠这个哈希做版本握手。换包后需要一份新构建的脚本，装上去覆盖旧版即可。
+</div>
+<p>怎么判断该换了：诊断页「游戏」和「数据」两个哈希不一致，或者出现「未知版本」警告。</p>
+
+<footer>
+  PokeCatch Assistant v0.18.1 · 私人构建 · 基于 MIT 许可的 stdAri/pokecatch-assistant<br>
+  非官方工具，与游戏作者及 The Pokémon Company 无关。使用风险自负。
+</footer>
+
+</main>
+</div>
+</body>
+</html>

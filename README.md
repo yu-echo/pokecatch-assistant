@@ -19,6 +19,7 @@
   <a href="#中文">中文</a> ·
   <a href="#english">English</a> ·
   <a href="#安装私人版"><strong>🚀 安装</strong></a> ·
+  <a href="docs/说明书.html"><strong>📖 使用说明书</strong></a> ·
   <a href="CHANGELOG.md">📋 更新日志</a>
 </p>
 
