@@ -50,8 +50,8 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  assert.equal(data.appBuild, "e2eb68ec8c");
-  assert.equal(data.langBuild, "be0c65fd1e");
+  assert.equal(data.appBuild, "355cbfe644");
+  assert.equal(data.langBuild, "8966451780");
   assert.equal(Object.keys(data.species).length, 727);
   assert.equal(data.species[4].n, "小火龙");
   assert.deepEqual(data.species[4].t, ["fire"]);
@@ -73,11 +73,11 @@ test("generated data matches the inspected game build", () => {
   );
 });
 
-test("userscript and development metadata share version 0.18.0", () => {
-  assert.equal(packageJson.version, "0.18.0");
-  assert.ok(source.includes("// @version      0.18.0"));
-  assert.ok(source.includes('const VERSION = "0.18.0"'));
-  assert.ok(viteConfig.includes('version: "0.18.0"'));
+test("userscript and development metadata share version 0.18.1", () => {
+  assert.equal(packageJson.version, "0.18.1");
+  assert.ok(source.includes("// @version      0.18.1"));
+  assert.ok(source.includes('const VERSION = "0.18.1"'));
+  assert.ok(viteConfig.includes('version: "0.18.1"'));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
@@ -85,7 +85,7 @@ test("userscript and development metadata share version 0.18.0", () => {
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.18.0-blue"));
+  assert.ok(readme.includes("version-0.18.1-blue"));
   assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
   assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
   assert.ok(changelog.includes("## 0.17.4"));
@@ -113,7 +113,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "e2eb68ec8c, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);
