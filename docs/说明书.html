@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PokeCatch 助手 · 使用说明书 v0.19.0</title>
+<title>PokeCatch 助手 · 使用说明书 v0.20.0</title>
 <style>
   :root{
     --bg:#fbfaf7; --paper:#fff; --ink:#1c1f24; --sub:#5b6472; --line:#e3e0d8;
@@ -106,7 +106,7 @@
 <header class="title">
   <div class="kicker">PokeCatch Assistant · 私人构建</div>
   <h1>使用说明书</h1>
-  <p>版本 0.19.0 ｜ 适用游戏构建 <code>app.355cbfe644</code> ｜ 2026-12-01</p>
+  <p>版本 0.20.0 ｜ 适用游戏构建 <code>app.c6e894e455</code> ｜ 2026-12-01</p>
 </header>
 
 <h2 id="s0">三十秒速览</h2>
@@ -129,7 +129,8 @@
 <ul>
   <li>不修改存档文件（只读）、不改随机数结果、不伪造捕获。</li>
   <li>不改游戏代码、不注入战斗逻辑、不加速游戏时钟。</li>
-  <li>不自动孵蛋、不自动派远征、不自动开晶洞 —— 培育屋和地下通道只做<b>预测与情报</b>，动手的还是你。</li>
+  <li>地下通道与培育屋的自动化<b>只点游戏自己的按钮</b>（领取 / 优化 / 出发 / 买槽位 / 全开晶洞 / 孵化 / 喂果），不写存档、不调游戏内部 API。<br>
+      两个自动开关都<b>默认关</b>；推图 / 收集 / 神兽在跑时不动手；买远征槽位一天限一次。</li>
   <li>不是官方工具。它与游戏作者、任天堂、Game Freak、Creatures、The Pokémon Company 均无关。</li>
 </ul>
 
@@ -147,7 +148,7 @@
 <h3>2.2 两种装法，选一个</h3>
 <h4>方式 A：拖拽（最省事）</h4>
 <ol>
-  <li>把 <code>PokeCatch助手-v0.19.0.user.js</code> 直接拖进浏览器窗口。</li>
+  <li>把 <code>PokeCatch助手-v0.20.0.user.js</code> 直接拖进浏览器窗口。</li>
   <li>Tampermonkey 会弹出安装页，显示脚本名和权限，点「安装」。</li>
 </ol>
 <h4>方式 B：粘贴</h4>
@@ -198,7 +199,7 @@
 
 <h3>3.2 面板结构</h3>
 <div class="mock">
-  <div class="bar"><b>PokéCatch 助手</b><span>语言▾</span><span>v0.19.0</span><span>GitHub</span><span>浮动窗口</span><span>关闭</span></div>
+  <div class="bar"><b>PokéCatch 助手</b><span>语言▾</span><span>v0.20.0</span><span>GitHub</span><span>浮动窗口</span><span>关闭</span></div>
   <div class="bar" style="background:#f7f9fa">
     <div class="kv">
       <span>任务</span><b>推图</b><span>目标</span><b>愤怒之湖</b><span>进度</span><b>3</b>
@@ -341,6 +342,21 @@
   ③ 期间如果又喂了靛莓果，后面几颗的实际概率会比表里高——表按"当前层数不再增加"算。
 </div>
 
+<h4>自动孵化 / 自动喂果</h4>
+<p>页签底下有一张「培育屋自动」卡片，默认关。打开后助手会用<b>游戏自己的按钮</b>做事：</p>
+<table>
+  <tr><th>开关</th><th>它做什么</th><th>默认</th></tr>
+  <tr><td>自动孵化 / 喂果</td><td>总开关。关掉时下面几项都不生效。</td><td>关</td></tr>
+  <tr><td>孵化已就绪的蛋</td><td>点 <code>.pen-egg.ready</code>，一次孵一颗，孵完关掉图鉴弹窗。</td><td>开</td></tr>
+  <tr><td>该用靛莓果时喂 1 颗</td><td>只在「不吃果是普通、吃一颗就变闪」的那一颗上喂。已经会闪的不喂，库存 0 不喂。</td><td>开</td></tr>
+  <tr><td>自动喂普通果加速</td><td>孵化栏没满时喂果子缩短产蛋时间，从库存最多的那一种开始喂。</td><td>关</td></tr>
+  <tr><td>普通果保留</td><td>每种果子留几颗不动（默认 10）。靛莓果永远不参与这一项。</td><td>10</td></tr>
+</table>
+<div class="note">
+  <b>为什么靛莓果要单独管：</b>它是唯一能改变结果的道具，喂错一颗就是浪费。助手的判据是同一颗蛋算两遍——不吃果的判定、吃一颗后的判定，只有结论从"普通"翻成"闪光"时才喂。
+  <br>另外，助手点的是<b>完整喂果流程</b>（有动画、有确认那一支），不是按住连喂那条路。
+</div>
+
 <h3 id="s47">4.7 地下通道</h3>
 <p>地下通道是游戏里唯一"投进去就等"的玩法：选 3 只、选一个起点层、选一个洞窟主题，然后挂机。这个页签解决三件事——<b>这趟大概能拿什么</b>、<b>现在跑到第几层</b>、<b>哪个主题该带谁</b>。</p>
 
@@ -377,7 +393,34 @@
   <b>这是期望值，不是预言。</b>掉落是游戏在你领取时现场摇的，这里只告诉你"跑 200 层大概能拿两个传说晶洞"这个量级。想确认某趟具体掉了什么，还是得跑完看结算界面。
 </div>
 <div class="note">
-  <b>这个页签不碰游戏。</b>不派远征、不开晶洞、不写存档，只读 <code>localStorage</code> 里的地下通道进度算一遍。远征本身的节奏完全由游戏控制。
+  <b>这个页签默认只算不动手。</b>只读 <code>localStorage</code> 里的地下通道进度算一遍，不派远征、不开晶洞、不写存档。想让它替你把每天的远征跑起来，打开下面这张卡片。
+</div>
+
+<h4>自动远征</h4>
+<p>页签底下有一张「自动远征」卡片，默认关。打开后，只要你不正在打战斗，助手会按这个顺序做：</p>
+<table>
+  <tr><th>步骤</th><th>动作</th><th>用游戏哪个按钮</th></tr>
+  <tr><td>① 收</td><td>有跑完等着领的先领，然后关掉结算面板</td><td><code>.ug-veil-in [data-ug-take]</code> → <code>.oc-modal.ug-back</code></td></tr>
+  <tr><td>② 买</td><td>次数还有、但所有槽位都在跑 —— 买一个空位</td><td><code>[data-ug-buyslot]</code> + 确认面板</td></tr>
+  <tr><td>③ 派</td><td>有空槽就派。队伍已排好就直接点槽位上的「出发」；没排好就打开队伍面板点游戏自带的「优化」再出发</td><td><code>[data-ug-go]</code>；或 <code>[data-ug-slot]</code> → <code>#evt-opt</code> → <code>#evt-go .mp-go</code></td></tr>
+  <tr><td>④ 开</td><td>顺手把攒着的晶洞全敲开</td><td><code>[data-ug-all]</code></td></tr>
+</table>
+<table>
+  <tr><th>开关</th><th>说明</th><th>默认</th></tr>
+  <tr><td>自动远征</td><td>总开关。</td><td>关</td></tr>
+  <tr><td>起点层</td><td>「最高解锁」按你已开的层自己挑；也可以钉死 25 / 50 / 75 / 100 / 150。钉的层还没解锁时会退回最高解锁，不会硬派一个没开的层。</td><td>最高解锁</td></tr>
+  <tr><td>碎片够就买一个远征槽位</td><td>槽位是永久升级、价格逐级上涨，所以<b>一天最多买一个</b>。碎片不够时游戏会把按钮禁用，助手就跳过。</td><td>开</td></tr>
+  <tr><td>顺带把晶洞全开</td><td>敲开不花任何资源，只是把攒着的批量结算。</td><td>开</td></tr>
+</table>
+<div class="warn">
+  <b>它会占屏幕，所以有边界：</b><br>
+  ① 推图 / 图鉴收集 / 神兽收集在跑时<b>不动手</b>——两边都要切页面，会互相踩。<br>
+  ② 每 15 秒最多检查一次。战斗、事件进行中直接跳过。<br>
+  ③ 每一步先确认页面状态（槽位是空的还是在跑、领取按钮在不在），认不出来就停手记一笔，不猜着点。<br>
+  ④ 干完活把界面切回冒险页，不把你留在半路。
+</div>
+<div class="note">
+  <b>每日次数按巴黎时间跨天。</b>游戏只在打开地下界面时把「今天已派几趟」清零，所以助手自己按日期算，免得读到一个昨天的数字就当今天用完了。
 </div>
 
 <h3 id="s48">4.8 诊断</h3>
@@ -495,7 +538,7 @@
 <p>怎么判断该换了：诊断页「游戏」和「数据」两个哈希不一致，或者出现「未知版本」警告。</p>
 
 <footer>
-  PokeCatch Assistant v0.19.0 · 私人构建 · 基于 MIT 许可的 stdAri/pokecatch-assistant<br>
+  PokeCatch Assistant v0.20.0 · 私人构建 · 基于 MIT 许可的 stdAri/pokecatch-assistant<br>
   非官方工具，与游戏作者及 The Pokémon Company 无关。使用风险自负。
 </footer>
 

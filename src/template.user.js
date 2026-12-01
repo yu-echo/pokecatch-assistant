@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.19.0
+// @version      0.20.0
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,10 +20,10 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.19.0";
+  const VERSION = "0.20.0";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "7acad22262", "021c85dbba", "6e45170313"]);
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova"];
@@ -54,6 +54,14 @@
     zh: {
       assistant: "PokéCatch 助手", auto: "跟随游戏", expand: "打开助手", collapse: "关闭", floatWindow: "浮动窗口", dockWindow: "回到顶部", progress: "进度",
       pushTab: "推图", collectTab: "收集", trainingTab: "培养", teamTab: "阵容", berriesTab: "果子", pensionTab: "培育屋", ugTab: "地下", diagnosticsTab: "诊断",
+      autoUnderground: "自动远征", autoUndergroundOn: "每天自动派出并领取",
+      ugAutoFloor: "起点层", ugAutoFloorMax: "最高解锁", ugAutoGeodes: "顺带把晶洞全开",
+      ugAutoBuySlot: "碎片够就买一个远征槽位",
+      autoUndergroundNote: "用游戏自带的「优化」选三只，跑完自动领取，再接着派下一趟；团灭那一趟游戏会退还次数。只在你不打战斗时动手，每 15 秒最多一次。",
+      autoPension: "培育屋自动", autoPensionOn: "自动孵化 / 喂果",
+      penAutoHatch: "孵化已就绪的蛋", penAutoShiny: "该用靛莓果时喂 1 颗",
+      penAutoBerry: "自动喂普通果加速", penBerryReserve: "普通果保留",
+      autoPensionNote: "靛莓果只在「不吃果是普通、吃一颗就变闪」的那一颗上喂，每颗库存都花在能翻盘的位置。",
       ugTitle: "地下通道情报", ugLocked: "地下通道在拿到「森林徽章」后开放，先推剧情。",
       ugToday: "今日剩余", ugSlots: "槽位占用", ugBest: "最深层数", ugGeodes: "晶洞存量",
       ugRunning: "远征进度", ugNoRunning: "当前没有正在进行的远征。", ugDone: "已结束，等待领取", ugLeft: "剩余", ugFloor: "第",
@@ -125,6 +133,14 @@
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", floatWindow: "Float window", dockWindow: "Dock to top", progress: "Progress",
       pushTab: "Story", collectTab: "Collect", trainingTab: "Training", teamTab: "Team", berriesTab: "Berries", pensionTab: "Day Care", ugTab: "Underground", diagnosticsTab: "Diagnostics",
+      autoUnderground: "Auto expeditions", autoUndergroundOn: "Send and collect every day",
+      ugAutoFloor: "Start floor", ugAutoFloorMax: "Deepest unlocked", ugAutoGeodes: "Crack every geode too",
+      ugAutoBuySlot: "Buy one extra bay when shards allow",
+      autoUndergroundNote: "Picks the trio with the game's own Optimise, collects finished runs and sends the next one. A wiped run is refunded by the game. Only acts while you are out of battle, at most once per 15 s.",
+      autoPension: "Day Care auto", autoPensionOn: "Hatch and feed automatically",
+      penAutoHatch: "Hatch ready eggs", penAutoShiny: "Feed a Belue Berry when it flips the result",
+      penAutoBerry: "Feed normal berries", penBerryReserve: "Keep in stock",
+      autoPensionNote: "A Belue Berry is only fed when it turns a normal egg shiny, so each one is spent where it changes the outcome.",
       ugTitle: "Underground intel", ugLocked: "The Underground opens with the Forest badge. Continue the story first.",
       ugToday: "Runs left", ugSlots: "Slots used", ugBest: "Deepest floor", ugGeodes: "Geodes",
       ugRunning: "Active runs", ugNoRunning: "No expedition is running.", ugDone: "Finished, waiting to claim", ugLeft: "left", ugFloor: "Floor",
@@ -214,6 +230,16 @@
     pensionForecast: 12,
     ugFrom: 1,
     ugTo: 300,
+    autoUnderground: false,
+    ugAutoFloor: 0,
+    ugAutoOpenGeodes: true,
+    ugAutoBuySlot: true,
+    ugSlotBoughtDay: "",
+    autoPension: false,
+    penAutoHatch: true,
+    penAutoShinyBerry: true,
+    penAutoBerry: false,
+    penBerryReserve: 10,
     regionScope: "current",
     customRegions: ["kanto", "johto"],
     autoPushForCollection: true,
@@ -231,6 +257,7 @@
     mode: "idle",
     paused: false,
     busy: false,
+    lastAutoCheckAt: 0,
     target: null,
     targetPlan: null,
     expectedChapter: null,
@@ -4729,6 +4756,10 @@
         return;
       }
       if (!runtime.paused && !runtime.error) await manageBerries(save);
+      if (!runtime.paused && !runtime.error && await manageDailyAuto(save)) {
+        renderStatus();
+        return;
+      }
       if (runtime.mode === "idle" || runtime.paused) {
         renderStatus();
         return;
@@ -5739,6 +5770,354 @@
     holder.innerHTML = html;
   }
 
+  // ───────────────────────── 自动：地下通道 / 培育屋 ─────────────────────────
+  // 只用游戏自己的按钮（原生 click），不写存档、不调游戏内部 API。
+  // 每一步都先确认页面状态，认不出来就停下并记账，不做"猜着点"。
+
+  const GAME_SCREENS = {
+    underground: { id: "screen-underground", labels: ["地下通道", "souterrain", "underground"], title: "地下通道" },
+    pension: { id: "screen-pension", labels: ["培育屋", "pension", "day care"], title: "培育屋" },
+  };
+
+  function gameScreenActive(key) {
+    const id = GAME_SCREENS[key]?.id;
+    return Boolean(id && document.getElementById(id)?.classList.contains("active"));
+  }
+
+  function gameOverlayOpen() {
+    return Boolean(document.querySelector(
+      ".oc-modal, #evt-pick.open, #modal-root.open, .dexcard-modal, .tip-host.open, .ug-veil-in",
+    ));
+  }
+
+  function findScreenButton(key) {
+    const screen = GAME_SCREENS[key];
+    if (!screen) return null;
+    const direct = document.querySelector(`#tabs [data-screen="${key}"], [data-screen="${key}"]`);
+    if (direct) return direct;
+    // 顶栏那一排（培育屋 / 地下通道 / …）没有 data-screen，只能按可见标签认。
+    const wanted = new Set(screen.labels);
+    for (const scope of ["#topbar", ".topbar", "#tabs", "body"]) {
+      const root = document.querySelector(scope);
+      if (!root) continue;
+      const hit = [...root.querySelectorAll("button, a, li, [role=button]")].find((element) => (
+        element.offsetParent
+        && !element.closest(`#${PANEL_ID}, .oc-modal, #evt-pick, #modal-root, .dexcard-modal, .tip-host`)
+        && wanted.has(element.textContent.trim().toLowerCase())
+      ));
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  async function openGameScreen(key) {
+    if (gameScreenActive(key)) return true;
+    const button = findScreenButton(key);
+    if (!button) throw new Error(`找不到${GAME_SCREENS[key].title}入口`);
+    await pacedClick(button, `${GAME_SCREENS[key].title}入口`);
+    await waitFor(() => gameScreenActive(key), { label: `${GAME_SCREENS[key].title}页面`, timeout: 5_000 });
+    return true;
+  }
+
+  // 结算 / 图鉴卡这类弹窗：只点弹窗自己身上的关闭按钮。
+  async function dismissGameModal(timeout = 4_000) {
+    const modal = document.querySelector(".oc-modal, .dexcard-modal, #modal-root.open");
+    if (!modal) return false;
+    const closer = modal.querySelector(".dc-x, .btn.gold, .dc-actions .btn, button");
+    if (!closer) return false;
+    await pacedClick(closer, "关闭弹窗");
+    await sleep(220);
+    return !document.querySelector(".oc-modal, .dexcard-modal, #modal-root.open");
+  }
+
+  // ── 地下通道：自动远征 ──────────────────────────────────────────────
+  const UG_BAY = ".ug-bay[data-bay]";
+
+  function ugBayNodes() {
+    return [...document.querySelectorAll(UG_BAY)];
+  }
+
+  function ugBayTake(root) {
+    return root?.querySelector(".ug-veil-in [data-ug-take]") || null;
+  }
+
+  function ugBayPhase(root) {
+    if (!root) return "unknown";
+    if (ugBayTake(root)) return "ready";
+    if (root.classList.contains("idle")) return "idle";
+    if (root.classList.contains("run") || root.classList.contains("done") || root.classList.contains("ko")) return "running";
+    return "unknown";
+  }
+
+  // 起点层：优先用用户固定值，否则取已解锁里最高的一层。
+  function ugAutoFloor(best) {
+    const unlocked = ugStartFloors(best);
+    const wanted = Number(settings.ugAutoFloor) || 0;
+    if (wanted > 1 && unlocked.includes(wanted)) return wanted;
+    return unlocked[unlocked.length - 1];
+  }
+
+  function ugAutoWork(save) {
+    const state = ugState(save);
+    if (!state) return null;
+    const badges = Array.isArray(save?.adv?.badges) ? save.adv.badges : [];
+    if (!badges.includes(UG.openBadge)) return null;
+    const slots = Array.isArray(state.slots) ? state.slots : [];
+    const ready = slots.filter((slot) => ugSlotProgress(slot).done).length;
+    const left = Math.max(0, ugPerDay(state) - ugSentToday(state));
+    const freeBays = Math.max(0, ugSlotCap(state) - slots.length);
+    // 次数还有、槽位却全占着 —— 买一个空位才派得出去。
+    const buy = left > 0 && freeBays === 0 && ugSlotBuyLeft();
+    return { left, ready, freeBays, buy, dispatch: left > 0 && freeBays > 0 };
+  }
+
+  async function ugDispatchBay(bayIndex) {
+    const bay = document.querySelector(`${UG_BAY}[data-bay="${bayIndex}"]`);
+    if (!bay) throw new Error("找不到远征槽位");
+
+    const select = bay.querySelector(`select[data-ug-from="${bayIndex}"]`);
+    if (select) {
+      const floor = ugAutoFloor(Number(ugState(readSave())?.best) || 0);
+      const known = [...select.options].some((option) => option.value === String(floor));
+      if (known && String(select.value) !== String(floor)) {
+        select.value = String(floor);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        await sleep(200);
+      }
+    }
+
+    // 队伍上一次派完就被清空了，所以多数时候要走组队弹窗；
+    // 但如果队已经排好，槽位自带「出发」按钮，一下就走，省掉整个弹窗流程。
+    const direct = document.querySelector(`#ug-root [data-ug-go="${bayIndex}"]:not([disabled])`);
+    if (direct) {
+      await pacedClick(direct, "出发");
+      await sleep(700);
+      return;
+    }
+
+    const slot = bay.querySelector(`[data-ug-slot="${bayIndex}.0"]`);
+    if (!slot) throw new Error("槽位不可选（可能已经出发）");
+    await pacedClick(slot, "选择远征队伍");
+    const dialog = await waitFor(() => document.querySelector("#evt-pick.open"), { label: "队伍选择弹窗", timeout: 5_000 });
+
+    const optimize = dialog.querySelector("#evt-opt");
+    if (optimize) {
+      await pacedClick(optimize, "优化远征队伍");
+      await sleep(320);
+    }
+    const go = await waitFor(() => {
+      const button = dialog.querySelector("#evt-go .mp-go");
+      return button && !button.disabled ? button : null;
+    }, { label: "出发按钮", timeout: 6_000 });
+    await pacedClick(go, "出发");
+    await waitFor(() => !document.querySelector("#evt-pick.open"), { label: "关闭队伍弹窗", timeout: 6_000 });
+    await sleep(500);
+  }
+
+  // 买远征槽位：游戏自己会弹确认，确认键是 .modal-actions 里非 ghost 的那个。
+  // 槽位是永久升级、价格逐级上涨，所以一天最多买一个。
+  function ugSlotBuyLeft() {
+    return Boolean(settings.ugAutoBuySlot) && settings.ugSlotBoughtDay !== ugParisDay();
+  }
+
+  async function ugBuySlot() {
+    if (!ugSlotBuyLeft()) return false;
+    const buy = document.querySelector("[data-ug-buyslot]:not([disabled])");
+    if (!buy) return false;
+    await pacedClick(buy, "买远征槽位");
+    let accept;
+    try {
+      accept = await waitFor(
+        () => document.querySelector("#modal-root.open .modal-actions button:not(.ghost)"),
+        { label: "买槽位确认", timeout: 3_000 },
+      );
+    } catch {
+      await dismissGameModal(); // 没弹出确认就当没买成，别卡住
+      return false;
+    }
+    log("地下通道：买下 1 个远征槽位（今日不再买）");
+    await pacedClick(accept, "确认买槽位");
+    await waitFor(() => !document.querySelector("#modal-root.open"), { label: "买槽位弹窗关闭", timeout: 5_000 });
+    settings.ugSlotBoughtDay = ugParisDay();
+    saveSettings();
+    await sleep(500);
+    return true;
+  }
+
+  async function ugCollectBay(bayIndex) {
+    const bay = document.querySelector(`${UG_BAY}[data-bay="${bayIndex}"]`);
+    const take = ugBayTake(bay);
+    if (!take) return false;
+    await pacedClick(take, "领取远征奖励");
+    await waitFor(() => document.querySelector(".oc-modal.ug-back"), { label: "远征结算", timeout: 6_000 });
+    await sleep(500);
+    await dismissGameModal();
+    await waitFor(() => !document.querySelector(".oc-modal.ug-back"), { label: "结算关闭", timeout: 6_000 });
+    return true;
+  }
+
+  async function undergroundAutoTick(save) {
+    if (!settings.autoUnderground) return false;
+    const work = ugAutoWork(save);
+    if (!work) return false;
+    if (!work.ready && !work.dispatch && !work.buy) return false;
+    if (save.adv?.battle || save.adv?.pending || save.adv?.zone || save.adv?.league || save.adv?.tower) return false;
+    if (gameOverlayOpen() && !gameScreenActive("underground")) return false;
+
+    const wasActive = gameScreenActive("underground");
+    if (!wasActive) await openGameScreen("underground");
+    try {
+      for (let guard = 0; guard < 6; guard += 1) {
+        const bay = ugBayNodes().find((node) => ugBayPhase(node) === "ready");
+        if (!bay) break;
+        log(`地下通道：领取第 ${Number(bay.dataset.bay) + 1} 号槽位`);
+        await ugCollectBay(bay.dataset.bay);
+        await jitter();
+      }
+      // 次数还有、槽位却全都在跑 —— 这时候才值得买一个空位（碎片不够游戏会禁用按钮）。
+      const hasIdle = ugBayNodes().some((node) => ugBayPhase(node) === "idle");
+      if (!hasIdle) await ugBuySlot();
+      for (let guard = 0; guard < 4; guard += 1) {
+        const state = ugState(readSave());
+        const left = Math.max(0, ugPerDay(state) - ugSentToday(state));
+        if (left <= 0) break;
+        const bay = ugBayNodes().find((node) => ugBayPhase(node) === "idle");
+        if (!bay) break;
+        log(`地下通道：派出第 ${Number(bay.dataset.bay) + 1} 号槽位（今日剩 ${left} 次）`);
+        await ugDispatchBay(bay.dataset.bay);
+        await jitter(600, 1_200);
+      }
+      if (settings.ugAutoOpenGeodes) {
+        const all = document.querySelector("[data-ug-all]:not([disabled])");
+        if (all) {
+          await pacedClick(all, "打开全部晶洞");
+          await sleep(700);
+          await dismissGameModal();
+        }
+      }
+    } finally {
+      await restoreAdventure(wasActive);
+    }
+    return true;
+  }
+
+  // 干完活把界面还给冒险页；用户本来就在别处时也照此处理，不留在半路。
+  async function restoreAdventure(wasActive) {
+    if (wasActive) return;
+    const back = document.querySelector('#tabs [data-screen="adventure"]');
+    if (!back || back.classList.contains("active")) return;
+    try { await pacedClick(back, "返回冒险页"); } catch { /* 页面刚好切走就算了 */ }
+  }
+
+  // ── 培育屋：自动孵化 / 自动喂果 ──────────────────────────────────────
+  // 决策是纯函数，方便单测；执行只负责点。
+  function pensionAutoPlan(save, now = Date.now()) {
+    const incubator = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
+    const ready = incubator.filter((egg) => Number(egg?.hatchAt) && Number(egg.hatchAt) <= now);
+    const capacity = Math.max(1, Math.min(4, Number(save?.pension?.open?.eggs) || incubator.length || 1));
+    const hasDitto = pensionResidents(save).some((resident) => resident.isDitto);
+    const berried = Math.max(0, Number(save?.pension?.bx) || 0);
+
+    // 靛莓果：只在「不吃果是普通、吃一颗就变闪」的那一颗上喂，
+    // 这样每一颗库存都花在能翻盘的位置。
+    let shinyBerry = false;
+    if (hasDitto && berried < 4 && Number(save?.items?.["belue-berry"] || 0) > 0) {
+      const base = pensionForecast(save, 2);
+      const boosted = pensionForecast(save, 2, null, 1);
+      const head = base.eggs[0];
+      shinyBerry = Boolean(head && !head.shiny && boosted.eggs[0]?.shiny);
+    }
+
+    return {
+      ready,
+      hatch: settings.penAutoHatch && ready.length > 0,
+      shinyBerry: settings.penAutoShinyBerry && shinyBerry,
+      // 孵化满栏 + 有空位时不必催蛋
+      berry: settings.penAutoBerry && incubator.length < capacity,
+      capacity,
+    };
+  }
+
+  // 只用培育屋那几种果（PENSION_BERRIES），战斗果不参与；靛莓果单独处理，不走这里。
+  function pensionBerryPick(save) {
+    const reserve = Math.max(0, Number(settings.penBerryReserve) || 0);
+    const stock = (key) => Number(save?.items?.[key] || 0);
+    const key = Object.keys(PENSION_BERRIES)
+      .filter((item) => item !== "belue-berry")
+      .sort((left, right) => stock(right) - stock(left))
+      .find((item) => stock(item) > reserve);
+    return key || null;
+  }
+
+  async function pensionAutoTick(save) {
+    if (!settings.autoPension) return false;
+    if (!save?.pension) return false;
+    const plan = pensionAutoPlan(save);
+    if (!plan.hatch && !plan.shinyBerry && !plan.berry) return false;
+    if (save.adv?.battle || save.adv?.pending || save.adv?.zone || save.adv?.league || save.adv?.tower) return false;
+    if (gameOverlayOpen() && !gameScreenActive("pension")) return false;
+
+    const wasActive = gameScreenActive("pension");
+    if (!wasActive) await openGameScreen("pension");
+    try {
+      if (plan.hatch) {
+        const tab = document.querySelector('#pen-tabs [data-pen-tab="egg"]');
+        if (tab && !tab.classList.contains("on")) {
+          await pacedClick(tab, "孵化栏页");
+          await sleep(260);
+        }
+        const egg = document.querySelector("#pen-eggs .pen-egg.ready[data-egg]");
+        if (egg) {
+          log(plan.ready.length > 1 ? `培育屋：孵化 ${plan.ready.length} 颗中的 1 颗` : "培育屋：孵化 1 颗蛋");
+          await pacedClick(egg, "孵化");
+          await sleep(700);
+          await dismissGameModal();
+        }
+      }
+      if (plan.shinyBerry) {
+        const berry = document.querySelector("#pen-berries [data-myrte]:not([disabled])");
+        if (berry) {
+          log("培育屋：这一颗吃靛莓果会变闪，喂 1 颗");
+          await pacedClick(berry, "喂靛莓果");
+          await sleep(500);
+        }
+      }
+      if (plan.berry) {
+        const key = pensionBerryPick(readSave());
+        const button = key && document.querySelector(`#pen-berries button[data-berry="${key}"]:not([disabled])`);
+        if (button) {
+          await pacedClick(button, "喂培育屋果");
+          await sleep(400);
+        }
+      }
+    } finally {
+      await restoreAdventure(wasActive);
+    }
+    return true;
+  }
+
+  // 调度：跟 manageBuddy 一个路子 —— exclusive 包住、加节流、一轮只做一件事。
+  async function manageDailyAuto(save) {
+    const undergroundWork = settings.autoUnderground ? ugAutoWork(save) : null;
+    const pensionWanted = Boolean(settings.autoPension && save?.pension);
+    if (!undergroundWork && !pensionWanted) return false;
+    // 推图 / 收集 / 神兽在跑的时候不动手：两边都要抢屏幕，会互相踩。
+    if (runtime.mode !== "idle") return false;
+    if (save?.adv?.battle || save?.adv?.pending || save?.adv?.event) return false;
+    if (Date.now() - runtime.lastAutoCheckAt < 15_000) return false;
+    runtime.lastAutoCheckAt = Date.now();
+    if (undergroundWork && (undergroundWork.ready || undergroundWork.dispatch || undergroundWork.buy)) {
+      return exclusive(t("autoUnderground"), () => undergroundAutoTick(readSave()));
+    }
+    if (pensionWanted) {
+      const plan = pensionAutoPlan(save);
+      if (plan.hatch || plan.shinyBerry || plan.berry) {
+        return exclusive(t("autoPension"), () => pensionAutoTick(readSave()));
+      }
+    }
+    return false;
+  }
+
   function renderPanel() {
     document.getElementById(PANEL_ID)?.remove();
     document.getElementById(`${PANEL_ID}-style`)?.remove();
@@ -5775,6 +6154,7 @@
       .pca-ug-bar{position:relative;height:5px;border-radius:3px;background:#2a3149;overflow:hidden;margin:4px 0}
       .pca-ug-bar i{display:block;height:100%;background:linear-gradient(90deg,#4f7cff,#7ee0ff)}
       .pca-ug-pick{color:#ffe08a}
+      .pca-input{width:72px;padding:3px 6px;border-radius:5px;border:1px solid #3b4667;background:#171c2d;color:#dbe5ff;font-size:12px;font-family:inherit}
       .pca-region-list{flex-wrap:wrap}
       #${PANEL_ID}.training-open .pca-dialog{width:min(780px,calc(100vw - 32px))}.pca-training-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:5px;max-height:38vh;overflow:auto;margin:8px 0}.pca-training-mon{display:flex;align-items:flex-start;gap:6px;padding:7px;background:#111827;border:1px solid #3a4560;border-radius:8px;cursor:pointer}.pca-training-mon:has(input:checked){border-color:#75a2ff;background:#243556}.pca-training-mon.unavailable{opacity:.65}.pca-training-mon small{display:block;color:#a4b3d1;font-size:11px;margin-top:3px}.pca-training-min{width:82px}
       @media(max-width:900px){.pca-native-brand{display:none}.pca-native-bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto}}
@@ -5861,9 +6241,24 @@
           <div class="pca-card"><h4>${t("pensionBerryTitle")}</h4>${Object.entries(PENSION_BERRIES).map(([key, info]) => `<div class="pca-row"><span class="pca-grow">${escapeHtml(pensionBerryLabel(info))}<small class="pca-note" style="display:block">${escapeHtml(pensionBerryEffect(info))}</small></span><span>${t("stock")} <b data-berry-stock="${key}">—</b></span></div>`).join("")}<button class="pca-btn" data-act="pension-berries">${t("pensionBerryButton")}</button><div class="pca-note">${t("pensionBerryNote")}</div></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "pension" ? "active" : ""}" role="tabpanel" data-tabpanel="pension">
+          <div class="pca-card"><h4>${t("autoPension")}</h4>
+            <label class="pca-row"><input type="checkbox" data-setting="autoPension" ${settings.autoPension ? "checked" : ""}>${t("autoPensionOn")}</label>
+            <label class="pca-row"><input type="checkbox" data-setting="penAutoHatch" ${settings.penAutoHatch ? "checked" : ""}>${t("penAutoHatch")}</label>
+            <label class="pca-row"><input type="checkbox" data-setting="penAutoShinyBerry" ${settings.penAutoShinyBerry ? "checked" : ""}>${t("penAutoShiny")}</label>
+            <label class="pca-row"><input type="checkbox" data-setting="penAutoBerry" ${settings.penAutoBerry ? "checked" : ""}>${t("penAutoBerry")}</label>
+            <div class="pca-row"><label>${t("penBerryReserve")}</label><input class="pca-input" type="number" min="0" max="999" value="${Number(settings.penBerryReserve) || 0}" data-number-setting="penBerryReserve"></div>
+            <div class="pca-note">${t("autoPensionNote")}</div>
+          </div>
           <div id="pca-pension-body"></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "underground" ? "active" : ""}" role="tabpanel" data-tabpanel="underground">
+          <div class="pca-card"><h4>${t("autoUnderground")}</h4>
+            <label class="pca-row"><input type="checkbox" data-setting="autoUnderground" ${settings.autoUnderground ? "checked" : ""}>${t("autoUndergroundOn")}</label>
+            <div class="pca-row"><label>${t("ugAutoFloor")}</label><select class="pca-select" data-select-setting="ugAutoFloor">${[[0, t("ugAutoFloorMax")], [1, "1"], [25, "25"], [50, "50"], [75, "75"], [100, "100"], [150, "150"]].map(([value, label]) => `<option value="${value}" ${Number(settings.ugAutoFloor) === value ? "selected" : ""}>${label}</option>`).join("")}</select></div>
+            <label class="pca-row"><input type="checkbox" data-setting="ugAutoBuySlot" ${settings.ugAutoBuySlot ? "checked" : ""}>${t("ugAutoBuySlot")}</label>
+            <label class="pca-row"><input type="checkbox" data-setting="ugAutoOpenGeodes" ${settings.ugAutoOpenGeodes ? "checked" : ""}>${t("ugAutoGeodes")}</label>
+            <div class="pca-note">${t("autoUndergroundNote")}</div>
+          </div>
           <div id="pca-underground-body"></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "diagnostics" ? "active" : ""}" role="tabpanel" data-tabpanel="diagnostics">
@@ -5960,6 +6355,12 @@
     });
 
     panel.addEventListener("change", (event) => {
+      const numberSetting = event.target.dataset.numberSetting;
+      if (numberSetting) {
+        settings[numberSetting] = Math.max(0, Math.min(999, Math.trunc(Number(event.target.value) || 0)));
+        event.target.value = String(settings[numberSetting]);
+        saveSettings();
+      }
       if (event.target.id === "pca-training-enable") {
         getCandidatePoolDraft().enabled = event.target.checked;
         renderCandidatePool();
@@ -6038,6 +6439,13 @@
         const holder = document.getElementById("pca-pension-body");
         if (holder) holder.dataset.signature = "";
         renderPensionPanel();
+      }
+      if (selectSetting === "ugAutoFloor") {
+        settings.ugAutoFloor = Math.max(0, Math.min(500, Number(event.target.value) || 0));
+        saveSettings();
+        const holder = document.getElementById("pca-underground-body");
+        if (holder) holder.dataset.signature = "";
+        renderUndergroundPanel();
       }
       if (selectSetting === "ugFrom" || selectSetting === "ugTo") {
         const value = Math.max(1, Math.min(500, Number(event.target.value) || 1));
