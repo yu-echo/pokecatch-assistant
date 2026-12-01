@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.21.0
+// @version      0.22.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,10 +20,10 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.21.0";
+  const VERSION = "0.22.2";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova"];
@@ -53,7 +53,20 @@
   const TEXT = {
     zh: {
       assistant: "PokéCatch 助手", auto: "跟随游戏", expand: "打开助手", collapse: "关闭", floatWindow: "浮动窗口", dockWindow: "回到顶部", progress: "进度",
-      pushTab: "推图", collectTab: "收集", trainingTab: "培养", teamTab: "阵容", berriesTab: "果子", pensionTab: "培育屋", ugTab: "地下", diagnosticsTab: "诊断",
+      pushTab: "推图", collectTab: "收集", trainingTab: "培养", teamTab: "阵容", berriesTab: "果子", pensionTab: "培育屋", ugTab: "地下", raidTab: "活动", diagnosticsTab: "诊断",
+      autoCandy: "糖果工厂", autoCandyOn: "每天自动配队并开跑",
+      autoCandyNote: "游戏在这个页面不提供「优化」按钮，所以助手用游戏自己的属性克制标记（PC 格上的 ▲）挑 6 只，再点游戏自己的「开始挑战」。一天一次，跑完即止。",
+      autoCandyScreen: "请在团体战 → 糖果工厂页面操作",
+      autoBloc: "宝可方块", autoBlocOn: "每天自动配队并攻击",
+      autoBlocNote: "有首领时用游戏自带的「优化」直接配队，再点游戏自己的「攻击」；没有首领时不动手。",
+      autoSkipCandy: "今天已经跑过了", autoSkipBloc: "今天已经打过，或没有首领",
+      blocLocked: "还没解锁（要先打通合众）",
+      candyTeamHint: "用游戏自己的克制标记选队",
+      dailyTitle: "今日清单", dailyDone: "已完成", dailyTodo: "待办",
+      dailyPension: "培育屋", dailyCandy: "糖果工厂", dailyBloc: "宝可方块", dailyUg: "地下通道",
+      dailyPensionOk: "没有要孵的蛋", dailyCandyOk: "今天的 run 跑完了", dailyBlocOk: "今天的攻击打完了",
+      dailyUgOk: "次数用完、槽位也空了", dailyUgLeft: "还能派 {n} 趟", dailyPensionLeft: "还有 {n} 颗蛋到点",
+      dailyOff: "未开启", dailyUgLocked: "还没解锁", dailyCandyTodo: "今天还没跑", dailyBlocTodo: "今天还没打",
       autoUnderground: "自动远征", autoUndergroundOn: "每天自动派出并领取",
       ugAutoFloor: "起点层", ugAutoFloorMax: "最高解锁", ugAutoGeodes: "顺带把晶洞全开",
       ugAutoBuySlot: "碎片够就买一个远征槽位",
@@ -136,7 +149,20 @@
     },
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", floatWindow: "Float window", dockWindow: "Dock to top", progress: "Progress",
-      pushTab: "Story", collectTab: "Collect", trainingTab: "Training", teamTab: "Team", berriesTab: "Berries", pensionTab: "Day Care", ugTab: "Underground", diagnosticsTab: "Diagnostics",
+      pushTab: "Story", collectTab: "Collect", trainingTab: "Training", teamTab: "Team", berriesTab: "Berries", pensionTab: "Day Care", ugTab: "Underground", raidTab: "Events", diagnosticsTab: "Diagnostics",
+      autoCandy: "Candy Factory", autoCandyOn: "Pick a team and start the run every day",
+      autoCandyNote: "The game hides its Optimise button here, so the assistant uses the game's own type-effectiveness marks (the ▲ on PC tiles) to pick 6, then taps the game's own Start button. One run a day.",
+      autoCandyScreen: "Open Raids → Candy Factory to use this",
+      autoBloc: "Pokéblock boss", autoBlocOn: "Pick a team and attack every day",
+      autoBlocNote: "With a boss up it uses the game's own Optimise, then taps the game's own Attack. Does nothing when no boss is up.",
+      autoSkipCandy: "Already ran today", autoSkipBloc: "Already attacked, or no boss today",
+      blocLocked: "locked (clear the Unova league first)",
+      candyTeamHint: "Picked with the game's own effectiveness marks",
+      dailyTitle: "Today", dailyDone: "done", dailyTodo: "to do",
+      dailyPension: "Day Care", dailyCandy: "Candy Factory", dailyBloc: "Pokéblock boss", dailyUg: "Underground",
+      dailyPensionOk: "nothing to hatch", dailyCandyOk: "today's run is done", dailyBlocOk: "today's attack is done",
+      dailyUgOk: "no runs left, no bays busy", dailyUgLeft: "{n} runs left", dailyPensionLeft: "{n} eggs ready",
+      dailyOff: "off", dailyUgLocked: "locked", dailyCandyTodo: "not run yet", dailyBlocTodo: "not fought yet",
       autoUnderground: "Auto expeditions", autoUndergroundOn: "Send and collect every day",
       ugAutoFloor: "Start floor", ugAutoFloorMax: "Deepest unlocked", ugAutoGeodes: "Crack every geode too",
       ugAutoBuySlot: "Buy one extra bay when shards allow",
@@ -239,6 +265,11 @@
     ugFrom: 1,
     ugTo: 300,
     autoUnderground: false,
+    autoCandy: false,
+    candyRunDay: "",
+    autoBloc: false,
+    blocRunDay: "",
+    blocLockedDay: "",
     ugAutoFloor: 0,
     ugAutoOpenGeodes: true,
     ugAutoBuySlot: true,
@@ -5802,6 +5833,7 @@
   const GAME_SCREENS = {
     underground: { id: "screen-underground", labels: ["地下通道", "souterrain", "underground"], title: "地下通道" },
     pension: { id: "screen-pension", labels: ["培育屋", "pension", "day care"], title: "培育屋" },
+    raid: { id: "screen-raid", labels: ["团体战", "raids", "raid"], title: "团体战" },
   };
 
   function gameScreenActive(key) {
@@ -5857,6 +5889,287 @@
 
   // ── 地下通道：自动远征 ──────────────────────────────────────────────
   const UG_BAY = ".ug-bay[data-bay]";
+
+  // ── 活动（糖果工厂 / 宝可方块）───────────────────────────────────────────
+  // 两个页面都寄生在 #screen-raid 里，靠 [data-raid-page] 切子页；
+  // 队伍面板都是游戏同一个 EventTeam（#evt-pick）。
+  const CANDY = {
+    root: "#candy-root",
+    tab: '[data-raid-page="candy"]',
+    team: "[data-cr-team]",
+    go: "[data-cr-go]",
+    from: "[data-cr-from]",
+    slots: 6,
+  };
+  const BLOC = {
+    root: "#bloc-root",
+    tab: '[data-raid-page="bloc"]',
+    team: "[data-bb-team]",
+    go: "[data-bb-go]",
+  };
+  const EVT_PICK = "#evt-pick";
+  const EVT_TEAM_SLOT = "#evt-team .slot.filled";
+  const EVT_PC_CELL = "#evt-pc .pc-cell";
+
+  function evtPickOpen() {
+    return document.querySelector(`${EVT_PICK}.open`);
+  }
+
+  function evtPickClose() {
+    return document.querySelector(`${EVT_PICK} [data-evt-close]`);
+  }
+
+  // 等界面回到 idle，再切去团体战页；切完等目标子页渲染出来。
+  // optional：入口按钮不存在时返回 null 而不是抛错 —— 宝可方块要打通合众才出现在首页，
+  // 没解锁时天天抛错会把诊断日志刷满，也会一直被当成「失败」反复重试。
+  async function gotoRaidPage(tabSelector, rootSelector, label, { optional = false } = {}) {
+    // 子页按钮只在团体战页里渲染；不先切过去就永远查不到（真机日志：等待糖果工厂页超时）。
+    await openGameScreen("raid");
+    const tab = await waitFor(() => document.querySelector(tabSelector), { label, timeout: 8_000 })
+      .catch((error) => {
+        if (optional) return null;
+        throw error;
+      });
+    if (!tab) return null;
+    await pacedClick(tab, label);
+    return waitFor(() => document.querySelector(rootSelector), { label, timeout: 10_000 })
+      .catch((error) => {
+        if (optional) return null;
+        throw error;
+      });
+  }
+
+  // 精灵等级从 PC 格的文本里读（格子写的是「Nv. 100」，超过等级上限时是 <s>100</s>120）。
+  function evtCellLevel(cell) {
+    const text = cell?.textContent || "";
+    const hit = /(\d{1,3})\s*$/.exec(text.trim());
+    return hit ? Number(hit[1]) : 0;
+  }
+
+  // 今天还剩什么没做 —— 做完的从清单里划掉，不用自己去翻各个页面。
+  function dailyChecklist(save) {
+    const day = ugParisDay();
+    const rows = [];
+    const add = (key, label, on, done, doneText, todoText) => {
+      rows.push({ key, label, on, done: Boolean(on && done), text: !on ? t("dailyOff") : (done ? doneText : todoText) });
+    };
+
+    const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
+    const readyEggs = eggs.filter((egg) => Number(egg?.hatchAt) && Number(egg.hatchAt) <= Date.now()).length;
+    add("pension", t("dailyPension"), settings.autoPension, readyEggs === 0,
+      t("dailyPensionOk"), t("dailyPensionLeft").replace("{n}", readyEggs));
+
+    add("candy", t("dailyCandy"), settings.autoCandy, settings.candyRunDay === day,
+      t("dailyCandyOk"), t("dailyCandyTodo"));
+
+    // 方块要打通合众才会出现在团体战首页；解锁前那条线整天不出现，清单里如实标「未解锁」。
+    add("bloc", t("dailyBloc"), settings.autoBloc, settings.blocRunDay === day,
+      t("dailyBlocOk"), settings.blocLockedDay === day ? t("blocLocked") : t("dailyBlocTodo"));
+
+    let ugDone = false;
+    let ugUnlocked = false;
+    let ugLeft = 0;
+    try {
+      const work = ugAutoWork(save);
+      if (work) {
+        ugUnlocked = true;
+        ugLeft = work.left;
+        // 次数用完，且没有跑完等着领的 —— 今天这条线就算收工。
+        ugDone = work.left === 0 && work.ready === 0;
+      }
+    } catch { /* 存档还没读到就先当待办 */ }
+    add("underground", t("dailyUg"), settings.autoUnderground && ugUnlocked, ugDone,
+      t("dailyUgOk"), ugUnlocked ? t("dailyUgLeft").replace("{n}", ugLeft) : t("dailyUgLocked"));
+
+    return rows;
+  }
+
+  // 糖果工厂唯一的「推荐」来源：游戏自己算好的属性克制标记。
+  // EventTeam 里 je(edge) 会给克制今日属性的格子加 .eff-up，我们只认这个类。
+  // 没有标记（等级还够不着 cap）时才退回按等级排序。
+  function candyCandidates() {
+    const cells = [...document.querySelectorAll(EVT_PC_CELL)];
+    const edge = cells.filter((cell) => cell.classList.contains("eff-up"));
+    const pool = edge.length ? edge : cells;
+    return pool
+      .map((cell) => ({ cell, level: evtCellLevel(cell), edge: cell.classList.contains("eff-up") }))
+      .sort((a, b) => (b.edge - a.edge) || (b.level - a.level));
+  }
+
+  async function clearEvtTeam() {
+    for (let guard = 0; guard < 12; guard += 1) {
+      const filled = document.querySelector(EVT_TEAM_SLOT);
+      if (!filled) return;
+      await pacedClick(filled, "清空队伍");
+      await sleep(140);
+    }
+  }
+
+  async function fillCandyTeam() {
+    const pick = await waitFor(evtPickOpen, { label: "队伍面板", timeout: 6_000 });
+    await clearEvtTeam();
+    const pool = candyCandidates().slice(0, CANDY.slots);
+    if (!pool.length) {
+      throw new Error("队伍面板里没有可选的宝可梦");
+    }
+    for (const row of pool) {
+      await pacedClick(row.cell, "加入队伍");
+      await sleep(140);
+    }
+    return pool.length;
+  }
+
+  // 糖果工厂：点蛋一样的流程 —— 开面板、挑人、关面板、开跑。
+  async function candyAutoTick() {
+    if (!settings.autoCandy) return false;
+    if (readSave()?.adv?.battle || readSave()?.adv?.pending) return false;
+
+    const started = settings.candyRunDay === ugParisDay();
+    if (started) return autoSkip(t("autoSkipCandy"));
+
+    await gotoRaidPage(CANDY.tab, CANDY.root, "糖果工厂页");
+    await sleep(400);
+
+    // 今天跑过之后，游戏渲染的是一个**不带 data-cr-go** 的禁用按钮（里面是 data-cr-timer 倒计时）。
+    // 所以「等不到按钮」既可能是今天做完了、也可能是页还没渲染完 —— 用倒计时元素把两者分开，
+    // 否则一次渲染抖动就会被误记成「今天已完成」，当天再也不跑。
+    const state = await waitFor(() => {
+      const root = document.querySelector(CANDY.root);
+      if (!root) return null;
+      const button = root.querySelector(CANDY.go);
+      if (button) return { go: button };
+      if (root.querySelector("[data-cr-timer]")) return { done: true };
+      return null;
+    }, { label: "糖果工厂开始按钮", timeout: 8_000 }).catch(() => null);
+
+    if (!state) throw new Error("糖果工厂页没渲染出开始按钮");
+    if (state.done || state.go.disabled) {
+      // state.go.disabled 是「今天的 run 还在跑」的状态，同样不该重复开。
+      settings.candyRunDay = ugParisDay();
+      saveSettings();
+      return autoSkip(t("autoSkipCandy"));
+    }
+
+    // 起点层：号数越大越省时间，游戏只开放已经爬到的档位。
+    const deepest = Number(readSave()?.candy?.best) || 0;
+    const fromButtons = [...document.querySelectorAll(`${CANDY.root} ${CANDY.from}:not([disabled])`)];
+    if (fromButtons.length) {
+      const best = fromButtons
+        .map((button) => ({ button, floor: Number(button.dataset.crFrom) || 1 }))
+        .filter((row) => row.floor <= Math.max(1, deepest))
+        .sort((a, b) => b.floor - a.floor)[0];
+      if (best) {
+        await pacedClick(best.button, "选起点层");
+        await sleep(200);
+      }
+    }
+
+    const team = document.querySelector(`${CANDY.root} ${CANDY.team}`);
+    if (!team) throw new Error("找不到糖果工厂的选队入口");
+    await pacedClick(team, "打开糖果工厂队伍");
+    const picked = await fillCandyTeam();
+    const close = evtPickClose();
+    if (close) {
+      await pacedClick(close, "关闭队伍面板");
+      await waitFor(() => !evtPickOpen(), { label: "关闭队伍面板", timeout: 5_000 });
+    }
+    await sleep(300);
+
+    const start = await waitFor(() => {
+      const button = document.querySelector(CANDY.go);
+      return button && !button.disabled ? button : null;
+    }, { label: "开始挑战", timeout: 6_000 });
+    await pacedClick(start, "开始挑战");
+    await sleep(900);
+
+    settings.candyRunDay = ugParisDay();
+    saveSettings();
+    autoNote("candy", `已配 ${picked} 只并开跑`);
+    log(`糖果工厂：按游戏克制标记配了 ${picked} 只，已开始今日挑战`, "info");
+    return true;
+  }
+
+  // 宝可方块：有首领时游戏自己的「优化」按钮就在面板里，直接用它。
+  async function blocAutoTick() {
+    if (!settings.autoBloc) return false;
+    if (readSave()?.adv?.battle || readSave()?.adv?.pending) return false;
+    if (settings.blocRunDay === ugParisDay()) return autoSkip(t("autoSkipBloc"));
+
+    const blocRoot = await gotoRaidPage(BLOC.tab, BLOC.root, "宝可方块页", { optional: true });
+    if (!blocRoot) {
+      // 团体战首页没有方块入口，就是还没打通合众。当天不再尝试，也不要在清单里冒充「已完成」。
+      settings.blocLockedDay = ugParisDay();
+      saveSettings();
+      return autoSkip(t("blocLocked"));
+    }
+
+    // 游戏按状态渲染三种互斥的按钮：
+    //   今天已打 → 一个 .mp-go[disabled]，data-bb-go 和 data-bb-team 都没有
+    //   还没队伍 → 只有 data-bb-team（按钮写着「选择队伍」）
+    //   已配好队 → 只有 data-bb-go（按钮写着「攻击」）
+    // 所以「没有 data-bb-go」不等于今天做完了，必须先看有没有 data-bb-team。
+    const found = await waitFor(() => {
+      const root = document.querySelector(BLOC.root);
+      if (!root) return null;
+      const go = root.querySelector(BLOC.go);
+      if (go) return { go };
+      const team = root.querySelector(BLOC.team);
+      if (team) return { team };
+      return root.querySelector(".mp-go") ? { done: true } : null;
+    }, { label: "宝可方块按钮", timeout: 8_000 }).catch(() => null);
+
+    if (!found) throw new Error("宝可方块页没渲染出按钮");
+
+    if (found.done) {
+      settings.blocRunDay = ugParisDay();
+      saveSettings();
+      return autoSkip(t("autoSkipBloc"));
+    }
+
+    if (found.go) {
+      if (found.go.disabled) {
+        // 按钮被写成「攻击中…」时游戏正在放攻击动画，今天其实已经开打了。
+        settings.blocRunDay = ugParisDay();
+        saveSettings();
+        autoNote("bloc", "今日攻击进行中");
+        return true;
+      }
+      await pacedClick(found.go, "攻击");
+      settings.blocRunDay = ugParisDay();
+      saveSettings();
+      autoNote("bloc", "已有队伍，直接攻击");
+      log("宝可方块：队伍已就绪，直接开始今日攻击", "info");
+      return true;
+    }
+
+    await pacedClick(found.team, "打开方块队伍");
+    await waitFor(evtPickOpen, { label: "队伍面板", timeout: 6_000 });
+    // 有首领时 noBoss 为 false，游戏才会渲染这个按钮；没有就说明今天没首领。
+    const optimize = document.querySelector(`${EVT_PICK} #evt-opt`);
+    if (optimize) {
+      await pacedClick(optimize, "游戏优化配队");
+      await sleep(400);
+    }
+    const close = evtPickClose();
+    if (close) {
+      await pacedClick(close, "关闭队伍面板");
+      await waitFor(() => !evtPickOpen(), { label: "关闭队伍面板", timeout: 5_000 });
+    }
+    await sleep(300);
+
+    const attack = await waitFor(() => {
+      const button = document.querySelector(`${BLOC.root} ${BLOC.go}`);
+      return button && !button.disabled ? button : null;
+    }, { label: "攻击按钮", timeout: 6_000 });
+    await pacedClick(attack, "攻击");
+    await sleep(700);
+
+    settings.blocRunDay = ugParisDay();
+    saveSettings();
+    autoNote("bloc", optimize ? "用游戏优化配队并攻击" : "配队并攻击");
+    log("宝可方块：已配置队伍并开始今日攻击", "info");
+    return true;
+  }
 
   function ugBayNodes() {
     return [...document.querySelectorAll(UG_BAY)];
@@ -6218,7 +6531,9 @@
   async function manageDailyAuto(save) {
     const pensionOn = Boolean(settings.autoPension && save?.pension);
     const ugWork = settings.autoUnderground ? ugAutoWork(save) : null;
-    if (!pensionOn && !ugWork) return autoSkip("");
+    const candyOn = Boolean(settings.autoCandy);
+    const blocOn = Boolean(settings.autoBloc);
+    if (!pensionOn && !ugWork && !candyOn && !blocOn) return autoSkip("");
 
     // 推图 / 收集 / 神兽在跑的时候不动手：两边都要抢屏幕，会互相踩。
     if (runtime.mode !== "idle") return autoSkip(t("autoSkipBusy"));
@@ -6237,7 +6552,16 @@
         autoNote("pension", t("autoSkipPension"));
       }
     }
-    // ② 地下：只在"有得收 / 有得派 / 该买槽位"时才切页面。
+    // ② 糖果 / 方块：一天各一次，早做早拿收益，排在会反复跑的地下前面。
+    if (candyOn && now >= autoReadyAt("candy")) {
+      const done = await autoRun("candy", t("autoCandy"), () => candyAutoTick(), { ok: 120_000 });
+      if (done) return true;
+    }
+    if (blocOn && settings.blocLockedDay !== ugParisDay() && now >= autoReadyAt("bloc")) {
+      const done = await autoRun("bloc", t("autoBloc"), () => blocAutoTick(), { ok: 120_000 });
+      if (done) return true;
+    }
+    // ③ 地下：只在"有得收 / 有得派 / 该买槽位"时才切页面。
     if (ugWork && now >= autoReadyAt("underground")) {
       if (ugWork.ready || ugWork.dispatch || ugWork.buy) {
         const done = await autoRun("underground", t("autoUnderground"), () => undergroundAutoTick(readSave()), { ok: 90_000 });
@@ -6249,6 +6573,18 @@
     return false;
   }
 
+  function renderDailyList() {
+    const host = document.getElementById("pca-daily-list");
+    if (!host) return;
+    let save = null;
+    try { save = readSave(); } catch { /* 读不到就全按待办显示 */ }
+    const rows = dailyChecklist(save);
+    const html = rows.map((row) => `<div class="pca-daily-item ${row.done ? "done" : ""} ${row.on ? "" : "off"}" data-daily="${row.key}"><span class="pca-daily-tick">${row.done ? "✓" : "○"}</span><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.text)}</small></div>`).join("");
+    if (host.dataset.sig === html) return;
+    host.dataset.sig = html;
+    host.innerHTML = html;
+  }
+
   function renderPanel() {
     document.getElementById(PANEL_ID)?.remove();
     document.getElementById(`${PANEL_ID}-style`)?.remove();
@@ -6256,38 +6592,56 @@
     style.id = `${PANEL_ID}-style`;
     style.textContent = `
       .topbar .tb-sep.pca-host{display:flex;align-items:center;justify-content:center;min-width:0}
-      #${PANEL_ID}{width:min(100%,620px);min-width:0;color:#eef2ff;font:13px/1.45 system-ui,-apple-system,"PingFang SC",sans-serif}
+      #${PANEL_ID}{width:min(100%,620px);min-width:0;color:#1f2430;font:13px/1.45 system-ui,-apple-system,"PingFang SC",sans-serif}
       #${PANEL_ID} *{box-sizing:border-box}#${PANEL_ID} button,#${PANEL_ID} select,#${PANEL_ID} input{font:inherit}
-      .pca-native-bar{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto auto;align-items:center;gap:8px;width:100%;height:44px;padding:0 10px;border:2px solid var(--line,#343b56);border-radius:var(--r-md,12px);background:var(--panel-2,#20253a);color:var(--text,#eef2ff);cursor:pointer;transition:border-color .15s,background .15s}.pca-native-bar:hover{border-color:var(--line-hover,#536080);background:var(--panel-3,#2b3350)}.pca-native-brand{font-weight:700;white-space:nowrap}.pca-native-item{min-width:0;color:var(--muted,#8fa0c6);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pca-native-item b{color:var(--text,#eef2ff);margin-left:4px}.pca-native-open{color:var(--muted,#8fa0c6);font-size:12px;white-space:nowrap}
-      .pca-modal{display:none;position:fixed;inset:0;z-index:2147483646;align-items:flex-start;justify-content:center;padding:var(--pca-dock-top,12px) 24px 12px}.pca-modal-shade{position:absolute;inset:0;border:0;background:#050711b8;cursor:default}.pca-dialog{position:relative;width:min(620px,calc(100vw - 32px));max-height:min(calc(100vh - var(--pca-dock-top,12px) - 12px),760px);display:flex;flex-direction:column;background:#151827;border:1px solid #46506c;border-radius:14px;box-shadow:0 20px 60px #000b;overflow:hidden}#${PANEL_ID}:not(.collapsed) .pca-modal{display:flex}
-      #${PANEL_ID}.floating .pca-modal{pointer-events:none;padding:0}#${PANEL_ID}.floating .pca-modal-shade{display:none}#${PANEL_ID}.floating .pca-dialog{position:fixed;pointer-events:auto;resize:both;min-width:min(360px,calc(100vw - 24px));min-height:min(240px,calc(100vh - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px)}#${PANEL_ID}.floating .pca-head{cursor:move;touch-action:none}
-      .pca-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#20253a;border-bottom:1px solid #343b56;user-select:none}.pca-head b{flex:1}.pca-head button{cursor:pointer}.pca-ver{color:#8ea0ca;font-size:11px}.pca-project-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid #536080;border-radius:8px;color:#dbe5ff;background:#2b3350;text-decoration:none}.pca-project-icon:hover{background:#3a466c}.pca-project-icon svg{width:17px;height:17px;fill:currentColor}.pca-link-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
-      .pca-body{overflow:auto;min-height:0}.pca-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;padding:8px 12px;background:#181d2d;border-bottom:1px solid #343b56}.pca-summary span{color:#8fa0c6;min-width:0}.pca-summary b{color:#eef2ff;margin-left:5px}.pca-summary-main{display:contents}.pca-summary-extra{display:contents}
-      .pca-tabs{display:flex;overflow-x:auto;background:#181c2c;border-bottom:1px solid #343b56;padding:0 6px}.pca-tab{flex:0 0 auto;border:0;border-bottom:2px solid transparent;background:transparent;color:#94a3c8;padding:9px 8px;cursor:pointer}.pca-tab:hover{color:#dbe5ff}.pca-tab.active{color:#fff;border-bottom-color:#6f9cff;background:#20263a}
-      .pca-tabpanel{display:none;padding:10px 12px}.pca-tabpanel.active{display:block}
+      .pca-native-bar{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto auto;align-items:center;gap:8px;width:100%;height:44px;padding:0 10px;border:2px solid #e3e8f0;border-radius:12px;background:#ffffff;color:#1f2430;cursor:pointer;transition:border-color .15s,background .15s}.pca-native-bar:hover{border-color:#cfd6e4;background:#eef3ff}.pca-native-brand{font-weight:700;white-space:nowrap}.pca-native-item{min-width:0;color:#6b7488;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pca-native-item b{color:#1f2430;margin-left:4px}.pca-native-open{color:#6b7488;font-size:12px;white-space:nowrap}
+      .pca-modal{display:none;position:fixed;inset:0;z-index:2147483646;align-items:flex-start;justify-content:center;padding:var(--pca-dock-top,12px) 24px 12px}.pca-modal-shade{position:absolute;inset:0;border:0;background:#1f24301f;cursor:default}.pca-dialog{position:relative;width:min(620px,calc(100vw - 32px));height:min(calc(100vh - var(--pca-dock-top,12px) - 12px),640px);max-height:min(calc(100vh - var(--pca-dock-top,12px) - 12px),760px);display:flex;flex-direction:column;background:#ffffff;border:1px solid #cfd6e4;border-radius:14px;box-shadow:0 20px 60px #00000014;overflow:hidden}#${PANEL_ID}:not(.collapsed) .pca-modal{display:flex}
+      #${PANEL_ID}.floating .pca-modal{pointer-events:none;padding:0}#${PANEL_ID}.floating .pca-modal-shade{display:none}#${PANEL_ID}.floating .pca-dialog{position:fixed;pointer-events:auto;resize:both;height:auto;min-width:min(360px,calc(100vw - 24px));min-height:min(240px,calc(100vh - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px)}#${PANEL_ID}.floating .pca-head{cursor:move;touch-action:none}
+      .pca-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#ffffff;border-bottom:1px solid #e3e8f0;user-select:none}.pca-head b{flex:1}.pca-head button{cursor:pointer}.pca-ver{color:#8a93a6;font-size:11px}.pca-project-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid #cfd6e4;border-radius:8px;color:#2b3242;background:#ffffff;text-decoration:none}.pca-project-icon:hover{background:#eef3ff}.pca-project-icon svg{width:17px;height:17px;fill:currentColor}.pca-link-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+      .pca-body{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0}.pca-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;padding:8px 12px;background:#f5f7fb;border-bottom:1px solid #e3e8f0}.pca-summary span{color:#6b7488;min-width:0}.pca-summary b{color:#1f2430;margin-left:5px}.pca-summary-main{display:contents}.pca-summary-extra{display:contents}
+      .pca-tabs{display:flex;overflow-x:auto;background:#f5f7fb;border-bottom:1px solid #e3e8f0;padding:0 6px}.pca-tab{flex:0 0 auto;border:0;border-bottom:2px solid transparent;background:transparent;color:#7a8399;padding:9px 8px;cursor:pointer}.pca-tab:hover{color:#2b3242}.pca-tab.active{color:#1f2430;border-bottom-color:#3b6fe0;background:#eef3ff}
+      .pca-tabpanel{display:none;padding:10px 12px;min-height:0}
+      #pca-panel{color-scheme:light}
+      #pca-panel input[type=checkbox],#pca-panel input[type=radio]{accent-color:#3b6fe0;width:14px;height:14px;margin:0;vertical-align:-2px}
+      #pca-panel input[type=text],#pca-panel input[type=search],#pca-panel input[type=number],#pca-panel select,#pca-panel textarea{color-scheme:light;background:#fff;color:#1f2430}
+      #pca-panel ::placeholder{color:#9aa3b5}
+      #pca-panel ::-webkit-scrollbar{width:10px;height:10px}
+      #pca-panel ::-webkit-scrollbar-thumb{background:#c7cfdd;border-radius:6px;border:2px solid #fff}
+      #pca-panel ::-webkit-scrollbar-thumb:hover{background:#aeb9cb}
+      #pca-panel ::-webkit-scrollbar-track{background:transparent}
+      .pca-daily{display:grid;gap:4px}
+      .pca-daily-item{display:flex;align-items:center;gap:8px;padding:5px 7px;border:1px solid #e3e8f0;border-radius:8px;background:#fbfcfe}
+      .pca-daily-item b{font-weight:600;color:#1f2430}
+      .pca-daily-item small{margin-left:auto;color:#7a8399;font-size:11px}
+      .pca-daily-item .pca-daily-tick{width:16px;text-align:center;color:#c3cbd9}
+      .pca-daily-item.done{background:#f4f7f5;border-color:#dbe8df}
+      .pca-daily-item.done b{color:#7a8399;text-decoration:line-through}
+      .pca-daily-item.done small{color:#2f8f57}
+      .pca-daily-item.done .pca-daily-tick{color:#2f8f57}
+      .pca-daily-item.off{opacity:.55}.pca-tabpanel.active{display:block;flex:1;overflow:auto;overscroll-behavior:contain}
       .pca-row{display:flex;gap:7px;align-items:center;margin:7px 0}.pca-row>*{min-width:0}.pca-grow{flex:1}
-      .pca-btn{border:1px solid #536080;background:#2b3350;color:#fff;border-radius:8px;padding:6px 9px;cursor:pointer}.pca-btn:hover{background:#3a466c}.pca-btn.primary{background:#3668d8;border-color:#5d87e4}.pca-btn.danger{background:#7b2f3c;border-color:#a44756}.pca-btn:disabled{opacity:.5;cursor:not-allowed}
-      .pca-card{background:#1d2235;border:1px solid #323a55;border-radius:10px;padding:8px 9px;margin:8px 0}.pca-card h4{margin:0 0 6px;font-size:13px;color:#a9b9e4}.pca-kv{display:grid;grid-template-columns:72px 1fr;gap:4px 8px}.pca-kv span:nth-child(odd){color:#8fa0c6}.pca-status.run{color:#7ee787}.pca-status.pause{color:#f2cc60}.pca-status.err{color:#ff7b72}
-      .pca-berries{display:grid;grid-template-columns:1fr 54px;gap:4px 6px}.pca-berry{display:flex;gap:6px;align-items:center}.pca-berries input[type=number]{width:54px;background:#111524;color:#fff;border:1px solid #46506c;border-radius:6px;padding:3px}
-      .pca-select{background:#111524;color:#fff;border:1px solid #46506c;border-radius:7px;padding:5px}.pca-log{max-height:120px;overflow:auto;white-space:pre-wrap;color:#aeb9d6;font-size:11px}.pca-log .error{color:#ff8a82}.pca-note{color:#8999bd;font-size:11px}.pca-team{white-space:normal;color:#d8e1ff}
+      .pca-btn{border:1px solid #cfd6e4;background:#ffffff;color:#1f2430;border-radius:8px;padding:6px 9px;cursor:pointer}.pca-btn:hover{background:#eef3ff}.pca-btn.primary{background:#3b6fe0;border-color:#2f5fd0;color:#fff}.pca-btn.danger{background:#e0574a;border-color:#c94a3c;color:#fff}.pca-btn:disabled{opacity:.5;cursor:not-allowed}
+      .pca-card{background:#ffffff;border:1px solid #e3e8f0;border-radius:10px;padding:8px 9px;margin:8px 0}.pca-card h4{margin:0 0 6px;font-size:13px;color:#4a5468}.pca-kv{display:grid;grid-template-columns:72px 1fr;gap:4px 8px}.pca-kv span:nth-child(odd){color:#6b7488}.pca-status.run{color:#1a9d54}.pca-status.pause{color:#b07d00}.pca-status.err{color:#d9483b}
+      .pca-berries{display:grid;grid-template-columns:1fr 54px;gap:4px 6px}.pca-berry{display:flex;gap:6px;align-items:center}.pca-berries input[type=number]{width:54px;background:#ffffff;color:#1f2430;border:1px solid #cfd6e4;border-radius:6px;padding:3px}
+      .pca-select{background:#ffffff;color:#1f2430;border:1px solid #cfd6e4;border-radius:7px;padding:5px}.pca-log{max-height:120px;overflow:auto;white-space:pre-wrap;color:#59617a;font-size:11px}.pca-log .error{color:#d9483b}.pca-note{color:#7a8399;font-size:11px}.pca-team{white-space:normal;color:#2b3242}
       .pca-lang{max-width:92px;font-size:11px;padding:3px}
-      .pca-priority-item{display:grid;grid-template-columns:1fr auto 30px 30px;gap:5px;align-items:center;margin:5px 0}.pca-priority-item span{color:#8999bd;font-size:11px;text-align:right}.pca-priority-item .pca-btn{padding:3px 0}
-      .pca-targets{display:grid;gap:4px;margin-top:6px}.pca-target{display:flex;justify-content:space-between;gap:8px;border:1px solid #3b4667;border-radius:6px;padding:4px 6px;background:#171c2d}.pca-target small{color:#8fa0c6;text-align:right}.pca-target.valid{border-color:#35684c}.pca-target.warn{border-color:#766129}.pca-target.invalid{border-color:#7b3941;color:#ff9b94}
+      .pca-priority-item{display:grid;grid-template-columns:1fr auto 30px 30px;gap:5px;align-items:center;margin:5px 0}.pca-priority-item span{color:#7a8399;font-size:11px;text-align:right}.pca-priority-item .pca-btn{padding:3px 0}
+      .pca-targets{display:grid;gap:4px;margin-top:6px}.pca-target{display:flex;justify-content:space-between;gap:8px;border:1px solid #dfe4ee;border-radius:6px;padding:4px 6px;background:#f7f9fc}.pca-target small{color:#6b7488;text-align:right}.pca-target.valid{border-color:#2f8f57}.pca-target.warn{border-color:#b07d00}.pca-target.invalid{border-color:#d9483b;color:#c0392b}
       .pca-queue-title{margin-top:10px!important}
       .pca-task-grid{display:grid;grid-template-columns:1fr;gap:7px}.pca-task-btn{width:100%;min-height:36px}.pca-controls .pca-btn{flex:1}
       .pca-egg-host{width:100%;overflow:auto;max-height:46vh}
       .pca-egg-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
-      .pca-egg-table th,.pca-egg-table td{padding:4px 6px;border-bottom:1px solid #303a55;text-align:left;white-space:nowrap}
-      .pca-egg-table th{color:#8fa0c6;font-weight:500;position:sticky;top:0;background:#1d2235}
-      .pca-egg-table tr.shiny td{background:#3a3115;color:#ffe08a}
-      .pca-ug-run{border:1px solid #303a55;border-radius:6px;padding:5px 7px;margin-top:6px;background:#171c2d}
-      .pca-ug-theme{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#dbe5ff}
-      .pca-ug-bar{position:relative;height:5px;border-radius:3px;background:#2a3149;overflow:hidden;margin:4px 0}
-      .pca-ug-bar i{display:block;height:100%;background:linear-gradient(90deg,#4f7cff,#7ee0ff)}
-      .pca-ug-pick{color:#ffe08a}
-      .pca-input{width:72px;padding:3px 6px;border-radius:5px;border:1px solid #3b4667;background:#171c2d;color:#dbe5ff;font-size:12px;font-family:inherit}
+      .pca-egg-table th,.pca-egg-table td{padding:4px 6px;border-bottom:1px solid #e8ecf3;text-align:left;white-space:nowrap}
+      .pca-egg-table th{color:#6b7488;font-weight:500;position:sticky;top:0;background:#ffffff}
+      .pca-egg-table tr.shiny td{background:#fff6da;color:#9a6b00}
+      .pca-ug-run{border:1px solid #e8ecf3;border-radius:6px;padding:5px 7px;margin-top:6px;background:#f7f9fc}
+      .pca-ug-theme{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#2b3242}
+      .pca-ug-bar{position:relative;height:5px;border-radius:3px;background:#e4e8f0;overflow:hidden;margin:4px 0}
+      .pca-ug-bar i{display:block;height:100%;background:linear-gradient(90deg,#3b6fe0,#7cc4ff)}
+      .pca-ug-pick{color:#9a6b00}
+      .pca-input{width:72px;padding:3px 6px;border-radius:5px;border:1px solid #dfe4ee;background:#f7f9fc;color:#2b3242;font-size:12px;font-family:inherit}
       .pca-region-list{flex-wrap:wrap}
-      #${PANEL_ID}.training-open .pca-dialog{width:min(780px,calc(100vw - 32px))}.pca-training-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:5px;max-height:38vh;overflow:auto;margin:8px 0}.pca-training-mon{display:flex;align-items:flex-start;gap:6px;padding:7px;background:#111827;border:1px solid #3a4560;border-radius:8px;cursor:pointer}.pca-training-mon:has(input:checked){border-color:#75a2ff;background:#243556}.pca-training-mon.unavailable{opacity:.65}.pca-training-mon small{display:block;color:#a4b3d1;font-size:11px;margin-top:3px}.pca-training-min{width:82px}
+      #${PANEL_ID}.training-open .pca-dialog{width:min(780px,calc(100vw - 32px))}.pca-training-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:5px;max-height:38vh;overflow:auto;margin:8px 0}.pca-training-mon{display:flex;align-items:flex-start;gap:6px;padding:7px;background:#f7f9fc;border:1px solid #dfe4ee;border-radius:8px;cursor:pointer}.pca-training-mon:has(input:checked){border-color:#3b6fe0;background:#dfe8ff}.pca-training-mon.unavailable{opacity:.65}.pca-training-mon small{display:block;color:#59617a;font-size:11px;margin-top:3px}.pca-training-min{width:82px}
       @media(max-width:900px){.pca-native-brand{display:none}.pca-native-bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto}}
       @media(max-width:640px){.topbar .tb-sep.pca-host{flex:0 1 auto}.pca-native-bar{grid-template-columns:minmax(0,1fr) auto;max-width:210px}.pca-native-target,.pca-native-progress{display:none}.pca-native-open{font-size:0}.pca-native-open:after{content:"⚙";font-size:16px}.pca-modal{padding:var(--pca-dock-top,10px) 10px 10px}.pca-dialog,#${PANEL_ID}.training-open .pca-dialog{width:calc(100vw - 20px);max-height:calc(100vh - var(--pca-dock-top,10px) - 10px)}}
     `;
@@ -6302,7 +6656,7 @@
       <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver">v${VERSION}</span><a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="${t("author")}: stdAri · GitHub" aria-label="${t("author")}: stdAri · GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="float">${settings.floating ? t("dockWindow") : t("floatWindow")}</button><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
-          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
+          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "push" ? "active" : ""}" role="tabpanel" data-tabpanel="push">
           <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="push">${t("startPush")}</button><button class="pca-btn pca-grow" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
@@ -6393,6 +6747,19 @@
             <div class="pca-note">${t("autoUndergroundNote")}</div>
           </div>
           <div id="pca-underground-body"></div>
+        </div>
+        <div class="pca-tabpanel ${settings.activeTab === "raid" ? "active" : ""}" role="tabpanel" data-tabpanel="raid">
+          <div class="pca-card"><h4>${t("dailyTitle")}</h4><div class="pca-daily" id="pca-daily-list"></div></div>
+          <div class="pca-card"><h4>${t("autoCandy")}</h4>
+            <label class="pca-row"><input type="checkbox" data-setting="autoCandy" ${settings.autoCandy ? "checked" : ""}>${t("autoCandyOn")}</label>
+            <div class="pca-note" data-auto-hint="candy"></div>
+            <div class="pca-note">${t("autoCandyNote")}</div>
+          </div>
+          <div class="pca-card"><h4>${t("autoBloc")}</h4>
+            <label class="pca-row"><input type="checkbox" data-setting="autoBloc" ${settings.autoBloc ? "checked" : ""}>${t("autoBlocOn")}</label>
+            <div class="pca-note" data-auto-hint="bloc"></div>
+            <div class="pca-note">${t("autoBlocNote")}</div>
+          </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "diagnostics" ? "active" : ""}" role="tabpanel" data-tabpanel="diagnostics">
           <div class="pca-card"><h4>${t("notifications")}</h4><label class="pca-row"><input type="checkbox" data-setting="soundNotifications" ${settings.soundNotifications ? "checked" : ""}>${t("sound")}</label><label class="pca-row"><input type="checkbox" data-setting="desktopNotifications" ${settings.desktopNotifications ? "checked" : ""}>${t("desktop")}</label></div>
@@ -6632,7 +6999,7 @@
   }
 
   function selectPanelTab(panel, tab) {
-    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "diagnostics"]);
+    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "raid", "diagnostics"]);
     if (!allowed.has(tab)) return;
     settings.activeTab = tab;
     saveSettings();
@@ -6840,6 +7207,13 @@
     panel.querySelectorAll('[data-auto-hint="underground"]').forEach((node) => {
       node.textContent = settings.autoUnderground ? (autoNoteOf("underground") || autoSkipText || t("autoSkipUnderground")) : "";
     });
+    panel.querySelectorAll('[data-auto-hint="candy"]').forEach((node) => {
+      node.textContent = settings.autoCandy ? (autoNoteOf("candy") || autoSkipText || t("autoSkipCandy")) : "";
+    });
+    panel.querySelectorAll('[data-auto-hint="bloc"]').forEach((node) => {
+      node.textContent = settings.autoBloc ? (autoNoteOf("bloc") || autoSkipText || t("autoSkipBloc")) : "";
+    });
+    renderDailyList();
     panel.querySelectorAll('[data-status="place"]').forEach((node) => {
       node.textContent = runtime.dailyRaidActiveRegion || raidEvent
         ? `${t("dailyRaid")} · ${t(runtime.dailyRaidActiveRegion || raidEvent?.reg)}`

@@ -50,8 +50,8 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  assert.equal(data.appBuild, "c6e894e455");
-  assert.equal(data.langBuild, "c86210ae37");
+  assert.equal(data.appBuild, "f0f2fa4e23");
+  assert.equal(data.langBuild, "e0bebc14f0");
   assert.equal(Object.keys(data.species).length, 727);
   assert.equal(data.species[4].n, "小火龙");
   assert.deepEqual(data.species[4].t, ["fire"]);
@@ -73,11 +73,11 @@ test("generated data matches the inspected game build", () => {
   );
 });
 
-test("userscript and development metadata share version 0.21.0", () => {
-  assert.equal(packageJson.version, "0.21.0");
-  assert.ok(source.includes("// @version      0.21.0"));
-  assert.ok(source.includes('const VERSION = "0.21.0"'));
-  assert.ok(viteConfig.includes('version: "0.21.0"'));
+test("userscript and development metadata share version 0.22.2", () => {
+  assert.equal(packageJson.version, "0.22.2");
+  assert.ok(source.includes("// @version      0.22.2"));
+  assert.ok(source.includes('const VERSION = "0.22.2"'));
+  assert.ok(viteConfig.includes('version: "0.22.2"'));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
@@ -85,7 +85,7 @@ test("userscript and development metadata share version 0.21.0", () => {
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.21.0-blue"));
+  assert.ok(readme.includes("version-0.22.2-blue"));
   assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
   assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
   assert.ok(changelog.includes("## 0.17.4"));
@@ -98,7 +98,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   };
   const { validateCompatibility } = sourceFunctions(["gameBuild", "validateCompatibility"], {
     DATA: data,
-    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
+    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
     document,
   });
   assert.deepEqual(
@@ -113,7 +113,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);

@@ -59,7 +59,7 @@ test("pension panel is registered as a tab with its own i18n labels", () => {
   assert.ok(template.includes('pensionTab: "Day Care"'));
   assert.ok(template.includes('data-tabpanel="pension"'));
   assert.ok(template.includes('["pension",t("pensionTab")]'));
-  assert.ok(template.includes('const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "diagnostics"])'));
+  assert.ok(template.includes('const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "raid", "diagnostics"])'));
 });
 
 test("pension prediction never writes to the save", () => {

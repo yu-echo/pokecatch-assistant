@@ -212,7 +212,7 @@ test("automation wires into the main loop and stays off by default", () => {
   assert.ok(autoBlock.includes('autoRun("pension", t("autoPension")'));
 });
 
-// 这些选择器是对着游戏包 app.c6e894e455.js 逐个核过的，改这里等于改游戏契约。
+// 这些选择器是对着游戏包 app.f0f2fa4e23.js 逐个核过的，改这里等于改游戏契约。
 // 写死一份，免得以后"顺手重构"把 class 名 / 事件绑法换掉，实机静默失效。
 test("automation selectors still mirror the game's own markup", () => {
   const contracts = [
@@ -241,6 +241,20 @@ test("automation selectors still mirror the game's own markup", () => {
     'document.querySelector("#pen-eggs .pen-egg.ready[data-egg]")',
     'document.querySelector("#pen-berries [data-myrte]:not([disabled])")',
     "document.querySelector(`#pen-berries button[data-berry=\"${key}\"]:not([disabled])`)",
+    // 糖果工厂 / 宝可方块：都在 #screen-raid 里，靠 [data-raid-page] 切子页
+    'tab: \'[data-raid-page="candy"]\'',
+    'root: "#candy-root"',
+    'team: "[data-cr-team]"',
+    'go: "[data-cr-go]"',
+    'from: "[data-cr-from]"',
+    'tab: \'[data-raid-page="bloc"]\'',
+    'root: "#bloc-root"',
+    'team: "[data-bb-team]"',
+    'go: "[data-bb-go]"',
+    // 两个活动共用游戏的 EventTeam 面板：克制标记是 .eff-up，收尾是 [data-evt-close]
+    "document.querySelector(`${EVT_PICK} #evt-opt`)",
+    'cell.classList.contains("eff-up")',
+    'document.querySelector(`${EVT_PICK} [data-evt-close]`)',
   ];
   for (const snippet of contracts) {
     assert.ok(template.includes(snippet), `missing selector contract: ${snippet}`);
@@ -288,3 +302,85 @@ test("the manager gives each feature its own cooldown so neither starves the oth
   assert.ok(manager.includes("fails >= 2"));
   assert.ok(manager.includes("fail = 120_000"));
 });
+
+test("the events screen leans on the game's own judgement wherever it exists", () => {
+  // 糖果工厂：游戏传的 noBoss:true，导致 #evt-opt（Optimiser）根本不渲染，
+  // 所以只能借游戏自己算好的克制标记 .eff-up 来选人 —— 这是唯一的原生信号。
+  const candy = template.slice(
+    template.indexOf("  function candyCandidates("),
+    template.indexOf("  // 宝可方块："),
+  );
+  assert.ok(candy.includes('classList.contains("eff-up")'), "candy must read the game's own effectiveness mark");
+  assert.ok(candy.includes("slice(0, CANDY.slots)"), "candy must respect the game's 6-slot cap");
+  // 起点层只挑已经解锁的档位，避免点 disabled 按钮空转。
+  assert.ok(candy.includes("CANDY.from") && candy.includes(":not([disabled])"));
+
+  // 宝可方块：有首领时游戏会渲染 #evt-opt，优先用它；没有才退化成直接攻击。
+  const bloc = template.slice(
+    template.indexOf("  async function blocAutoTick("),
+    template.indexOf("  // 买远征槽位："),
+  );
+  assert.ok(bloc.includes("#evt-opt"), "bloc must try the game's Optimise first");
+  assert.ok(bloc.includes("优化配队") || bloc.includes("#evt-opt"));
+
+  // 两条线都走共享冷却 + 一天一次，且都在培育屋之后、地下之前。
+  const manager = template.slice(
+    template.indexOf("  function autoReadyAt("),
+    template.indexOf("  function renderPanel("),
+  );
+  assert.ok(manager.includes('autoRun("candy"'), "candy runs through the shared cooldown helper");
+  assert.ok(manager.includes('autoRun("bloc"'), "bloc runs through the shared cooldown helper");
+  const candyAt = manager.indexOf('autoReadyAt("candy")');
+  const ugAt = manager.indexOf('autoReadyAt("underground")');
+  assert.ok(candyAt > 0 && ugAt > candyAt, "one-shot dailies must run before the repeating underground loop");
+  // 一天只做一次：靠本地日期标记，而不是反复读按钮文字。
+  assert.ok(template.includes("settings.candyRunDay === ugParisDay()"));
+  assert.ok(template.includes("settings.blocRunDay === ugParisDay()"));
+});
+
+// 两个活动页的「今天做过了」和「按钮还没渲染」在 DOM 上长得很像，都表现为「等不到按钮」。
+// 分不清就会把一次渲染抖动记成已完成，当天再也不跑 —— 这里钉住三种状态的识别方式。
+test("a missing button is only read as done when the game itself says so", () => {
+  const candy = template.slice(
+    template.indexOf("  async function candyAutoTick("),
+    template.indexOf("  // 宝可方块："),
+  );
+  // 糖果：今天跑完后游戏渲染的是不带 data-cr-go 的禁用按钮，里面带 data-cr-timer 倒计时。
+  assert.ok(
+    candy.includes('root.querySelector("[data-cr-timer]")'),
+    "candy must use the countdown element to tell 'done' apart from 'not rendered yet'",
+  );
+  assert.ok(
+    !candy.includes("const go = document.querySelector(CANDY.go);"),
+    "candy must not treat a bare null result as 'done'",
+  );
+
+  const bloc = template.slice(
+    template.indexOf("  async function blocAutoTick("),
+    template.indexOf("  function ugBayNodes("),
+  );
+  // 方块：还没队伍时只渲染 data-bb-team，压根没有 data-bb-go。
+  // 先查 data-bb-go 再查 data-bb-team，两个都没有才说明是「明天再来」。
+  const goAt = bloc.indexOf("root.querySelector(BLOC.go)");
+  const teamAt = bloc.indexOf("root.querySelector(BLOC.team)");
+  assert.ok(goAt > 0 && teamAt > goAt, "bloc must fall back to the team button before assuming today is done");
+  assert.ok(
+    bloc.includes('root.querySelector(".mp-go")'),
+    "only a disabled .mp-go left over means the daily is already played",
+  );
+  assert.ok(
+    !bloc.includes("if (!go || go.disabled)"),
+    "bloc must not mark the day done just because data-bb-go is absent",
+  );
+
+  // 宝可方块要打通合众才会出现在团体战首页（游戏侧 BlocBoss.unlocked = regionDone("unova")）。
+  // 未解锁时必须当天放弃：抛错会让 autoRun 记成失败、每两分钟重试一次并刷满日志。
+  assert.ok(
+    bloc.includes("optional: true"),
+    "bloc must ask gotoRaidPage not to throw when the entry is missing",
+  );
+  assert.ok(bloc.includes("blocLockedDay"), "an unlocked-later day must be remembered so it is not retried all day");
+  assert.ok(!bloc.includes('await gotoRaidPage(BLOC.tab, BLOC.root, "宝可方块页");'), "bloc must not use the throwing form");
+});
+
+

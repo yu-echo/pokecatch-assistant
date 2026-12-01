@@ -189,7 +189,7 @@ test("underground panel is registered as a tab with its own i18n labels", () => 
   assert.ok(template.includes('ugTab: "Underground"'));
   assert.ok(template.includes('data-tabpanel="underground"'));
   assert.ok(template.includes('["underground",t("ugTab")]'));
-  assert.ok(template.includes('"pension", "underground", "diagnostics"'));
+  assert.ok(template.includes('"pension", "underground", "raid", "diagnostics"'));
   assert.ok(template.includes("if (settings.activeTab === \"underground\") renderUndergroundPanel();"));
 });
 

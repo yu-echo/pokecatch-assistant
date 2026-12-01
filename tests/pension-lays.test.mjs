@@ -4,10 +4,16 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-// 产蛋资格是对着游戏包 app.c6e894e455.js 的 Ka()/wa() 核出来的：
-//   Ka = id!==132 && !NO_EGG.includes(cn(id)) && (wa(cn(id))<3 || LAYS[id]!=null)
-//   wa = 稀有度档（unique 4 / 传说幻兽 3 / 捕获率 45→2,120→1 / 其余 0），不是进化阶数。
+// 产蛋资格是对着游戏包 app.f0f2fa4e23.js 的 Ka()/ka() 核出来的：
+//   Ka = id!==132 && !NO_EGG.includes(cn(id)) && (ka(cn(id))<3 || LAYS[id]!=null)
+//   ka = 稀有度档（unique 4 / 传说幻兽 3 / 捕获率 45→2,120→1 / 其余 0），不是进化阶数。
 // 也就是说：三阶进化体照常能产蛋，只有传说幻兽不行，玛纳霏与霏欧纳是例外。
+//
+// 换包核对记录（f0f2fa4e23 相对 c6e894e455）：
+//   NO_EGG  [137,442,479,47901,47902,47903,47904,47905,556]  完全一致
+//   LAYS     {490:489,489:489}                                完全一致
+//   稀有度档  函数体 604 字节逐字一致（仅压缩标识符改名 wa→ka、ua→la、Ra→$a）
+//   → 727 − 87 = 640 只的结论不变。
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const template = fs.readFileSync(path.join(root, "src/template.user.js"), "utf8");

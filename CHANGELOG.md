@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.22.2 — 2026-12-01（私人构建）
+
+把「团体战」这一整页接进自动化，并修掉三个真机才暴露出来的 bug。0.22.0 / 0.22.1 没单独发说明，这里一并写。
+
+**新功能**
+
+- **糖果工厂**（`#candy-root`）：切到团体战页 → 选最深的起点层 → 开游戏自己的选队面板 → 按**游戏算好的克制标记**挑 6 只 → 关面板 → 点游戏自己的「开始挑战」。糖果页传的是 `noBoss:true`，`#evt-opt`（优化）根本不渲染，所以唯一的原生信号是 PC 格上的 `.eff-up` 类（`je = e => e > 0 ? "eff-up" : ""`，游戏自己判的属性克制）。一天一次，记 `settings.candyRunDay`。
+- **宝可方块**（`#bloc-root`）：有首领时游戏自己会渲染 `#evt-opt`，直接用它配队，再点游戏的「攻击」。一天一次，记 `settings.blocRunDay`。
+- **今日清单**：活动页顶部四行（培育屋 / 糖果 / 方块 / 地下），做完的划掉并显示绿色「✓」，没做完的显示还剩多少。带 `data-sig` 去抖，不会每 900ms 重建 DOM。
+- **浅色主题**：面板 51 处深色值整体换成浅色调（`#ffffff` 卡片 / `#f5f7fb` 底 / `#3b6fe0` 主色），补 `color-scheme: light`（不补的话浅底上的复选框会被画成黑块）、`accent-color`、浅色滚动条。
+- **页签等高**：`.pca-dialog` 从只有 `max-height` 改成固定 `height` + flex，内容区自己滚 —— 以前切到内容少的页签，整个窗口会塌下去一截。
+
+**真机 bug**
+
+- **糖果工厂必定超时**：`[data-raid-page="candy"]` 这个子页按钮**只在 `#screen-raid` 里渲染**，不先切到团体战页就永远查不到。真机日志 `22:31:30 糖果工厂：等待糖果工厂页超时` 就是这么来的。`gotoRaidPage()` 现在先 `await openGameScreen("raid")` 再找按钮。
+- **方块被误判成「今天做过了」**：游戏按状态渲染三种互斥的按钮 —— 今天已打是一个不带 `data-bb-*` 的禁用 `.mp-go`；**还没队伍时只有 `data-bb-team`，压根没有 `data-bb-go`**；配好队才有 `data-bb-go`。旧代码 `if (!go || go.disabled)` 直接记「已完成」，首次启用必然命中 → 方块从此永远不打。现在按 `data-bb-go` → `data-bb-team` → 只剩禁用 `.mp-go` 的顺序判。
+- **糖果也会被误记已完成**：今天跑完后游戏渲染的是**不带 `data-cr-go`** 的禁用按钮（里面是 `[data-cr-timer]` 倒计时）。旧代码把「等不到按钮」一律当成做完，一次渲染抖动就能让当天再也跑不起来。现在用 `[data-cr-timer]` 把「做完了」和「还没渲染完」分开，真没渲染出来就抛错重试，而不是静默跳过。
+- **方块未解锁时刷日志**：方块要打通**合众**才出现在团体战首页（游戏侧 `BlocBoss.unlocked = regionDone("unova")`）。以前没解锁就等 8 秒超时抛错，`autoRun` 记成失败后每 2 分钟重试一次，一天几百条。现在 `gotoRaidPage(..., { optional: true })` 返回 `null`，当天记 `settings.blocLockedDay` 不再尝试，清单里如实写「还没解锁（要先打通合众）」，不冒充「已完成」。
+
+**其他**
+
+- 游戏包跟进到 `app.f0f2fa4e23.js` / `lang-zh-Hans.e0bebc14f0.js`（旧包 `c6e894e455` 留在兼容列表里，别人还在缓存上也能用）。物种 727 / 招式 / 章节 / 进化 / 战斗常量逐字比对**完全一致**，只有构建号和内部压缩标识符变了（例如稀有度档函数 `wa` → `ka`）。
+- 产蛋资格在新包上重算：`NO_EGG`、`LAYS`、稀有度档函数体（604 字节逐字一致）都没动，**727 − 87 = 640 只**的结论不变。
+- 新增 `tests/daily-auto.test.mjs` 两项：`the events screen leans on the game's own judgement wherever it exists`（糖果必须读 `.eff-up`，方块必须先用 `#evt-opt`）、`a missing button is only read as done when the game itself says so`（三种按钮状态各钉一条断言）。
+- 版本号 0.22.1 → 0.22.2。
+
 ## 0.21.0 — 2026-12-01（私人构建）
 
 两个真机反馈：地下切页面太频繁、培育屋还是不收蛋。都参考了鼠鼠版（`Pokecatch助手-鼠鼠版-v1.5.0.js`）的实现。
