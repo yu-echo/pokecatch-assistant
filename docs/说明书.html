@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PokeCatch 助手 · 使用说明书 v0.18.1</title>
+<title>PokeCatch 助手 · 使用说明书 v0.19.0</title>
 <style>
   :root{
     --bg:#fbfaf7; --paper:#fff; --ink:#1c1f24; --sub:#5b6472; --line:#e3e0d8;
@@ -83,14 +83,15 @@
   <a href="#s1">1 · 它是什么</a>
   <a href="#s2">2 · 安装</a>
   <a href="#s3">3 · 界面总览</a>
-  <a href="#s4">4 · 七个页签</a>
+  <a href="#s4">4 · 八个页签</a>
   <a class="sub" href="#s41">推图</a>
   <a class="sub" href="#s42">收集</a>
   <a class="sub" href="#s43">培养</a>
   <a class="sub" href="#s44">阵容</a>
   <a class="sub" href="#s45">果子</a>
   <a class="sub" href="#s46">培育屋</a>
-  <a class="sub" href="#s47">诊断</a>
+  <a class="sub" href="#s47">地下通道</a>
+  <a class="sub" href="#s48">诊断</a>
   <a href="#s5">5 · 四种自动任务</a>
   <a href="#s6">6 · 第一次使用</a>
   <a href="#s7">7 · 挂机注意</a>
@@ -105,11 +106,11 @@
 <header class="title">
   <div class="kicker">PokeCatch Assistant · 私人构建</div>
   <h1>使用说明书</h1>
-  <p>版本 0.18.1 ｜ 适用游戏构建 <code>app.355cbfe644</code> ｜ 2026-11-30</p>
+  <p>版本 0.19.0 ｜ 适用游戏构建 <code>app.355cbfe644</code> ｜ 2026-12-01</p>
 </header>
 
 <h2 id="s0">三十秒速览</h2>
-<p class="lead">这是一个跑在你浏览器里的油猴脚本，给网页游戏 <b>Poke'Catch</b> 加一个面板：能自动推图、自动补图鉴、追神兽、配队、管果子，还能预测培育屋的闪光蛋。</p>
+<p class="lead">这是一个跑在你浏览器里的油猴脚本，给网页游戏 <b>Poke'Catch</b> 加一个面板：能自动推图、自动补图鉴、追神兽、配队、管果子，还能预测培育屋的闪光蛋、算地下通道的收益和配队。</p>
 <p>装好之后，游戏顶部状态栏会多一条 <code>PokéCatch 任务 / 目标 / 进度 / 打开助手</code>。点它就能打开面板。</p>
 <div class="note">
   <b>它不会替你玩。</b>所有操作都走游戏自己的按钮和拖拽，脚本只是"点得比你快、算得比你细"。你随时可以暂停、接管、停掉。
@@ -128,7 +129,7 @@
 <ul>
   <li>不修改存档文件（只读）、不改随机数结果、不伪造捕获。</li>
   <li>不改游戏代码、不注入战斗逻辑、不加速游戏时钟。</li>
-  <li>不做培育屋自动孵蛋、不做地下通道模拟 —— 那是另一套插件的领域。</li>
+  <li>不自动孵蛋、不自动派远征、不自动开晶洞 —— 培育屋和地下通道只做<b>预测与情报</b>，动手的还是你。</li>
   <li>不是官方工具。它与游戏作者、任天堂、Game Freak、Creatures、The Pokémon Company 均无关。</li>
 </ul>
 
@@ -146,7 +147,7 @@
 <h3>2.2 两种装法，选一个</h3>
 <h4>方式 A：拖拽（最省事）</h4>
 <ol>
-  <li>把 <code>PokeCatch助手-v0.18.1.user.js</code> 直接拖进浏览器窗口。</li>
+  <li>把 <code>PokeCatch助手-v0.19.0.user.js</code> 直接拖进浏览器窗口。</li>
   <li>Tampermonkey 会弹出安装页，显示脚本名和权限，点「安装」。</li>
 </ol>
 <h4>方式 B：粘贴</h4>
@@ -197,15 +198,15 @@
 
 <h3>3.2 面板结构</h3>
 <div class="mock">
-  <div class="bar"><b>PokéCatch 助手</b><span>语言▾</span><span>v0.18.1</span><span>GitHub</span><span>浮动窗口</span><span>关闭</span></div>
+  <div class="bar"><b>PokéCatch 助手</b><span>语言▾</span><span>v0.19.0</span><span>GitHub</span><span>浮动窗口</span><span>关闭</span></div>
   <div class="bar" style="background:#f7f9fa">
     <div class="kv">
       <span>任务</span><b>推图</b><span>目标</span><b>愤怒之湖</b><span>进度</span><b>3</b>
       <span>位置</span><b>愤怒之湖</b><span>增益</span><b>凰梨果、兰萨果</b><span>第五队</span><b>暴鲤龙 / 大奶罐 / …</b>
     </div>
   </div>
-  <div class="tabs"><span class="on">推图</span><span>收集</span><span>培养</span><span>阵容</span><span>果子</span><span>培育屋</span><span>诊断</span></div>
-  <div class="body">↑ 七个页签，点标签切换。内容随游戏状态实时刷新。</div>
+  <div class="tabs"><span class="on">推图</span><span>收集</span><span>培养</span><span>阵容</span><span>果子</span><span>培育屋</span><span>地下</span><span>诊断</span></div>
+  <div class="body">↑ 八个页签，点标签切换。内容随游戏状态实时刷新。</div>
 </div>
 <p class="legend">示意，实际排版随窗口宽度变化。</p>
 
@@ -213,10 +214,10 @@
   <tr><th>区域</th><th>作用</th></tr>
   <tr><td>标题栏</td><td>语言（跟随游戏 / 中文 / English）、版本号、GitHub 入口、「浮动窗口」把面板变成可拖动缩放的独立窗口、「关闭」收起面板。</td></tr>
   <tr><td>状态汇总</td><td>六格：任务、目标、进度、位置、增益（当前生效的果子）、第五队（脚本配的队伍）。</td></tr>
-  <tr><td>页签</td><td>推图 · 收集 · 培养 · 阵容 · 果子 · 培育屋 · 诊断。</td></tr>
+  <tr><td>页签</td><td>推图 · 收集 · 培养 · 阵容 · 果子 · 培育屋 · 地下 · 诊断。</td></tr>
 </table>
 
-<h2 id="s4">4 · 七个页签逐个讲</h2>
+<h2 id="s4">4 · 八个页签逐个讲</h2>
 
 <h3 id="s41">4.1 推图</h3>
 <p>最常用的页签。作用是：从当前地区<b>最后解锁的那一章</b>（剧情前沿）一路往下推，自动配队、自动换队、失败了自动重配。</p>
@@ -340,7 +341,46 @@
   ③ 期间如果又喂了靛莓果，后面几颗的实际概率会比表里高——表按"当前层数不再增加"算。
 </div>
 
-<h3 id="s47">4.7 诊断</h3>
+<h3 id="s47">4.7 地下通道</h3>
+<p>地下通道是游戏里唯一"投进去就等"的玩法：选 3 只、选一个起点层、选一个洞窟主题，然后挂机。这个页签解决三件事——<b>这趟大概能拿什么</b>、<b>现在跑到第几层</b>、<b>哪个主题该带谁</b>。</p>
+
+<table>
+  <tr><th>卡片</th><th>读到什么</th></tr>
+  <tr><td>概览</td><td>今日剩余远征次数（基础 8 次，每买一个槽位 +1／+1／+2）、槽位占用、历史最深层数、四档晶洞存量（普通／罕见／稀有／传说）。</td></tr>
+  <tr><td>远征进度</td><td>每一支在跑的队伍：主题、起点层、当前层 / 总层、进度条、剩余时间。跑完会显示「已结束，等待领取」。</td></tr>
+  <tr><td>收益预估</td><td>自选起点层和目标层，算出这一趟的期望金钱、碎片、八类物资产出、四档晶洞数量和预计耗时。</td></tr>
+  <tr><td>主题配队建议</td><td>六个洞窟主题各给 3 只，附带每只的承伤倍率和首发输出倍率。</td></tr>
+</table>
+
+<h4>收益怎么来的</h4>
+<p>不是抽样，是照着游戏的掉落表算期望值。每一层固定两次「挖墙」掉落，第 10 的整数倍层额外结算守卫（固定碎片 + 两次守卫掉落，金钱和碎片按 3 倍给）。掉落条目按层数分 6 档，越深越贵：</p>
+<table>
+  <tr><th>层数档</th><th>金币/层</th><th>碎片档</th><th>守卫碎片</th><th>这一档才开始有的东西</th></tr>
+  <tr><td>1–24</td><td>100</td><td>1</td><td>1</td><td>只有小经验糖和初级进化石</td></tr>
+  <tr><td>25–49</td><td>150</td><td>1</td><td>1</td><td>中经验糖、第二组进化石、更多树果</td></tr>
+  <tr><td>50–74</td><td>200</td><td>1</td><td>1</td><td>开始出进化道具、普通晶洞</td></tr>
+  <tr><td>75–99</td><td>250</td><td>1</td><td>1</td><td>化石、石板、星桃果、罕见晶洞</td></tr>
+  <tr><td>100–149</td><td>300</td><td>2</td><td>2</td><td>大经验糖、传说晶洞（0.9 权重）</td></tr>
+  <tr><td>150–500</td><td>350</td><td>2</td><td>3</td><td>顶级一档全部拉满，传说晶洞 2.4 权重</td></tr>
+</table>
+<p>起点层越高有加成：从第 50 / 75 / 100 / 150 层出发，掉落分别 ×1.05 / ×1.1 / ×1.15 / ×1.3（相当于有对应概率多掉一份）。代价是敌人属性倍率——第 101 层起每层 +0.7%，第 200 层之后每层再 +0.2%，跑到 500 层是 ×2.29。</p>
+
+<h4>配队建议怎么读</h4>
+<table>
+  <tr><th>指标</th><th>含义</th><th>怎么看</th></tr>
+  <tr><td>承伤（括号里）</td><td>这个主题的三种属性打在该个体身上的综合倍率</td><td><b>越小越抗</b>。0.5 以下很难被打穿，1.5 以上就是活靶子</td></tr>
+  <tr><td>首发输出</td><td>该个体最强攻击招式打主题属性的倍率</td><td><b>越大越痛</b>。2.0 是克制，1.0 是白打</td></tr>
+</table>
+<p>排序用的是「输出 − 0.9 × 承伤」。只统计 <b>70 级以上</b>、并且至少会一个攻击招式的个体——地下通道的敌人到第 101 层就是 100 级，等级不够的个体再抗也打不动。</p>
+
+<div class="warn">
+  <b>这是期望值，不是预言。</b>掉落是游戏在你领取时现场摇的，这里只告诉你"跑 200 层大概能拿两个传说晶洞"这个量级。想确认某趟具体掉了什么，还是得跑完看结算界面。
+</div>
+<div class="note">
+  <b>这个页签不碰游戏。</b>不派远征、不开晶洞、不写存档，只读 <code>localStorage</code> 里的地下通道进度算一遍。远征本身的节奏完全由游戏控制。
+</div>
+
+<h3 id="s48">4.8 诊断</h3>
 <table>
   <tr><th>块</th><th>说明</th></tr>
   <tr><td>通知</td><td>页面提示音、桌面通知。不需要可以全关。</td></tr>
@@ -455,7 +495,7 @@
 <p>怎么判断该换了：诊断页「游戏」和「数据」两个哈希不一致，或者出现「未知版本」警告。</p>
 
 <footer>
-  PokeCatch Assistant v0.18.1 · 私人构建 · 基于 MIT 许可的 stdAri/pokecatch-assistant<br>
+  PokeCatch Assistant v0.19.0 · 私人构建 · 基于 MIT 许可的 stdAri/pokecatch-assistant<br>
   非官方工具，与游戏作者及 The Pokémon Company 无关。使用风险自负。
 </footer>
 

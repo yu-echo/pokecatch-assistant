@@ -7,3 +7,6 @@ node_modules/
 # 构建用的游戏包（本地下载，不入库）
 app.*.js
 lang-*.js
+
+# 本地预览产物（scripts/preview-underground.mjs 生成）
+docs/.preview*

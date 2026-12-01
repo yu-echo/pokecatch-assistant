@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.18.1
+// @version      0.19.0
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.18.1";
+  const VERSION = "0.19.0";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "7acad22262", "021c85dbba", "6e45170313"]);
@@ -53,7 +53,17 @@
   const TEXT = {
     zh: {
       assistant: "PokéCatch 助手", auto: "跟随游戏", expand: "打开助手", collapse: "关闭", floatWindow: "浮动窗口", dockWindow: "回到顶部", progress: "进度",
-      pushTab: "推图", collectTab: "收集", trainingTab: "培养", teamTab: "阵容", berriesTab: "果子", pensionTab: "培育屋", diagnosticsTab: "诊断",
+      pushTab: "推图", collectTab: "收集", trainingTab: "培养", teamTab: "阵容", berriesTab: "果子", pensionTab: "培育屋", ugTab: "地下", diagnosticsTab: "诊断",
+      ugTitle: "地下通道情报", ugLocked: "地下通道在拿到「森林徽章」后开放，先推剧情。",
+      ugToday: "今日剩余", ugSlots: "槽位占用", ugBest: "最深层数", ugGeodes: "晶洞存量",
+      ugRunning: "远征进度", ugNoRunning: "当前没有正在进行的远征。", ugDone: "已结束，等待领取", ugLeft: "剩余", ugFloor: "第",
+      ugFrom: "起点层", ugTo: "目标层", ugForecast: "收益预估", ugMoney: "金钱", ugItemShards: "碎片",
+      ugTime: "预计耗时", ugGuards: "守卫层数", ugLevel: "敌人强度", ugLoot: "产出", ugExpect: "期望值",
+      ugForecastNote: "按第 {n} 层的掉落权重表算期望，假设三人全程存活；实际是随机，只看大概量级。",
+      ugTeam: "主题配队建议", ugTheme: "主题", ugPicks: "推荐个体", ugAtk: "首发输出",
+      ugTeamNote: "括号里是「敌方属性打这个个体的倍率」，×越小越抗。排序综合了抗打与输出，只统计 70 级以上的个体。",
+      ugMilestones: "层数里程碑",
+      ugNote: "只读存档做推算，不代替游戏结算，也不会改动存档。",
       startPush: "开始推图", pauseResume: "暂停/继续", stop: "停止",
       pushNote: "从当前地区的剧情前沿持续推进；推图期间不会追踪神兽。",
       pensionTitle: "培育屋蛋闪预测", pensionNote: "按游戏内置哈希（trainer.since:id + 蛋序号 k）本地推算，只读存档、不改变任何结果；亲本顺序以培育屋当前排列为准，换人后立即重算。",
@@ -114,7 +124,17 @@
     },
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", floatWindow: "Float window", dockWindow: "Dock to top", progress: "Progress",
-      pushTab: "Story", collectTab: "Collect", trainingTab: "Training", teamTab: "Team", berriesTab: "Berries", pensionTab: "Day Care", diagnosticsTab: "Diagnostics",
+      pushTab: "Story", collectTab: "Collect", trainingTab: "Training", teamTab: "Team", berriesTab: "Berries", pensionTab: "Day Care", ugTab: "Underground", diagnosticsTab: "Diagnostics",
+      ugTitle: "Underground intel", ugLocked: "The Underground opens with the Forest badge. Continue the story first.",
+      ugToday: "Runs left", ugSlots: "Slots used", ugBest: "Deepest floor", ugGeodes: "Geodes",
+      ugRunning: "Active runs", ugNoRunning: "No expedition is running.", ugDone: "Finished, waiting to claim", ugLeft: "left", ugFloor: "Floor",
+      ugFrom: "Start", ugTo: "Target", ugForecast: "Loot estimate", ugMoney: "Money", ugItemShards: "Shards",
+      ugTime: "Est. time", ugGuards: "Guard floors", ugLevel: "Enemy power", ugLoot: "Drop", ugExpect: "Expected",
+      ugForecastNote: "Expected values from the floor {n} loot weights, assuming the trio survives the whole run. Actual drops are random.",
+      ugTeam: "Team suggestion by theme", ugTheme: "Theme", ugPicks: "Suggested", ugAtk: "Lead damage",
+      ugTeamNote: "The bracket is the multiplier the theme's types deal to that Pokemon; lower is tankier. Ranking blends bulk and damage; only level 70+ are listed.",
+      ugMilestones: "Floor milestones",
+      ugNote: "Reads the save to compute; never settles runs or writes to the save.",
       startPush: "Start story", pauseResume: "Pause / Resume", stop: "Stop",
       pushNote: "Continue from the current region's story frontier; roaming legendaries are not tracked in Story mode.",
       pensionTitle: "Day Care egg Shiny forecast", pensionNote: "Computed locally from the game's own hash (trainer.since:id plus the egg index k). The save is only read; parent order follows the Day Care as it is right now.",
@@ -192,6 +212,8 @@
     debugBattle: false,
     debugLimit: 20,
     pensionForecast: 12,
+    ugFrom: 1,
+    ugTo: 300,
     regionScope: "current",
     customRegions: ["kanto", "johto"],
     autoPushForCollection: true,
@@ -5271,6 +5293,440 @@
     holder.innerHTML = html;
   }
 
+  // ───────────────────────── 地下通道情报 ─────────────────────────
+  // 常量取自 app bundle 内的 CONFIG.UNDERGROUND；进度读 save.under。
+  // 全部只读：不写存档、不代打远征，只做推算与排序。
+
+  const UG = {
+    openBadge: "Forêt",
+    team: 3,
+    perDay: 8,
+    perBought: [1, 1, 2],
+    slotBuy: [150, 500, 1000],
+    slots: 1,
+    lv0: 30,
+    step: 0.7,
+    over: 0.007,
+    floors: 500,
+    camp: 0.17,
+    guardEvery: 10,
+    guardMult: 2,
+    guardPool: 10,
+    stepMs: 2800,
+    floorExtra: 0.83,
+    deepFrom: 200,
+    deepOver: 0.002,
+    wallMs: 45_000,
+    wallSlow: [1.8, 1.8, 1.2, 1],
+    wallFrom: { 25: 40_000, 50: 35_000, 75: 30_000, 100: 25_000, 150: 10_000 },
+    startFloors: [25, 50, 75, 100, 150],
+    startBonus: { 50: 1.05, 75: 1.1, 100: 1.15, 150: 1.3 },
+    bands: [1, 25, 50, 75, 100, 150],
+    money: [150, 300, 450, 600, 800, 1000],
+    fight: [100, 150, 200, 250, 300, 350],
+    shards: [1, 1, 1, 1, 2, 2],
+    guardShards: [1, 1, 1, 1, 2, 3],
+    guardRollMult: 3,
+    wallRolls: 2,
+    guardRolls: 2,
+    plateTheme: 4,
+    themes: [
+      { key: "flooded", zh: "水没洞窟", en: "Flooded", types: ["water", "grass", "electric"] },
+      { key: "volcanic", zh: "火山洞窟", en: "Volcanic", types: ["fire", "rock", "ground"] },
+      { key: "crystal", zh: "结晶洞窟", en: "Crystal", types: ["ice", "psychic", "steel"] },
+      { key: "dark", zh: "幽暗洞窟", en: "Dark", types: ["ghost", "dark", "poison"] },
+      { key: "ancient", zh: "古代洞窟", en: "Ancient", types: ["dragon", "fighting"] },
+      { key: "galleries", zh: "回廊洞窟", en: "Galleries", types: ["normal", "bug", "flying"] },
+    ],
+    geodes: [
+      { zh: "普通晶洞", en: "Common geode", shortZh: "普通", shortEn: "C" },
+      { zh: "罕见晶洞", en: "Uncommon geode", shortZh: "罕见", shortEn: "U" },
+      { zh: "稀有晶洞", en: "Rare geode", shortZh: "稀有", shortEn: "R" },
+      { zh: "传说晶洞", en: "Legendary geode", shortZh: "传说", shortEn: "L" },
+    ],
+    milestones: [
+      { floor: 100, geode: 3, zh: "第 100 层 · 传说晶洞 ×1", en: "Floor 100 · legendary geode x1" },
+      { floor: 150, zh: "第 150 层 · 洞窟外观「矿脉」", en: "Floor 150 · vein cave look" },
+      { floor: 200, geode: 3, zh: "第 200 层 · 传说晶洞 ×1", en: "Floor 200 · legendary geode x1" },
+    ],
+    items: [
+      { id: "money", kind: "money", w: [800, 765, 730, 709.5, 653, 617] },
+      { id: "shards", kind: "shards", w: [20, 20, 20, 20, 20, 20] },
+      { id: "rare-candy", kind: "item", w: [2, 2, 6, 6, 12, 12] },
+      { id: "exp-candy-s", kind: "item", w: [30, 15, 5, 0, 0, 0] },
+      { id: "exp-candy-m", kind: "item", w: [0, 15, 15, 10, 5, 0] },
+      { id: "exp-candy-xl", kind: "item", w: [0, 0, 10, 15, 15, 15] },
+      { id: "exp-candy-big", kind: "item", w: [0, 0, 0, 0, 10, 15] },
+      { id: "stone", kind: "item", w: [3, 3, 1.5, 1.5, 0.5, 0.5] },
+      { id: "stone2", kind: "item", w: [0, 2, 2, 2, 0.7, 0.7] },
+      { id: "evo-item", kind: "item", w: [0, 0, 0.25, 0.75, 1, 1] },
+      { id: "evo-item-sinnoh", kind: "item", w: [0, 0.3, 1.4, 2.6, 3, 3] },
+      { id: "berry", kind: "item", w: [8, 8, 8, 4, 4, 2] },
+      { id: "berry2", kind: "item", w: [0, 5, 10, 10, 20, 20] },
+      { id: "starf-berry", kind: "item", w: [0, 0, 0, 0.75, 3, 4.5] },
+      { id: "geode0", kind: "geode", tier: 0, w: [3.2, 2.8, 2, 2, 1, 1] },
+      { id: "geode1", kind: "geode", tier: 1, w: [0.6, 2, 2.8, 3.2, 2.8, 2.8] },
+      { id: "geode2", kind: "geode", tier: 2, w: [0, 0, 1, 1.6, 2.8, 3.4] },
+      { id: "geode3", kind: "geode", tier: 3, w: [0, 0, 0, 0, 0.9, 2.4] },
+      { id: "fossil", kind: "fossil", w: [0, 0, 0, 2, 3, 4] },
+      { id: "plate", kind: "plate", w: [0, 0.15, 0.6, 0.6, 1.2, 1.2] },
+    ],
+  };
+
+  // 守护者专属：只有守卫层的掉落才会取到带 guard 标记的条目。
+  const UG_GUARD_ONLY = new Set([
+    "rare-candy", "exp-candy-s", "exp-candy-m", "exp-candy-xl", "exp-candy-big",
+    "stone", "stone2", "evo-item", "evo-item-sinnoh", "berry", "berry2",
+    "starf-berry", "geode0", "geode1", "geode2", "geode3", "fossil", "plate",
+  ]);
+
+  const UG_GROUPS = [
+    { key: "candy", zh: "神奇糖果", en: "Rare Candy", ids: ["rare-candy"] },
+    { key: "exp", zh: "经验糖果", en: "Exp. Candy", ids: ["exp-candy-s", "exp-candy-m", "exp-candy-xl", "exp-candy-big"] },
+    { key: "stone", zh: "进化石", en: "Evolution stone", ids: ["stone", "stone2"] },
+    { key: "evo", zh: "进化道具", en: "Evolution item", ids: ["evo-item", "evo-item-sinnoh"] },
+    { key: "berry", zh: "树果", en: "Berry", ids: ["berry", "berry2", "starf-berry"] },
+    { key: "geode", zh: "晶洞", en: "Geode", ids: ["geode0", "geode1", "geode2", "geode3"] },
+    { key: "fossil", zh: "化石", en: "Fossil", ids: ["fossil"] },
+    { key: "plate", zh: "石板", en: "Plate", ids: ["plate"] },
+  ];
+
+  const UG_TYPE_ZH = {
+    normal: "一般", fire: "火", water: "水", grass: "草", electric: "电", ice: "冰",
+    fighting: "格斗", poison: "毒", ground: "地面", flying: "飞行", psychic: "超能力",
+    bug: "虫", rock: "岩石", ghost: "幽灵", dragon: "龙", dark: "恶", steel: "钢", fairy: "妖精",
+  };
+
+  function ugTypeLabels(types) {
+    return (types || []).map((type) => (language() === "en" ? type : (UG_TYPE_ZH[type] || type))).join(" / ");
+  }
+
+  const ugOddsCache = {};
+  const ugItemById = Object.fromEntries(UG.items.map((item) => [item.id, item]));
+  const ugGroupByItem = (() => {
+    const lookup = {};
+    for (const group of UG_GROUPS) for (const id of group.ids) lookup[id] = group.key;
+    return lookup;
+  })();
+
+  function ugTheme(key) {
+    return UG.themes.find((theme) => theme.key === key) || null;
+  }
+
+  function ugThemeLabel(theme) {
+    if (!theme) return "—";
+    return language() === "en" ? (theme.en || theme.zh) : (theme.zh || theme.en);
+  }
+
+  function ugState(save) {
+    const under = save?.under;
+    if (!under || typeof under !== "object" || Array.isArray(under)) return null;
+    return under;
+  }
+
+  function ugExtra(state) {
+    return Math.max(0, Math.min(UG.slotBuy.length, Number(state?.extra) || 0));
+  }
+
+  function ugPerDay(state) {
+    const extra = ugExtra(state);
+    return UG.perBought.reduce((sum, value, index) => sum + (index < extra ? value : 0), UG.perDay);
+  }
+
+  function ugSlotCap(state) {
+    return Math.max(UG.slots + ugExtra(state), (Array.isArray(state?.slots) ? state.slots : []).length);
+  }
+
+  function ugBand(floor) {
+    let index = 0;
+    for (let i = 0; i < UG.bands.length; i += 1) if (floor >= UG.bands[i]) index = i;
+    return index;
+  }
+
+  function ugCapFloor() {
+    return Math.ceil((100 - UG.lv0) / UG.step) + 1;
+  }
+
+  function ugEnemyLevel(floor) {
+    return Math.min(100, Math.round(UG.lv0 + (floor - 1) * UG.step));
+  }
+
+  function ugStatMult(floor) {
+    const cap = ugCapFloor();
+    const near = 1 + Math.max(0, Math.min(floor, UG.deepFrom) - cap) * UG.over;
+    return near + Math.max(0, floor - UG.deepFrom) * UG.deepOver;
+  }
+
+  function ugWallMs(from) {
+    return UG.wallFrom[from] ?? UG.wallMs;
+  }
+
+  function ugFloorSeconds(from, alive = UG.team) {
+    const slow = UG.wallSlow[Math.max(0, Math.min(3, alive))] ?? 1;
+    return (UG.floorExtra * UG.stepMs + ugWallMs(from) * slow) / 1000;
+  }
+
+  function ugStartFloors(best) {
+    return [1, ...UG.startFloors.filter((floor) => (Number(best) || 0) >= floor)];
+  }
+
+  function ugItemOdds(band) {
+    if (ugOddsCache[band]) return ugOddsCache[band];
+    const live = UG.items.filter((item) => (item.w[band] || 0) > 0);
+    const total = live.reduce((sum, item) => sum + item.w[band], 0) || 1;
+    const guardLive = live.filter((item) => UG_GUARD_ONLY.has(item.id));
+    const guardTotal = guardLive.reduce((sum, item) => sum + item.w[band], 0) || 1;
+    const share = (list, base) => Object.fromEntries(list.map((item) => [item.id, item.w[band] / base]));
+    ugOddsCache[band] = { normal: share(live, total), guard: share(guardLive, guardTotal) };
+    return ugOddsCache[band];
+  }
+
+  function ugApply(result, itemId, chances, band, guarded) {
+    if (!(chances > 0)) return;
+    const item = ugItemById[itemId];
+    if (!item) return;
+    const mult = guarded ? UG.guardRollMult : 1;
+    if (item.kind === "money") {
+      result.money += chances * UG.money[band] * mult;
+      return;
+    }
+    if (item.kind === "shards") {
+      result.shards += chances * UG.shards[band] * mult;
+      return;
+    }
+    if (item.kind === "geode") {
+      result.geodes[item.tier] += chances;
+      return;
+    }
+    const group = ugGroupByItem[itemId] || "other";
+    result.groups[group] = (result.groups[group] || 0) + chances;
+  }
+
+  let ugForecastCache = { key: "", value: null };
+
+  function ugForecast(from, to) {
+    const cacheKey = `${from}|${to}`;
+    if (ugForecastCache.key === cacheKey) return ugForecastCache.value;
+    const value = ugForecastCompute(from, to);
+    ugForecastCache = { key: cacheKey, value };
+    return value;
+  }
+
+  function ugForecastCompute(from, to) {
+    const start = Math.max(1, Math.min(UG.floors, Number(from) || 1));
+    const end = Math.max(start, Math.min(UG.floors, Number(to) || UG.floors));
+    const bonus = UG.startBonus[start] || 1;
+    const result = {
+      from: start,
+      to: end,
+      floors: end - start + 1,
+      seconds: 0,
+      money: 0,
+      shards: 0,
+      geodes: [0, 0, 0, 0],
+      groups: {},
+      guards: 0,
+      camps: 0,
+      bonus,
+    };
+    for (let floor = start; floor <= end; floor += 1) {
+      const band = ugBand(floor);
+      const odds = ugItemOdds(band);
+      result.seconds += ugFloorSeconds(start, UG.team);
+      result.money += UG.fight[band] * bonus;
+      result.camps += UG.camp;
+      for (const [id, chance] of Object.entries(odds.normal)) {
+        ugApply(result, id, chance * UG.wallRolls, band, false);
+      }
+      if (UG.guardEvery && floor % UG.guardEvery === 0) {
+        result.guards += 1;
+        result.shards += UG.guardShards[band] * bonus;
+        for (const [id, chance] of Object.entries(odds.guard)) {
+          ugApply(result, id, chance * UG.guardRolls, band, true);
+        }
+      }
+    }
+    return result;
+  }
+
+  function ugSlotProgress(slot, now = Date.now()) {
+    const at = Array.isArray(slot?.res?.at) ? slot.res.at : [];
+    const total = Number(slot?.res?.floors) || Math.max(0, at.length - 1);
+    const elapsed = Math.max(0, (now - Number(slot?.start || 0)) / UG.stepMs);
+    let floor = 0;
+    while (floor < at.length && at[floor] <= elapsed) floor += 1;
+    const done = now >= Number(slot?.end || 0) || slot?.recalled != null;
+    return {
+      floor: done ? total : Math.max(0, Math.min(floor, total)),
+      total,
+      done,
+      left: Math.max(0, Number(slot?.end || 0) - now),
+    };
+  }
+
+  function ugMonTypes(mon) {
+    const meta = species(mon?.id);
+    return Array.isArray(meta?.t) ? meta.t : [];
+  }
+
+  function ugScoreMon(mon, theme) {
+    const types = ugMonTypes(mon);
+    if (!types.length) return null;
+    const level = Math.max(1, Number(mon?.level) || 1);
+    const defense = theme.types.reduce((sum, type) => sum + typeEffect(type, types), 0) / theme.types.length;
+    let attack = 0;
+    for (const move of learnedMoves(species(mon.id), level, true)) {
+      const value = theme.types.reduce((sum, type) => sum + typeEffect(move.type, [type]), 0) / theme.types.length;
+      if (value > attack) attack = value;
+    }
+    return {
+      uid: mon.uid,
+      id: mon.id,
+      name: species(mon.id)?.n || String(mon.id),
+      level,
+      shiny: Boolean(mon.shiny),
+      types,
+      defense,
+      attack,
+      score: attack - defense * 0.9,
+    };
+  }
+
+  // 面板每次刷新都会重建 HTML，配队要遍历整个箱子（×6 主题），按箱子指纹缓存一次。
+  let ugAdviceCache = { key: "", value: null };
+
+  function ugTeamAdvice(save, limit = 3) {
+    const box = Array.isArray(save?.mons) ? save.mons : [];
+    const key = `${language()}|${(Array.isArray(save?.team) ? save.team : []).join(",")}|${box.length}|${
+      box.reduce((sum, mon) => sum + (Number(mon?.id) || 0) + (Number(mon?.level) || 0), 0)}`;
+    if (ugAdviceCache.key === key && ugAdviceCache.limit === limit) return ugAdviceCache.value;
+    const computed = ugTeamAdviceCompute(box, save, limit);
+    ugAdviceCache = { key, limit, value: computed };
+    return computed;
+  }
+
+  function ugTeamAdviceCompute(boxSource, save, limit) {
+    const mons = boxSource.filter((mon) => (Number(mon?.level) || 0) >= 70);
+    const current = new Set((Array.isArray(save?.team) ? save.team : []).map(String));
+    return UG.themes.map((theme) => {
+      const ranked = mons
+        .map((mon) => ugScoreMon(mon, theme))
+        .filter(Boolean)
+        .sort((left, right) => right.score - left.score)
+        .slice(0, limit);
+      return { theme, list: ranked.map((entry) => ({ ...entry, inTeam: current.has(String(entry.uid)) })) };
+    });
+  }
+
+  function ugMultiplierText(value) {
+    if (!Number.isFinite(value)) return "—";
+    return `×${value.toFixed(2)}`;
+  }
+
+  function ugPanelHtml(save) {
+    const badges = Array.isArray(save?.adv?.badges) ? save.adv.badges : [];
+    const unlocked = badges.includes(UG.openBadge);
+    if (!unlocked) {
+      return `<div class="pca-card"><h4>${t("ugTitle")}</h4><div class="pca-note">${t("ugLocked")}</div></div>`;
+    }
+    const state = ugState(save);
+    const gold = (value) => `<b style="color:#ffe08a">${escapeHtml(String(value))}</b>`;
+    const best = Number(state?.best) || 0;
+    const sent = Number(state?.sent) || 0;
+    const perDay = ugPerDay(state);
+    const slots = Array.isArray(state?.slots) ? state.slots : [];
+    const geodes = [0, 1, 2, 3].map((tier) => Number(state?.geodes?.[tier] || 0) + Number(state?.opened?.[tier] || 0));
+
+    const summary = `<div class="pca-card"><h4>${t("ugTitle")}</h4><div class="pca-kv">
+      <span>${t("ugToday")}</span><span>${gold(`${Math.max(0, perDay - sent)} / ${perDay}`)}</span>
+      <span>${t("ugSlots")}</span><span>${gold(`${slots.length} / ${ugSlotCap(state)}`)}</span>
+      <span>${t("ugBest")}</span><span>${gold(`${best} / ${UG.floors}`)}</span>
+    </div><div class="pca-kv"><span>${t("ugGeodes")}</span><span>${gold(UG.geodes.map((geode, tier) => `${language() === "en" ? geode.shortEn : geode.shortZh}${geodes[tier]}`).join(" ｜ "))}</span></div></div>`;
+
+    let running;
+    if (!slots.length) {
+      running = `<div class="pca-card"><h4>${t("ugRunning")}</h4><div class="pca-note">${t("ugNoRunning")}</div></div>`;
+    } else {
+      const now = Date.now();
+      const rows = slots.map((slot) => {
+        const progress = ugSlotProgress(slot, now);
+        const theme = ugTheme(slot?.theme);
+        const from = Number(slot?.from) || 1;
+        const percent = progress.total ? Math.min(100, Math.round((progress.floor / progress.total) * 100)) : 0;
+        return `<div class="pca-ug-run">
+          <div class="pca-ug-theme"><span>${escapeHtml(ugThemeLabel(theme))}</span>
+          <span>${t("ugFloor")} ${gold(progress.floor)} / ${progress.total}</span></div>
+          <div class="pca-ug-bar"><i style="width:${percent}%"></i></div>
+          <div class="pca-note">${t("ugFrom")} ${from} · ${progress.done ? t("ugDone") : `${t("ugLeft")} ${pensionMinutes(progress.left)}`}</div>
+        </div>`;
+      }).join("");
+      running = `<div class="pca-card"><h4>${t("ugRunning")}</h4>${rows}</div>`;
+    }
+
+    const fromOptions = ugStartFloors(best);
+    const from = fromOptions.includes(Number(settings.ugFrom)) ? Number(settings.ugFrom) : fromOptions[fromOptions.length - 1];
+    const targets = [50, 100, 200, 300, 500];
+    const to = targets.includes(Number(settings.ugTo)) ? Number(settings.ugTo) : 300;
+    const forecast = ugForecast(from, to);
+    const groupRows = UG_GROUPS
+      .map((group) => ({ group, count: forecast.groups[group.key] || 0 }))
+      .filter((row) => row.count >= 0.05)
+      .map((row) => `<tr><td>${language() === "en" ? row.group.en : row.group.zh}</td><td>${row.count.toFixed(2)}</td></tr>`)
+      .join("");
+    const geodeRow = forecast.geodes.some((count) => count >= 0.05)
+      ? UG.geodes.map((geode, tier) => ({ name: language() === "en" ? geode.en : geode.zh, count: forecast.geodes[tier] }))
+        .filter((entry) => entry.count >= 0.05)
+        .map((entry) => `<tr><td>${escapeHtml(entry.name)}</td><td>${entry.count.toFixed(2)}</td></tr>`).join("")
+      : "";
+    const forecastCard = `<div class="pca-card"><h4>${t("ugForecast")}</h4>
+      <div class="pca-row"><label>${t("ugFrom")}</label><select class="pca-select" data-select-setting="ugFrom">${fromOptions.map((value) => `<option value="${value}" ${from === value ? "selected" : ""}>${value}</option>`).join("")}</select></div>
+      <div class="pca-row"><label>${t("ugTo")}</label><select class="pca-select" data-select-setting="ugTo">${targets.map((value) => `<option value="${value}" ${to === value ? "selected" : ""}>${value}</option>`).join("")}</select></div>
+      <div class="pca-kv">
+        <span>${t("ugMoney")}</span><span>${gold(Math.round(forecast.money).toLocaleString("en-US"))}</span>
+        <span>${t("ugItemShards")}</span><span>${gold(Math.round(forecast.shards).toLocaleString("en-US"))}</span>
+        <span>${t("ugTime")}</span><span>${gold(pensionMinutes(forecast.seconds * 1000))}</span>
+        <span>${t("ugGuards")}</span><span>${gold(String(forecast.guards))}</span>
+        <span>${t("ugLevel")}</span><span>${gold(`${ugEnemyLevel(forecast.to)} · ${ugMultiplierText(ugStatMult(forecast.to))}`)}</span>
+      </div>
+      <div class="pca-egg-host"><table class="pca-egg-table"><thead><tr><th>${t("ugLoot")}</th><th>${t("ugExpect")}</th></tr></thead>
+      <tbody>${groupRows}${geodeRow}</tbody></table></div>
+      <div class="pca-note">${t("ugForecastNote").replace("{n}", String(forecast.floors))}</div></div>`;
+
+    const advice = ugTeamAdvice(save);
+    const adviceRows = advice.map(({ theme, list }) => {
+      const lead = list[0];
+      const delta = lead ? ugMultiplierText(lead.attack) : "—";
+      const names = list.length
+        ? list.map((entry) => `<span class="${entry.inTeam ? "pca-ug-pick" : ""}">${entry.shiny ? "✨ " : ""}${escapeHtml(entry.name)}<small class="pca-note"> Lv${entry.level} · ${ugMultiplierText(entry.defense)}</small></span>`).join("<br>")
+        : `<span class="pca-note">—</span>`;
+      return `<tr><td>${escapeHtml(ugThemeLabel(theme))}<br><small class="pca-note">${escapeHtml(ugTypeLabels(theme.types))}</small></td><td>${names}</td><td>${delta}</td></tr>`;
+    }).join("");
+    const teamCard = `<div class="pca-card"><h4>${t("ugTeam")}</h4>
+      <div class="pca-egg-host"><table class="pca-egg-table"><thead><tr><th>${t("ugTheme")}</th><th>${t("ugPicks")}</th><th>${t("ugAtk")}</th></tr></thead>
+      <tbody>${adviceRows}</tbody></table></div>
+      <div class="pca-note">${t("ugTeamNote")}</div></div>`;
+
+    const miles = `<div class="pca-card"><h4>${t("ugMilestones")}</h4><div class="pca-note">${
+      UG.milestones.map((mile) => {
+        const done = best >= mile.floor;
+        return `<div>${done ? "✅" : "⬜"} ${language() === "en" ? mile.en : mile.zh}</div>`;
+      }).join("")
+    }</div><div class="pca-note">${t("ugNote")}</div></div>`;
+
+    return summary + running + forecastCard + teamCard + miles;
+  }
+
+  function renderUndergroundPanel() {
+    const holder = document.getElementById("pca-underground-body");
+    if (!holder) return;
+    let save = null;
+    try { save = readSave(); } catch { /* ignore */ }
+    const html = ugPanelHtml(save);
+    if (holder.dataset.signature === html) return;
+    holder.dataset.signature = html;
+    holder.innerHTML = html;
+  }
+
   function renderPanel() {
     document.getElementById(PANEL_ID)?.remove();
     document.getElementById(`${PANEL_ID}-style`)?.remove();
@@ -5302,6 +5758,11 @@
       .pca-egg-table th,.pca-egg-table td{padding:4px 6px;border-bottom:1px solid #303a55;text-align:left;white-space:nowrap}
       .pca-egg-table th{color:#8fa0c6;font-weight:500;position:sticky;top:0;background:#1d2235}
       .pca-egg-table tr.shiny td{background:#3a3115;color:#ffe08a}
+      .pca-ug-run{border:1px solid #303a55;border-radius:6px;padding:5px 7px;margin-top:6px;background:#171c2d}
+      .pca-ug-theme{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#dbe5ff}
+      .pca-ug-bar{position:relative;height:5px;border-radius:3px;background:#2a3149;overflow:hidden;margin:4px 0}
+      .pca-ug-bar i{display:block;height:100%;background:linear-gradient(90deg,#4f7cff,#7ee0ff)}
+      .pca-ug-pick{color:#ffe08a}
       .pca-region-list{flex-wrap:wrap}
       #${PANEL_ID}.training-open .pca-dialog{width:min(780px,calc(100vw - 32px))}.pca-training-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:5px;max-height:38vh;overflow:auto;margin:8px 0}.pca-training-mon{display:flex;align-items:flex-start;gap:6px;padding:7px;background:#111827;border:1px solid #3a4560;border-radius:8px;cursor:pointer}.pca-training-mon:has(input:checked){border-color:#75a2ff;background:#243556}.pca-training-mon.unavailable{opacity:.65}.pca-training-mon small{display:block;color:#a4b3d1;font-size:11px;margin-top:3px}.pca-training-min{width:82px}
       @media(max-width:900px){.pca-native-brand{display:none}.pca-native-bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto}}
@@ -5318,7 +5779,7 @@
       <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver">v${VERSION}</span><a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="${t("author")}: stdAri · GitHub" aria-label="${t("author")}: stdAri · GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="float">${settings.floating ? t("dockWindow") : t("floatWindow")}</button><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
-          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
+          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "push" ? "active" : ""}" role="tabpanel" data-tabpanel="push">
           <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="push">${t("startPush")}</button><button class="pca-btn pca-grow" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
@@ -5390,6 +5851,9 @@
         <div class="pca-tabpanel ${settings.activeTab === "pension" ? "active" : ""}" role="tabpanel" data-tabpanel="pension">
           <div id="pca-pension-body"></div>
         </div>
+        <div class="pca-tabpanel ${settings.activeTab === "underground" ? "active" : ""}" role="tabpanel" data-tabpanel="underground">
+          <div id="pca-underground-body"></div>
+        </div>
         <div class="pca-tabpanel ${settings.activeTab === "diagnostics" ? "active" : ""}" role="tabpanel" data-tabpanel="diagnostics">
           <div class="pca-card"><h4>${t("notifications")}</h4><label class="pca-row"><input type="checkbox" data-setting="soundNotifications" ${settings.soundNotifications ? "checked" : ""}>${t("sound")}</label><label class="pca-row"><input type="checkbox" data-setting="desktopNotifications" ${settings.desktopNotifications ? "checked" : ""}>${t("desktop")}</label></div>
           <div class="pca-card"><h4>${t("debugMode")}</h4>
@@ -5422,6 +5886,7 @@
         selectPanelTab(panel, tab);
         if (tab === "training") renderCandidatePool();
         if (tab === "pension") renderPensionPanel();
+        if (tab === "underground") renderUndergroundPanel();
         return;
       }
       const action = event.target.closest("[data-act]")?.dataset.act;
@@ -5562,6 +6027,15 @@
         if (holder) holder.dataset.signature = "";
         renderPensionPanel();
       }
+      if (selectSetting === "ugFrom" || selectSetting === "ugTo") {
+        const value = Math.max(1, Math.min(500, Number(event.target.value) || 1));
+        settings[selectSetting === "ugFrom" ? "ugFrom" : "ugTo"] = value;
+        if (settings.ugTo < settings.ugFrom) settings.ugTo = settings.ugFrom;
+        saveSettings();
+        const holder = document.getElementById("pca-underground-body");
+        if (holder) holder.dataset.signature = "";
+        renderUndergroundPanel();
+      }
       if (selectSetting === "debugLimit") {
         settings.debugLimit = [20, 50, 100].includes(Number(event.target.value)) ? Number(event.target.value) : 20;
         saveSettings();
@@ -5588,6 +6062,7 @@
     refreshDebugRecent();
     if (settings.activeTab === "training") renderCandidatePool();
     if (settings.activeTab === "pension") renderPensionPanel();
+    if (settings.activeTab === "underground") renderUndergroundPanel();
     if (!runtime.floatResizeBound) {
       window.addEventListener("resize", () => {
         const current = document.getElementById(PANEL_ID);
@@ -5604,7 +6079,7 @@
   }
 
   function selectPanelTab(panel, tab) {
-    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "diagnostics"]);
+    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "diagnostics"]);
     if (!allowed.has(tab)) return;
     settings.activeTab = tab;
     saveSettings();
@@ -5844,6 +6319,7 @@
     renderCollectionScope(save);
     renderCollectionQueue();
     if (settings.activeTab === "pension") renderPensionPanel();
+    if (settings.activeTab === "underground") renderUndergroundPanel();
   }
 
   function renderLog() {

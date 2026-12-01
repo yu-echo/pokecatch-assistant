@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/stdAri/pokecatch-assistant/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/stdAri/pokecatch-assistant/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="CHANGELOG.md"><img alt="Version 0.18.1" src="https://img.shields.io/badge/version-0.18.1-blue"></a>
+  <a href="CHANGELOG.md"><img alt="Version 0.19.0" src="https://img.shields.io/badge/version-0.19.0-blue"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Tampermonkey userscript" src="https://img.shields.io/badge/Tampermonkey-userscript-00485b?logo=tampermonkey">
   <img alt="Simplified Chinese and English" src="https://img.shields.io/badge/UI-简体中文%20%7C%20English-7c3aed">
@@ -62,8 +62,9 @@
 | 👥 队伍管理 | 支持第五队锁定、人工接管、重新生成及任意预设复制；所有换队均通过游戏原生拖拽 |
 | ♻️ 重复宝可梦保留 | 按地区逐图鉴编号开启或关闭“保留重复”，遵循游戏的进化家族共享规则 |
 | 🍓 果子管理 | 独立设置战斗果子开关和最低保留量，并按游戏时钟自动续用已启用的增益 |
-| 🪟 双语界面 | 简体中文 / English，可跟随游戏语言；含六个标签页、顶部状态栏和可拖动缩放的浮动窗口 |
+| 🪟 双语界面 | 简体中文 / English，可跟随游戏语言；含八个标签页、顶部状态栏和可拖动缩放的浮动窗口 |
 | 🥚 培育屋蛋闪预测 | 位于“培育屋”页，按游戏原生哈希（`trainer.since:id` + 蛋序号）本地推算当前孵化栏与未来 N 颗蛋的闪光结果、亲本和产蛋时间；可对比“把某位换成闪光个体”或“再喂靛莓果”的效果 | 纯计算只读，不写存档、不点游戏按钮；已用游戏包内原函数交叉验证 |
+| ⛏️ 地下通道情报 | 位于“地下”页，按游戏内置掉落权重表推算收益，跟踪远征进度，并按洞窟主题给出配队建议 | 纯计算只读，不派远征、不开晶洞；数值为期望值，实际掉落由游戏结算 |
 | 🩺 诊断与保护 | 记录任务、目标、位置和日志；未知游戏版本会警告，存档结构或关键页面不兼容时安全暂停 |
 | 🧪 战斗调试 | 默认关闭；按一次完整章节挑战记录配队、节点、伤害、剩余状态与结果，可导出 JSON，数据仅存于插件 IndexedDB |
 | 🐙 项目与反馈 | 标题栏可直接打开 GitHub；诊断页标明作者并提供源码与问题反馈入口 |
@@ -194,7 +195,8 @@ npm run dev
 | 👥 Team tools | Locks or regenerates Team 5, supports manual takeover and preset copying, and uses the game's native drag interaction |
 | ♻️ Duplicate retention | Enables or disables Keep duplicates by region while respecting the game's shared evolution-family setting |
 | 🍓 Berry automation | Provides per-berry switches and reserves, and renews enabled battle buffs using the game clock |
-| 🪟 Bilingual interface | Simplified Chinese / English, six tabs, a native top-bar summary, and an optional draggable, resizable floating window |
+| 🪟 Bilingual interface | Simplified Chinese / English, eight tabs, a native top-bar summary, and an optional draggable, resizable floating window |
+| ⛏️ Underground intel | Lives under Underground, forecasts loot from the game's own drop-weight tables, tracks active expedition progress, and ranks mons per cave theme | Read-only: never dispatches runs or opens geodes; figures are expected values and the game still rolls the real drops |
 | 🩺 Diagnostics and safeguards | Warns on an unverified game build, and pauses safely when the save structure or critical page controls are incompatible |
 | 🧪 Battle debugging | Off by default; records one complete chapter attempt with team decisions, nodes, damage, remaining state, and outcome in extension-only IndexedDB, with JSON export |
 | 🐙 Project & feedback | Opens GitHub from the title bar; the Diagnostics tab identifies the author and links to the source and issue form |

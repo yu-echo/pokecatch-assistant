@@ -59,12 +59,12 @@ test("pension panel is registered as a tab with its own i18n labels", () => {
   assert.ok(template.includes('pensionTab: "Day Care"'));
   assert.ok(template.includes('data-tabpanel="pension"'));
   assert.ok(template.includes('["pension",t("pensionTab")]'));
-  assert.ok(template.includes('const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "diagnostics"])'));
+  assert.ok(template.includes('const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "diagnostics"])'));
 });
 
 test("pension prediction never writes to the save", () => {
   const start = template.indexOf("// ───────────────────────── 培育屋蛋闪预测");
-  const end = template.indexOf("function renderPanel(");
+  const end = template.indexOf("// ───────────────────────── 地下通道情报");
   const block = template.slice(start, end);
   assert.ok(block.length > 2000, "pension block not found");
   assert.equal(/localStorage\.setItem|writeSave|save\.\w+\s*=/.test(block), false, "pension block must stay read-only");
