@@ -182,6 +182,15 @@ test("automation wires into the main loop and stays off by default", () => {
   assert.ok(template.includes("autoUnderground: false"));
   assert.ok(template.includes("autoPension: false"));
   assert.ok(template.includes("await manageDailyAuto(save)"));
+  // 每日自动必须排在「每日团体战」早退之前，否则事件一亮就整天轮不到
+  const tickAt = template.indexOf("async function tick()");
+  const autoCallAt = template.indexOf("await manageDailyAuto(save)", tickAt);
+  const raidGuardAt = template.indexOf("if (save.adv?.event?.raid) {", tickAt);
+  assert.ok(autoCallAt > 0 && raidGuardAt > autoCallAt, "daily auto must run before the raid early-return");
+  // 事件在进行中不再是拦路条件，只有真打起来才让路
+  assert.ok(!template.includes("save.adv?.event) return false"), "adv.event must not block the daily automation");
+  assert.ok(template.includes('[data-auto-hint="pension"]'));
+  assert.ok(template.includes('[data-auto-hint="underground"]'));
   assert.ok(template.includes('data-setting="autoUnderground"'));
   assert.ok(template.includes('data-setting="autoPension"'));
   assert.ok(template.includes('data-select-setting="ugAutoFloor"'));
@@ -192,8 +201,10 @@ test("automation wires into the main loop and stays off by default", () => {
     template.indexOf("  async function manageDailyAuto("),
     template.indexOf("  function renderPanel("),
   );
-  assert.ok(autoBlock.includes('if (runtime.mode !== "idle") return false;'), "must not fight the push/collect tasks");
+  assert.ok(autoBlock.includes('if (runtime.mode !== "idle") return autoSkip(t("autoSkipBusy"));'), "must not fight the push/collect tasks");
   assert.ok(autoBlock.includes("lastAutoCheckAt < 15_000"), "throttled");
+  // 战斗中让路，但"每日团体战进行中"不算——那条曾经让整个自动化整天轮不到
+  assert.ok(autoBlock.includes("if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t(\"autoSkipBattle\"));"));
   assert.ok(template.includes('exclusive(t("autoUnderground")'));
   assert.ok(template.includes('exclusive(t("autoPension")'));
 });

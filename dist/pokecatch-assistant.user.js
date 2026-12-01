@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.20.0
+// @version      0.20.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.20.0";
+  const VERSION = "0.20.1";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -62,6 +62,10 @@
       penAutoHatch: "孵化已就绪的蛋", penAutoShiny: "该用靛莓果时喂 1 颗",
       penAutoBerry: "自动喂普通果加速", penBerryReserve: "普通果保留",
       autoPensionNote: "靛莓果只在「不吃果是普通、吃一颗就变闪」的那一颗上喂，每颗库存都花在能翻盘的位置。",
+      autoSkipBusy: "推图 / 收集任务在跑，先让路",
+      autoSkipBattle: "战斗进行中，等这一场打完",
+      autoSkipPension: "没有要孵的蛋，也不用喂果",
+      autoSkipUnderground: "今天次数用完了，或槽位都在跑",
       ugTitle: "地下通道情报", ugLocked: "地下通道在拿到「森林徽章」后开放，先推剧情。",
       ugToday: "今日剩余", ugSlots: "槽位占用", ugBest: "最深层数", ugGeodes: "晶洞存量",
       ugRunning: "远征进度", ugNoRunning: "当前没有正在进行的远征。", ugDone: "已结束，等待领取", ugLeft: "剩余", ugFloor: "第",
@@ -88,7 +92,7 @@
       pensionSwapAdvice: "把第 {slot} 位（{name}）换成闪光个体，可把闪光蛋从 {from} 颗提到 {to} 颗。",
       pensionBerryAdvice: "再喂 {n} 颗靛莓果（闪光果），闪光蛋可到 {count} 颗。",
       pensionAlreadyBest: "现有配置已是最优，换谁都一样。",
-      pensionStageLocked: "三阶进化体不产蛋", pensionParentShiny: "✨ 闪光亲本", pensionMon: "宝可梦", pensionState: "状态",
+      pensionLegendLocked: "传说 / 幻兽不产蛋", pensionParentShiny: "✨ 闪光亲本", pensionMon: "宝可梦", pensionState: "状态",
       prioritizeDailyRaid: "每天优先完成团体战",
       prioritizeDailyRaidNote: "启动任一自动任务后，每天先完成可用的异色团体战；己方2人队使用游戏原生“优化”，两个盟友槽依次选择列表第一项，不会改动第五队。",
       dailyRaid: "每日团体战", raidTeamMissing: "请先在团体战页面配置2只宝可梦", raidAlliesMissing: "请先在团体战页面选择2名盟友",
@@ -141,6 +145,10 @@
       penAutoHatch: "Hatch ready eggs", penAutoShiny: "Feed a Belue Berry when it flips the result",
       penAutoBerry: "Feed normal berries", penBerryReserve: "Keep in stock",
       autoPensionNote: "A Belue Berry is only fed when it turns a normal egg shiny, so each one is spent where it changes the outcome.",
+      autoSkipBusy: "Story / collect task is running, staying out of the way",
+      autoSkipBattle: "Battle in progress, waiting for it to end",
+      autoSkipPension: "No egg ready and no berry worth feeding",
+      autoSkipUnderground: "No runs left today, or every bay is busy",
       ugTitle: "Underground intel", ugLocked: "The Underground opens with the Forest badge. Continue the story first.",
       ugToday: "Runs left", ugSlots: "Slots used", ugBest: "Deepest floor", ugGeodes: "Geodes",
       ugRunning: "Active runs", ugNoRunning: "No expedition is running.", ugDone: "Finished, waiting to claim", ugLeft: "left", ugFloor: "Floor",
@@ -167,7 +175,7 @@
       pensionSwapAdvice: "Swapping slot {slot} ({name}) for a Shiny individual raises Shiny eggs from {from} to {to}.",
       pensionBerryAdvice: "Feeding {n} more Belue Berry makes {count} Shiny eggs reachable.",
       pensionAlreadyBest: "The current setup is already optimal; swapping changes nothing.",
-      pensionStageLocked: "Final-stage forms cannot lay", pensionParentShiny: "✨ Shiny parent", pensionMon: "Pokémon", pensionState: "State",
+      pensionLegendLocked: "Legendary / mythical cannot lay", pensionParentShiny: "✨ Shiny parent", pensionMon: "Pokémon", pensionState: "State",
       prioritizeDailyRaid: "Prioritize the daily raid",
       prioritizeDailyRaidNote: "Before any automatic task, optimize the raid's two-Pokemon team with the game's own control, choose the first available option for each ally slot, and complete the daily Shiny raid. Team 5 is never changed.",
       dailyRaid: "Daily raid", raidTeamMissing: "Configure two Pokemon on the Raids page first", raidAlliesMissing: "Choose two allies on the Raids page first",
@@ -258,6 +266,7 @@
     paused: false,
     busy: false,
     lastAutoCheckAt: 0,
+    autoSkip: "",
     target: null,
     targetPlan: null,
     expectedChapter: null,
@@ -4735,6 +4744,12 @@
       }
       const save = readSave();
       await captureDebugState(save);
+      // 每日地下 / 培育屋先跑：它只切视图，和"每日团体战进行中"不冲突，
+      // 放在 raid 早退之前，否则活跃的团体战会让它整天轮不到。
+      if (!runtime.paused && !runtime.error && await manageDailyAuto(save)) {
+        renderStatus();
+        return;
+      }
       if (save.adv?.event?.raid) {
         runtime.dailyRaidActiveRegion = save.adv.event.reg || null;
         renderStatus();
@@ -4756,10 +4771,6 @@
         return;
       }
       if (!runtime.paused && !runtime.error) await manageBerries(save);
-      if (!runtime.paused && !runtime.error && await manageDailyAuto(save)) {
-        renderStatus();
-        return;
-      }
       if (runtime.mode === "idle" || runtime.paused) {
         renderStatus();
         return;
@@ -5089,6 +5100,8 @@
     shinyBerryMult: 2,
     dittoId: 132,
     noEgg: [137, 442, 479, 47901, 47902, 47903, 47904, 47905, 556],
+    // 游戏 LAYS:{490:489,489:489}：传说档但能产蛋的两个例外
+    laysException: [489, 490],
     eggGoalMs: 240 * 60 * 1000,
     maxShinyCharges: 4,
   };
@@ -5148,16 +5161,24 @@
       const id = Number(mon.id);
       const stage = eggStage(id);
       const isDitto = id === EGG_RULES.dittoId;
-      const noEgg = Boolean(mon.noEgg) || EGG_RULES.noEgg.includes(id);
+      const baseId = id > 10000 ? Math.floor(id / 100) : id;
+      const noEgg = Boolean(mon.noEgg)
+        || EGG_RULES.noEgg.includes(id)
+        || EGG_RULES.noEgg.includes(baseId);
+      // 游戏的原判据是 wa(物种) < 3 —— wa 是"稀有度档"，不是进化阶数。
+      // 也就是：传说/幻兽不能产蛋，三阶进化体照常能产（妙蛙花、烈咬陆鲨都行）。
+      // 只有玛纳霏 / 霏欧纳是例外，靠 LAYS 表硬开门。
+      const flags = species(id) || {};
+      const lucky = EGG_RULES.laysException.includes(baseId);
       return {
         index,
         id,
-        name: species(id)?.n || String(id),
+        name: flags.n || String(id),
         shiny: Boolean(mon.shiny),
         isDitto,
         stage,
         noEgg,
-        lays: !isDitto && !noEgg && stage < 3,
+        lays: !isDitto && !noEgg && (lucky || (!flags.g && !flags.m)),
       };
     });
   }
@@ -5263,7 +5284,7 @@
     const memberRows = residents.map((resident) => `<tr><td>${resident.index + 1}</td>
       <td>${resident.shiny ? "✨ " : ""}${escapeHtml(resident.name)}</td>
       <td>${resident.lays ? `<span class="pca-status run">${t("pensionLayable")}</span>`
-        : `<span class="pca-note">${resident.isDitto ? "百变怪" : resident.noEgg ? t("pensionCannotLay") : t("pensionStageLocked")}</span>`}</td></tr>`).join("");
+        : `<span class="pca-note">${resident.isDitto ? "百变怪" : resident.noEgg ? t("pensionCannotLay") : t("pensionLegendLocked")}</span>`}</td></tr>`).join("");
     const members = `<div class="pca-card"><h4>${t("pensionMembers")}</h4><div class="pca-egg-host"><table class="pca-egg-table">
       <thead><tr><th>#</th><th>${t("pensionMon")}</th><th>${t("pensionState")}</th></tr></thead><tbody>${memberRows || `<tr><td colspan="3">—</td></tr>`}</tbody></table></div></div>`;
 
@@ -5961,7 +5982,8 @@
     const work = ugAutoWork(save);
     if (!work) return false;
     if (!work.ready && !work.dispatch && !work.buy) return false;
-    if (save.adv?.battle || save.adv?.pending || save.adv?.zone || save.adv?.league || save.adv?.tower) return false;
+    // 只在真打起来时让路：切页面不会中断游戏自己的推进（区/联盟/塔/事件都照跑）。
+    if (save.adv?.battle || save.adv?.pending) return false;
     if (gameOverlayOpen() && !gameScreenActive("underground")) return false;
 
     const wasActive = gameScreenActive("underground");
@@ -6054,7 +6076,8 @@
     if (!save?.pension) return false;
     const plan = pensionAutoPlan(save);
     if (!plan.hatch && !plan.shinyBerry && !plan.berry) return false;
-    if (save.adv?.battle || save.adv?.pending || save.adv?.zone || save.adv?.league || save.adv?.tower) return false;
+    // 只在真打起来时让路：切页面不会中断游戏自己的推进（区/联盟/塔/事件都照跑）。
+    if (save.adv?.battle || save.adv?.pending) return false;
     if (gameOverlayOpen() && !gameScreenActive("pension")) return false;
 
     const wasActive = gameScreenActive("pension");
@@ -6097,25 +6120,35 @@
   }
 
   // 调度：跟 manageBuddy 一个路子 —— exclusive 包住、加节流、一轮只做一件事。
+  // 为什么这一轮没动手 —— 直接写在卡片上，省得"开了没反应"只能靠猜。
+  function autoSkip(reason) {
+    runtime.autoSkip = reason || "";
+    return false;
+  }
+
   async function manageDailyAuto(save) {
     const undergroundWork = settings.autoUnderground ? ugAutoWork(save) : null;
     const pensionWanted = Boolean(settings.autoPension && save?.pension);
-    if (!undergroundWork && !pensionWanted) return false;
+    if (!undergroundWork && !pensionWanted) return autoSkip("");
     // 推图 / 收集 / 神兽在跑的时候不动手：两边都要抢屏幕，会互相踩。
-    if (runtime.mode !== "idle") return false;
-    if (save?.adv?.battle || save?.adv?.pending || save?.adv?.event) return false;
+    if (runtime.mode !== "idle") return autoSkip(t("autoSkipBusy"));
+    // 只在真打起来的时候让路；每日团体战这类"事件在进行中"只是背景推进，不占视图。
+    if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
     if (Date.now() - runtime.lastAutoCheckAt < 15_000) return false;
     runtime.lastAutoCheckAt = Date.now();
     if (undergroundWork && (undergroundWork.ready || undergroundWork.dispatch || undergroundWork.buy)) {
+      runtime.autoSkip = "";
       return exclusive(t("autoUnderground"), () => undergroundAutoTick(readSave()));
     }
     if (pensionWanted) {
       const plan = pensionAutoPlan(save);
       if (plan.hatch || plan.shinyBerry || plan.berry) {
+        runtime.autoSkip = "";
         return exclusive(t("autoPension"), () => pensionAutoTick(readSave()));
       }
+      return autoSkip(t("autoSkipPension"));
     }
-    return false;
+    return autoSkip(t("autoSkipUnderground"));
   }
 
   function renderPanel() {
@@ -6247,6 +6280,7 @@
             <label class="pca-row"><input type="checkbox" data-setting="penAutoShinyBerry" ${settings.penAutoShinyBerry ? "checked" : ""}>${t("penAutoShiny")}</label>
             <label class="pca-row"><input type="checkbox" data-setting="penAutoBerry" ${settings.penAutoBerry ? "checked" : ""}>${t("penAutoBerry")}</label>
             <div class="pca-row"><label>${t("penBerryReserve")}</label><input class="pca-input" type="number" min="0" max="999" value="${Number(settings.penBerryReserve) || 0}" data-number-setting="penBerryReserve"></div>
+            <div class="pca-note" data-auto-hint="pension"></div>
             <div class="pca-note">${t("autoPensionNote")}</div>
           </div>
           <div id="pca-pension-body"></div>
@@ -6257,6 +6291,7 @@
             <div class="pca-row"><label>${t("ugAutoFloor")}</label><select class="pca-select" data-select-setting="ugAutoFloor">${[[0, t("ugAutoFloorMax")], [1, "1"], [25, "25"], [50, "50"], [75, "75"], [100, "100"], [150, "150"]].map(([value, label]) => `<option value="${value}" ${Number(settings.ugAutoFloor) === value ? "selected" : ""}>${label}</option>`).join("")}</select></div>
             <label class="pca-row"><input type="checkbox" data-setting="ugAutoBuySlot" ${settings.ugAutoBuySlot ? "checked" : ""}>${t("ugAutoBuySlot")}</label>
             <label class="pca-row"><input type="checkbox" data-setting="ugAutoOpenGeodes" ${settings.ugAutoOpenGeodes ? "checked" : ""}>${t("ugAutoGeodes")}</label>
+            <div class="pca-note" data-auto-hint="underground"></div>
             <div class="pca-note">${t("autoUndergroundNote")}</div>
           </div>
           <div id="pca-underground-body"></div>
@@ -6699,6 +6734,14 @@
         : runtime.targetPlan?.moneyFarm ? t("moneyFarm")
         : runtime.targetPlan?.speciesId ? species(runtime.targetPlan.speciesId)?.n : runtime.targetPlan?.chapterName;
     panel.querySelectorAll('[data-status="target"]').forEach((node) => { node.textContent = targetName || "—"; });
+    // 自动化的"为什么没动手"，直接写在卡片上，省得开了没反应只能猜。
+    const autoSkipText = runtime.autoSkip || "";
+    panel.querySelectorAll('[data-auto-hint="pension"]').forEach((node) => {
+      node.textContent = settings.autoPension ? (autoSkipText || t("autoSkipPension")) : "";
+    });
+    panel.querySelectorAll('[data-auto-hint="underground"]').forEach((node) => {
+      node.textContent = settings.autoUnderground ? (autoSkipText || t("autoSkipUnderground")) : "";
+    });
     panel.querySelectorAll('[data-status="place"]').forEach((node) => {
       node.textContent = runtime.dailyRaidActiveRegion || raidEvent
         ? `${t("dailyRaid")} · ${t(runtime.dailyRaidActiveRegion || raidEvent?.reg)}`

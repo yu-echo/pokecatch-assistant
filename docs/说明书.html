@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PokeCatch 助手 · 使用说明书 v0.20.0</title>
+<title>PokeCatch 助手 · 使用说明书 v0.20.1</title>
 <style>
   :root{
     --bg:#fbfaf7; --paper:#fff; --ink:#1c1f24; --sub:#5b6472; --line:#e3e0d8;
@@ -106,7 +106,7 @@
 <header class="title">
   <div class="kicker">PokeCatch Assistant · 私人构建</div>
   <h1>使用说明书</h1>
-  <p>版本 0.20.0 ｜ 适用游戏构建 <code>app.c6e894e455</code> ｜ 2026-12-01</p>
+  <p>版本 0.20.1 ｜ 适用游戏构建 <code>app.c6e894e455</code> ｜ 2026-12-01</p>
 </header>
 
 <h2 id="s0">三十秒速览</h2>
@@ -148,7 +148,7 @@
 <h3>2.2 两种装法，选一个</h3>
 <h4>方式 A：拖拽（最省事）</h4>
 <ol>
-  <li>把 <code>PokeCatch助手-v0.20.0.user.js</code> 直接拖进浏览器窗口。</li>
+  <li>把 <code>PokeCatch助手-v0.20.1.user.js</code> 直接拖进浏览器窗口。</li>
   <li>Tampermonkey 会弹出安装页，显示脚本名和权限，点「安装」。</li>
 </ol>
 <h4>方式 B：粘贴</h4>
@@ -199,7 +199,7 @@
 
 <h3>3.2 面板结构</h3>
 <div class="mock">
-  <div class="bar"><b>PokéCatch 助手</b><span>语言▾</span><span>v0.20.0</span><span>GitHub</span><span>浮动窗口</span><span>关闭</span></div>
+  <div class="bar"><b>PokéCatch 助手</b><span>语言▾</span><span>v0.20.1</span><span>GitHub</span><span>浮动窗口</span><span>关闭</span></div>
   <div class="bar" style="background:#f7f9fa">
     <div class="kv">
       <span>任务</span><b>推图</b><span>目标</span><b>愤怒之湖</b><span>进度</span><b>3</b>
@@ -311,7 +311,7 @@
 <ul>
   <li><b>百变怪</b>——它是配对的那一方，本身不产蛋（但没有它根本不出蛋）。</li>
   <li><b>不产蛋</b>——在不产蛋名单里：多边兽、花岩怪、洛托姆（含各形态）、沙铃仙人掌。</li>
-  <li><b>三阶进化体不产蛋</b>——比如大竺葵、妙蛙花，游戏规则里只有一阶/二阶能产。</li>
+  <li><b>传说 / 幻兽不产蛋</b>——稀有度档 ≥ 3 的都会被挡：超梦、洛奇亚、阿尔宙斯、各形态都算。<b>玛纳霏和霏欧纳是例外</b>，游戏专门给它们开了口子。</li>
 </ul>
 
 <h4>卡片三：孵化栏内已产出的蛋</h4>
@@ -343,8 +343,7 @@
 </div>
 
 <h4>自动孵化 / 自动喂果</h4>
-<p>页签底下有一张「培育屋自动」卡片，默认关。打开后助手会用<b>游戏自己的按钮</b>做事：</p>
-<table>
+<p>页签底下有一张「培育屋自动」卡片，默认关。打开后助手会用<b>游戏自己的按钮</b>做事：</p><table>
   <tr><th>开关</th><th>它做什么</th><th>默认</th></tr>
   <tr><td>自动孵化 / 喂果</td><td>总开关。关掉时下面几项都不生效。</td><td>关</td></tr>
   <tr><td>孵化已就绪的蛋</td><td>点 <code>.pen-egg.ready</code>，一次孵一颗，孵完关掉图鉴弹窗。</td><td>开</td></tr>
@@ -355,6 +354,11 @@
 <div class="note">
   <b>为什么靛莓果要单独管：</b>它是唯一能改变结果的道具，喂错一颗就是浪费。助手的判据是同一颗蛋算两遍——不吃果的判定、吃一颗后的判定，只有结论从"普通"翻成"闪光"时才喂。
   <br>另外，助手点的是<b>完整喂果流程</b>（有动画、有确认那一支），不是按住连喂那条路。
+</div>
+<div class="note">
+  <b>卡片最下面那行是状态，不是装饰。</b>开着开关却没反应时看它：<br>
+  「战斗中，等这一场打完」= 真在打，让路是对的；「没有要孵的蛋」= 现在确实没事可做；<br>
+  「推图 / 收集任务在跑，先让路」= 主任务占用中。<b>「每日团体战」在进行中不会挡它</b>——事件只是后台推进，不占视图。
 </div>
 
 <h3 id="s47">4.7 地下通道</h3>
@@ -415,7 +419,7 @@
 <div class="warn">
   <b>它会占屏幕，所以有边界：</b><br>
   ① 推图 / 图鉴收集 / 神兽收集在跑时<b>不动手</b>——两边都要切页面，会互相踩。<br>
-  ② 每 15 秒最多检查一次。战斗、事件进行中直接跳过。<br>
+  ② 每 15 秒最多检查一次。真在打（战斗 / 结算等待）就跳过。<b>「每日团体战」亮着不算</b>，它只是后台推进。<br>
   ③ 每一步先确认页面状态（槽位是空的还是在跑、领取按钮在不在），认不出来就停手记一笔，不猜着点。<br>
   ④ 干完活把界面切回冒险页，不把你留在半路。
 </div>
@@ -538,7 +542,7 @@
 <p>怎么判断该换了：诊断页「游戏」和「数据」两个哈希不一致，或者出现「未知版本」警告。</p>
 
 <footer>
-  PokeCatch Assistant v0.20.0 · 私人构建 · 基于 MIT 许可的 stdAri/pokecatch-assistant<br>
+  PokeCatch Assistant v0.20.1 · 私人构建 · 基于 MIT 许可的 stdAri/pokecatch-assistant<br>
   非官方工具，与游戏作者及 The Pokémon Company 无关。使用风险自负。
 </footer>
 
