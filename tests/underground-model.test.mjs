@@ -17,7 +17,7 @@ function loadUndergroundMath() {
   return new Function(`${block}
     return { UG, UG_GROUPS, ugBand, ugCapFloor, ugEnemyLevel, ugStatMult,
       ugWallMs, ugFloorSeconds, ugStartFloors, ugItemOdds, ugForecast,
-      ugPerDay, ugSlotCap, ugSlotProgress };`)();
+      ugPerDay, ugSlotCap, ugSlotProgress, ugParisDay, ugSentToday };`)();
 }
 
 test("underground constants match the values extracted from the game bundle", () => {
@@ -94,6 +94,24 @@ test("daily run budget grows with bought slots", () => {
   assert.equal(ugSlotCap({}), 1);
   assert.equal(ugSlotCap({ extra: 1 }), 2);
   assert.equal(ugSlotCap({ extra: 2 }), 3);
+});
+
+test("daily counter resets when the Paris day rolls over", () => {
+  const { ugParisDay, ugSentToday } = loadUndergroundMath();
+  const today = ugParisDay();
+  assert.match(today, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(ugSentToday({ day: today, sent: 3 }), 3);
+  // 隔天还没进地下通道界面时，游戏里 sent 仍是旧值，这里必须按 0 算
+  assert.equal(ugSentToday({ day: "2000-01-01", sent: 8 }), 0);
+  assert.equal(ugSentToday(null), 0);
+});
+
+test("theme names follow the official zh-Hans string table", () => {
+  const { UG } = loadUndergroundMath();
+  // 取自 lang-zh-Hans.8966451780.js 的 Inondés/Volcaniques/Cristaux/Obscurs/Anciens/Galeries
+  assert.deepEqual(UG.themes.map((theme) => theme.zh), ["水淹", "火山", "水晶", "幽暗", "远古", "坑道"]);
+  assert.equal(UG.geodes[1].zh, "少见晶洞");
+  assert.equal(UG.geodes[3].zh, "传说晶洞");
 });
 
 test("loot weights normalise to a full distribution in every band", () => {

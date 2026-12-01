@@ -5331,16 +5331,16 @@
     guardRolls: 2,
     plateTheme: 4,
     themes: [
-      { key: "flooded", zh: "水没洞窟", en: "Flooded", types: ["water", "grass", "electric"] },
-      { key: "volcanic", zh: "火山洞窟", en: "Volcanic", types: ["fire", "rock", "ground"] },
-      { key: "crystal", zh: "结晶洞窟", en: "Crystal", types: ["ice", "psychic", "steel"] },
-      { key: "dark", zh: "幽暗洞窟", en: "Dark", types: ["ghost", "dark", "poison"] },
-      { key: "ancient", zh: "古代洞窟", en: "Ancient", types: ["dragon", "fighting"] },
-      { key: "galleries", zh: "回廊洞窟", en: "Galleries", types: ["normal", "bug", "flying"] },
+      { key: "flooded", zh: "水淹", en: "Flooded", types: ["water", "grass", "electric"] },
+      { key: "volcanic", zh: "火山", en: "Volcanic", types: ["fire", "rock", "ground"] },
+      { key: "crystal", zh: "水晶", en: "Crystal", types: ["ice", "psychic", "steel"] },
+      { key: "dark", zh: "幽暗", en: "Dark", types: ["ghost", "dark", "poison"] },
+      { key: "ancient", zh: "远古", en: "Ancient", types: ["dragon", "fighting"] },
+      { key: "galleries", zh: "坑道", en: "Galleries", types: ["normal", "bug", "flying"] },
     ],
     geodes: [
       { zh: "普通晶洞", en: "Common geode", shortZh: "普通", shortEn: "C" },
-      { zh: "罕见晶洞", en: "Uncommon geode", shortZh: "罕见", shortEn: "U" },
+      { zh: "少见晶洞", en: "Uncommon geode", shortZh: "少见", shortEn: "U" },
       { zh: "稀有晶洞", en: "Rare geode", shortZh: "稀有", shortEn: "R" },
       { zh: "传说晶洞", en: "Legendary geode", shortZh: "传说", shortEn: "L" },
     ],
@@ -5435,6 +5435,18 @@
 
   function ugSlotCap(state) {
     return Math.max(UG.slots + ugExtra(state), (Array.isArray(state?.slots) ? state.slots : []).length);
+  }
+
+  // 每日次数按 Europe/Paris 跨天重置，但游戏只在进入地下通道时才把 sent 归零；
+  // 这里自己判一次日期，免得隔天没进过界面就显示成"次数用光"。
+  function ugParisDay(now = Date.now()) {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date(now));
+  }
+
+  function ugSentToday(state) {
+    return state?.day === ugParisDay() ? (Number(state?.sent) || 0) : 0;
   }
 
   function ugBand(floor) {
@@ -5632,7 +5644,7 @@
     const state = ugState(save);
     const gold = (value) => `<b style="color:#ffe08a">${escapeHtml(String(value))}</b>`;
     const best = Number(state?.best) || 0;
-    const sent = Number(state?.sent) || 0;
+    const sent = ugSentToday(state);
     const perDay = ugPerDay(state);
     const slots = Array.isArray(state?.slots) ? state.slots : [];
     const geodes = [0, 1, 2, 3].map((tier) => Number(state?.geodes?.[tier] || 0) + Number(state?.opened?.[tier] || 0));
