@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PokeCatch 助手 · 使用说明书 v0.20.1</title>
+<title>PokeCatch 助手 · 使用说明书 v0.21.0</title>
 <style>
   :root{
     --bg:#fbfaf7; --paper:#fff; --ink:#1c1f24; --sub:#5b6472; --line:#e3e0d8;
@@ -106,7 +106,7 @@
 <header class="title">
   <div class="kicker">PokeCatch Assistant · 私人构建</div>
   <h1>使用说明书</h1>
-  <p>版本 0.20.1 ｜ 适用游戏构建 <code>app.c6e894e455</code> ｜ 2026-12-01</p>
+  <p>版本 0.21.0 ｜ 适用游戏构建 <code>app.c6e894e455</code> ｜ 2026-12-01</p>
 </header>
 
 <h2 id="s0">三十秒速览</h2>
@@ -148,7 +148,7 @@
 <h3>2.2 两种装法，选一个</h3>
 <h4>方式 A：拖拽（最省事）</h4>
 <ol>
-  <li>把 <code>PokeCatch助手-v0.20.1.user.js</code> 直接拖进浏览器窗口。</li>
+  <li>把 <code>PokeCatch助手-v0.21.0.user.js</code> 直接拖进浏览器窗口。</li>
   <li>Tampermonkey 会弹出安装页，显示脚本名和权限，点「安装」。</li>
 </ol>
 <h4>方式 B：粘贴</h4>
@@ -199,7 +199,7 @@
 
 <h3>3.2 面板结构</h3>
 <div class="mock">
-  <div class="bar"><b>PokéCatch 助手</b><span>语言▾</span><span>v0.20.1</span><span>GitHub</span><span>浮动窗口</span><span>关闭</span></div>
+  <div class="bar"><b>PokéCatch 助手</b><span>语言▾</span><span>v0.21.0</span><span>GitHub</span><span>浮动窗口</span><span>关闭</span></div>
   <div class="bar" style="background:#f7f9fa">
     <div class="kv">
       <span>任务</span><b>推图</b><span>目标</span><b>愤怒之湖</b><span>进度</span><b>3</b>
@@ -346,7 +346,7 @@
 <p>页签底下有一张「培育屋自动」卡片，默认关。打开后助手会用<b>游戏自己的按钮</b>做事：</p><table>
   <tr><th>开关</th><th>它做什么</th><th>默认</th></tr>
   <tr><td>自动孵化 / 喂果</td><td>总开关。关掉时下面几项都不生效。</td><td>关</td></tr>
-  <tr><td>孵化已就绪的蛋</td><td>点 <code>.pen-egg.ready</code>，一次孵一颗，孵完关掉图鉴弹窗。</td><td>开</td></tr>
+  <tr><td>孵化已就绪的蛋</td><td>点 <code>.pen-egg.ready</code>，一次孵一颗；点完等图鉴卡出来、点掉确认键，再等存档里这颗蛋真的消失，才算这一颗收完。</td><td>开</td></tr>
   <tr><td>该用靛莓果时喂 1 颗</td><td>只在「不吃果是普通、吃一颗就变闪」的那一颗上喂。已经会闪的不喂，库存 0 不喂。</td><td>开</td></tr>
   <tr><td>自动喂普通果加速</td><td>孵化栏没满时喂果子缩短产蛋时间，从库存最多的那一种开始喂。</td><td>关</td></tr>
   <tr><td>普通果保留</td><td>每种果子留几颗不动（默认 10）。靛莓果永远不参与这一项。</td><td>10</td></tr>
@@ -357,6 +357,8 @@
 </div>
 <div class="note">
   <b>卡片最下面那行是状态，不是装饰。</b>开着开关却没反应时看它：<br>
+  「刚刚孵了 1 颗蛋」= 这一颗真收下了（点蛋 → 确认图鉴卡 → 存档里消失，三步都过）；<br>
+  「孵化点了，但存档里这颗蛋还没消失」= 点了但游戏没落盘，下一轮会重试；<br>
   「战斗中，等这一场打完」= 真在打，让路是对的；「没有要孵的蛋」= 现在确实没事可做；<br>
   「推图 / 收集任务在跑，先让路」= 主任务占用中。<b>「每日团体战」在进行中不会挡它</b>——事件只是后台推进，不占视图。
 </div>
@@ -419,12 +421,18 @@
 <div class="warn">
   <b>它会占屏幕，所以有边界：</b><br>
   ① 推图 / 图鉴收集 / 神兽收集在跑时<b>不动手</b>——两边都要切页面，会互相踩。<br>
-  ② 每 15 秒最多检查一次。真在打（战斗 / 结算等待）就跳过。<b>「每日团体战」亮着不算</b>，它只是后台推进。<br>
-  ③ 每一步先确认页面状态（槽位是空的还是在跑、领取按钮在不在），认不出来就停手记一笔，不猜着点。<br>
-  ④ 干完活把界面切回冒险页，不把你留在半路。
+  ② 培育屋比它优先：蛋到点了是很有时效的一件事，先收蛋再跑地下。两条线各有各的冷却，互不饿死。<br>
+  ③ 真在打（战斗 / 结算等待）就跳过。<b>「每日团体战」亮着不算</b>，它只是后台推进。<br>
+  ④ 每一步先确认页面状态（槽位是空的还是在跑、领取按钮在不在），认不出来就停手记一笔，不猜着点。<br>
+  ⑤ 连着 2 次没干成，退 2 分钟再来，不无限重试。<br>
+  ⑥ 干完活把界面切回冒险页，不把你留在半路。
 </div>
 <div class="note">
   <b>每日次数按巴黎时间跨天。</b>游戏只在打开地下界面时把「今天已派几趟」清零，所以助手自己按日期算，免得读到一个昨天的数字就当今天用完了。
+</div>
+<div class="note">
+  <b>为什么还要自己记一份派单数：</b>游戏有「当天跑完退还一次次数」的机制 —— 只看存档里的数字，会以为次数永远用不完，于是十几秒就派一趟、不停切页面。所以助手自己也记今天派了几趟，实际可派数取 <b>游戏剩余</b> 和 <b>自己配额减已派</b> 里小的那个。跑完退还也不再多派。<br>
+  卡片最下面一行会写「上一轮：收了 N 趟，派了 M 趟」，能直接看出它这一轮做了什么。
 </div>
 
 <h3 id="s48">4.8 诊断</h3>
@@ -542,7 +550,7 @@
 <p>怎么判断该换了：诊断页「游戏」和「数据」两个哈希不一致，或者出现「未知版本」警告。</p>
 
 <footer>
-  PokeCatch Assistant v0.20.1 · 私人构建 · 基于 MIT 许可的 stdAri/pokecatch-assistant<br>
+  PokeCatch Assistant v0.21.0 · 私人构建 · 基于 MIT 许可的 stdAri/pokecatch-assistant<br>
   非官方工具，与游戏作者及 The Pokémon Company 无关。使用风险自负。
 </footer>
 

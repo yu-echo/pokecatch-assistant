@@ -198,15 +198,18 @@ test("automation wires into the main loop and stays off by default", () => {
   assert.ok(template.includes('data-setting="ugAutoOpenGeodes"'));
   // 只有主循环空闲时才动手，且走 exclusive
   const autoBlock = template.slice(
-    template.indexOf("  async function manageDailyAuto("),
+    template.indexOf("  function autoReadyAt("),
     template.indexOf("  function renderPanel("),
   );
   assert.ok(autoBlock.includes('if (runtime.mode !== "idle") return autoSkip(t("autoSkipBusy"));'), "must not fight the push/collect tasks");
-  assert.ok(autoBlock.includes("lastAutoCheckAt < 15_000"), "throttled");
+  // 每个功能各有冷却线，谁也不堵谁
+  assert.ok(autoBlock.includes('autoReadyAt("pension")'));
+  assert.ok(autoBlock.includes('autoReadyAt("underground")'));
+  assert.ok(autoBlock.includes("autoRun("));
   // 战斗中让路，但"每日团体战进行中"不算——那条曾经让整个自动化整天轮不到
   assert.ok(autoBlock.includes("if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t(\"autoSkipBattle\"));"));
-  assert.ok(template.includes('exclusive(t("autoUnderground")'));
-  assert.ok(template.includes('exclusive(t("autoPension")'));
+  assert.ok(autoBlock.includes('autoRun("underground", t("autoUnderground")'));
+  assert.ok(autoBlock.includes('autoRun("pension", t("autoPension")'));
 });
 
 // 这些选择器是对着游戏包 app.c6e894e455.js 逐个核过的，改这里等于改游戏契约。
@@ -244,4 +247,44 @@ test("automation selectors still mirror the game's own markup", () => {
   }
   // 自动化只点游戏原生按钮：全文件仍只允许 pacedClick 内部那一处 .click()
   assert.equal(template.match(/\.click\(\)/g).length, 1);
+});
+
+// 游戏"当天跑完退一次次数"会让 sent 永远回不到上限，光看存档就会每 15 秒派一趟、
+// 页面来回弹。助手自己记今天派了几趟，封顶当日额度。
+test("our own dispatch counter stops the refund loop from farming all day", () => {
+  const api = loadAutoMath({ ...baseSettings });
+  const day = api.ugParisDay();
+  const save = saveWith({ under: { day, sent: 0, slots: [], extra: 0, best: 0 } });
+
+  const idle = loadAutoMath({ ...baseSettings });
+  assert.equal(idle.ugAutoWork(save).left, 8, "没记过就是满额");
+  assert.equal(idle.ugAutoWork(save).dispatch, true);
+
+  const three = loadAutoMath({ ...baseSettings, ugSentDay: day, ugSentCount: 3 });
+  assert.equal(three.ugAutoWork(save).left, 5);
+
+  const spent = loadAutoMath({ ...baseSettings, ugSentDay: day, ugSentCount: 8 });
+  assert.equal(spent.ugAutoWork(save).left, 0, "自己记满 8 趟就不再派");
+  assert.equal(spent.ugAutoWork(save).dispatch, false);
+
+  // 昨天的计数不算今天
+  const stale = loadAutoMath({ ...baseSettings, ugSentDay: "2000-01-01", ugSentCount: 99 });
+  assert.equal(stale.ugAutoWork(save).left, 8);
+});
+
+test("the manager gives each feature its own cooldown so neither starves the other", () => {
+  // 切片从 autoReadyAt 开始：autoRun 定义在 manageDailyAuto 之前，从后者切会漏掉退避逻辑。
+  const manager = template.slice(
+    template.indexOf("  function autoReadyAt("),
+    template.indexOf("  function renderPanel("),
+  );
+  // 培育屋先走，地下后走：蛋到点了是最有时效的一件事
+  const pensionAt = manager.indexOf('autoReadyAt("pension")');
+  const ugAt = manager.indexOf('autoReadyAt("underground")');
+  assert.ok(pensionAt > 0 && ugAt > pensionAt, "pension must be checked before underground");
+  assert.ok(manager.includes('autoRun("pension"'), "pension runs through the shared cooldown helper");
+  assert.ok(manager.includes('autoRun("underground"'), "underground runs through the shared cooldown helper");
+  // 失败退避：连挂两次就退 2 分钟，不无限重试
+  assert.ok(manager.includes("fails >= 2"));
+  assert.ok(manager.includes("fail = 120_000"));
 });

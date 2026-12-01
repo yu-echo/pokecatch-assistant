@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.0 — 2026-12-01（私人构建）
+
+两个真机反馈：地下切页面太频繁、培育屋还是不收蛋。都参考了鼠鼠版（`Pokecatch助手-鼠鼠版-v1.5.0.js`）的实现。
+
+- **地下无限派单（切页频繁的根因）**：游戏 `ja()` 有「当天跑完退还一次次数」的机制 —— 只看存档里的 `sent` 会以为次数永远用不完，于是每 15 秒就派一趟、切一次页面。现在自己也记一份账：`settings.ugSentDay` / `ugSentCount`（按 `Europe/Paris` 跨天归零），实际可派趟数取 `min(游戏剩余, 自己配额 - 自己已派)`，跑完退还也不再多派。每派一趟立刻 `ugNoteDispatch()` 记账，卡片上写「上一轮：收了 N 趟，派了 M 趟」。
+- **培育屋不收蛋**：原来点完蛋只 `sleep(280)` 就去下一件事，游戏那边图鉴卡还开着、存档还没落盘，下一轮读到的还是「这颗蛋在」。现在按鼠鼠版 `autoHatchPending` 的流程走完整链：点蛋 → `waitFor(#modal-root.open .dexcard-modal)` → 点卡上确认键（`.btn.gold / .btn.primary / .dc-actions .btn`）→ `dismissGameModal()` → `waitFor(存档里该 uid 消失)`。等不到就在卡片上写明「孵化点了，但存档里这颗蛋还没消失」，不再假装成功。
+- **调度重写**：培育屋优先（蛋到点有时效性），两条**独立冷却线**（`autoNext.pension` / `autoNext.underground`），失败退避（连挂 2 次退 120 秒，单次失败退 6 秒）。地下成功冷却 90 秒，不再和培育屋互相饿死。
+- **两处动作守卫收敛**：只在 `adv.battle` / `adv.pending`（真打起来）时让路，`zone / league / tower / event` 不再拦 —— 切页面不会打断游戏自己的推进。
+- 状态行改为「每个功能各说各的」：优先显示本功能上一轮的结果（`autoNoteOf(key)`），没结果才显示全局跳过原因。
+- 新增测试：`our own dispatch counter stops the refund loop from farming all day`（配额封顶 + 跨天归零）、`the manager gives each feature its own cooldown so neither starves the other`（优先级 / 独立冷却 / 退避常量）。
+- 版本号 0.20.1 → 0.21.0。
+
 ## 0.20.1 — 2026-12-01（私人构建）
 
 三个真机问题，其中两个是硬伤。

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.20.1
+// @version      0.21.0
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.20.1";
+  const VERSION = "0.21.0";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -243,6 +243,8 @@
     ugAutoOpenGeodes: true,
     ugAutoBuySlot: true,
     ugSlotBoughtDay: "",
+    ugSentDay: "",
+    ugSentCount: 0,
     autoPension: false,
     penAutoHatch: true,
     penAutoShinyBerry: true,
@@ -265,7 +267,9 @@
     mode: "idle",
     paused: false,
     busy: false,
-    lastAutoCheckAt: 0,
+    autoNotes: {},
+    autoNext: {},
+    autoFails: {},
     autoSkip: "",
     target: null,
     targetPlan: null,
@@ -5878,6 +5882,18 @@
     return unlocked[unlocked.length - 1];
   }
 
+  // 游戏有个"当天跑完就退还一次次数"的机制，光看 sent 会以为次数永远用不完，
+  // 于是每 15 秒派一次、页面来回弹。这里自己记一笔：今天派了几趟，封顶就是当日额度。
+  function ugSelfSent() {
+    return settings.ugSentDay === ugParisDay() ? (Number(settings.ugSentCount) || 0) : 0;
+  }
+
+  function ugNoteDispatch() {
+    settings.ugSentDay = ugParisDay();
+    settings.ugSentCount = ugSelfSent() + 1;
+    saveSettings();
+  }
+
   function ugAutoWork(save) {
     const state = ugState(save);
     if (!state) return null;
@@ -5885,10 +5901,13 @@
     if (!badges.includes(UG.openBadge)) return null;
     const slots = Array.isArray(state.slots) ? state.slots : [];
     const ready = slots.filter((slot) => ugSlotProgress(slot).done).length;
-    const left = Math.max(0, ugPerDay(state) - ugSentToday(state));
+    const budget = ugPerDay(state);
+    // 两个数取小：游戏那边还剩几次、我们自己还肯派几趟。
+    const left = Math.max(0, Math.min(budget - ugSentToday(state), budget - ugSelfSent()));
     const freeBays = Math.max(0, ugSlotCap(state) - slots.length);
+    const busy = slots.length > 0;
     // 次数还有、槽位却全占着 —— 买一个空位才派得出去。
-    const buy = left > 0 && freeBays === 0 && ugSlotBuyLeft();
+    const buy = left > 0 && freeBays === 0 && busy && ugSlotBuyLeft();
     return { left, ready, freeBays, buy, dispatch: left > 0 && freeBays > 0 };
   }
 
@@ -5988,25 +6007,29 @@
 
     const wasActive = gameScreenActive("underground");
     if (!wasActive) await openGameScreen("underground");
+    let collected = 0;
+    let sent = 0;
     try {
       for (let guard = 0; guard < 6; guard += 1) {
         const bay = ugBayNodes().find((node) => ugBayPhase(node) === "ready");
         if (!bay) break;
         log(`地下通道：领取第 ${Number(bay.dataset.bay) + 1} 号槽位`);
         await ugCollectBay(bay.dataset.bay);
+        collected += 1;
         await jitter();
       }
       // 次数还有、槽位却全都在跑 —— 这时候才值得买一个空位（碎片不够游戏会禁用按钮）。
       const hasIdle = ugBayNodes().some((node) => ugBayPhase(node) === "idle");
       if (!hasIdle) await ugBuySlot();
       for (let guard = 0; guard < 4; guard += 1) {
-        const state = ugState(readSave());
-        const left = Math.max(0, ugPerDay(state) - ugSentToday(state));
+        const left = ugAutoWork(readSave())?.left ?? 0;
         if (left <= 0) break;
         const bay = ugBayNodes().find((node) => ugBayPhase(node) === "idle");
         if (!bay) break;
-        log(`地下通道：派出第 ${Number(bay.dataset.bay) + 1} 号槽位（今日剩 ${left} 次）`);
+        log(`地下通道：派出第 ${Number(bay.dataset.bay) + 1} 号槽位（今日还肯派 ${left} 趟）`);
         await ugDispatchBay(bay.dataset.bay);
+        ugNoteDispatch();
+        sent += 1;
         await jitter(600, 1_200);
       }
       if (settings.ugAutoOpenGeodes) {
@@ -6020,6 +6043,10 @@
     } finally {
       await restoreAdventure(wasActive);
     }
+    const parts = [];
+    if (collected) parts.push(`收了 ${collected} 趟`);
+    if (sent) parts.push(`派了 ${sent} 趟`);
+    autoNote("underground", parts.length ? `上一轮：${parts.join("，")}` : "上一轮：只买了槽位");
     return true;
   }
 
@@ -6071,6 +6098,16 @@
     return key || null;
   }
 
+  // 一份"动作排队"的小工具：一次只做一件事，做完就把状态写到卡片上。
+  function autoNote(key, text) {
+    runtime.autoNotes = runtime.autoNotes || {};
+    runtime.autoNotes[key] = text || "";
+  }
+
+  function autoNoteOf(key) {
+    return (runtime.autoNotes || {})[key] || "";
+  }
+
   async function pensionAutoTick(save) {
     if (!settings.autoPension) return false;
     if (!save?.pension) return false;
@@ -6091,10 +6128,33 @@
         }
         const egg = document.querySelector("#pen-eggs .pen-egg.ready[data-egg]");
         if (egg) {
+          const uid = String(egg.dataset.egg);
           log(plan.ready.length > 1 ? `培育屋：孵化 ${plan.ready.length} 颗中的 1 颗` : "培育屋：孵化 1 颗蛋");
           await pacedClick(egg, "孵化");
-          await sleep(700);
+          // 孵完会弹图鉴卡：先点卡上的确认键，再等这颗蛋真的从孵化栏消失。
+          // 只 sleep 一下就当成功过，是"点了没反应"的老坑。
+          const card = await waitFor(
+            () => document.querySelector("#modal-root.open .dexcard-modal"),
+            { label: "孵化结果卡", timeout: 4_000 },
+          ).catch(() => null);
+          if (card) {
+            const confirm = card.querySelector(".btn.gold, .btn.primary, .dc-actions .btn");
+            if (confirm) {
+              await pacedClick(confirm, "确认孵化结果");
+              await sleep(280);
+            }
+          }
           await dismissGameModal();
+          const gone = await waitFor(
+            () => !(readSave()?.pension?.eggs || []).some((item) => String(item.uid) === uid),
+            { label: "蛋离开孵化栏", timeout: 6_000 },
+          ).then(() => true).catch(() => false);
+          autoNote("pension", gone
+            ? `刚刚孵了 1 颗蛋${plan.ready.length > 1 ? `（还差 ${plan.ready.length - 1} 颗）` : ""}`
+            : "孵化点了，但存档里这颗蛋还没消失");
+          if (!gone) log("培育屋：孵化后存档没更新，下一轮再确认", "error");
+        } else {
+          autoNote("pension", "存档说蛋该好了，但页面上没找到就绪的蛋");
         }
       }
       if (plan.shinyBerry) {
@@ -6103,6 +6163,7 @@
           log("培育屋：这一颗吃靛莓果会变闪，喂 1 颗");
           await pacedClick(berry, "喂靛莓果");
           await sleep(500);
+          autoNote("pension", "刚喂了 1 颗靛莓果（这颗会变闪）");
         }
       }
       if (plan.berry) {
@@ -6111,6 +6172,7 @@
         if (button) {
           await pacedClick(button, "喂培育屋果");
           await sleep(400);
+          autoNote("pension", "刚喂了 1 颗普通果加速");
         }
       }
     } finally {
@@ -6120,35 +6182,71 @@
   }
 
   // 调度：跟 manageBuddy 一个路子 —— exclusive 包住、加节流、一轮只做一件事。
-  // 为什么这一轮没动手 —— 直接写在卡片上，省得"开了没反应"只能靠猜。
+  // 两个功能各有一条冷却线，谁也堵不住谁：培育屋便宜（1~2 下点击）先走，
+  // 地下要切整页、还要跑动画，所以给它更长的间隔。
   function autoSkip(reason) {
     runtime.autoSkip = reason || "";
     return false;
   }
 
+  function autoReadyAt(key) {
+    return Number((runtime.autoNext || {})[key]) || 0;
+  }
+
+  function autoSetReady(key, delay) {
+    runtime.autoNext = runtime.autoNext || {};
+    runtime.autoNext[key] = Date.now() + delay;
+  }
+
+  async function autoRun(key, label, action, { ok = 25_000, fail = 120_000 } = {}) {
+    runtime.autoFails = runtime.autoFails || {};
+    const worked = await exclusive(label, action);
+    if (worked) {
+      runtime.autoFails[key] = 0;
+      autoSetReady(key, ok);
+      runtime.autoSkip = "";
+      return true;
+    }
+    const fails = (runtime.autoFails[key] || 0) + 1;
+    runtime.autoFails[key] = fails;
+    // 连着失败就别一直重试：退到 2 分钟后再来，并且只记一次日志。
+    if (fails >= 2) autoSetReady(key, fail);
+    else autoSetReady(key, 6_000);
+    return false;
+  }
+
   async function manageDailyAuto(save) {
-    const undergroundWork = settings.autoUnderground ? ugAutoWork(save) : null;
-    const pensionWanted = Boolean(settings.autoPension && save?.pension);
-    if (!undergroundWork && !pensionWanted) return autoSkip("");
+    const pensionOn = Boolean(settings.autoPension && save?.pension);
+    const ugWork = settings.autoUnderground ? ugAutoWork(save) : null;
+    if (!pensionOn && !ugWork) return autoSkip("");
+
     // 推图 / 收集 / 神兽在跑的时候不动手：两边都要抢屏幕，会互相踩。
     if (runtime.mode !== "idle") return autoSkip(t("autoSkipBusy"));
     // 只在真打起来的时候让路；每日团体战这类"事件在进行中"只是背景推进，不占视图。
     if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
-    if (Date.now() - runtime.lastAutoCheckAt < 15_000) return false;
-    runtime.lastAutoCheckAt = Date.now();
-    if (undergroundWork && (undergroundWork.ready || undergroundWork.dispatch || undergroundWork.buy)) {
-      runtime.autoSkip = "";
-      return exclusive(t("autoUnderground"), () => undergroundAutoTick(readSave()));
-    }
-    if (pensionWanted) {
+
+    const now = Date.now();
+    // ① 培育屋先走：蛋到点了是最有时效的一件事。
+    if (pensionOn && now >= autoReadyAt("pension")) {
       const plan = pensionAutoPlan(save);
       if (plan.hatch || plan.shinyBerry || plan.berry) {
+        const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()));
+        if (done) return true;
+      } else {
         runtime.autoSkip = "";
-        return exclusive(t("autoPension"), () => pensionAutoTick(readSave()));
+        autoNote("pension", t("autoSkipPension"));
       }
-      return autoSkip(t("autoSkipPension"));
     }
-    return autoSkip(t("autoSkipUnderground"));
+    // ② 地下：只在"有得收 / 有得派 / 该买槽位"时才切页面。
+    if (ugWork && now >= autoReadyAt("underground")) {
+      if (ugWork.ready || ugWork.dispatch || ugWork.buy) {
+        const done = await autoRun("underground", t("autoUnderground"), () => undergroundAutoTick(readSave()), { ok: 90_000 });
+        if (done) return true;
+      } else {
+        autoNote("underground", t("autoSkipUnderground"));
+      }
+    }
+    return false;
   }
 
   function renderPanel() {
@@ -6737,10 +6835,10 @@
     // 自动化的"为什么没动手"，直接写在卡片上，省得开了没反应只能猜。
     const autoSkipText = runtime.autoSkip || "";
     panel.querySelectorAll('[data-auto-hint="pension"]').forEach((node) => {
-      node.textContent = settings.autoPension ? (autoSkipText || t("autoSkipPension")) : "";
+      node.textContent = settings.autoPension ? (autoNoteOf("pension") || autoSkipText || t("autoSkipPension")) : "";
     });
     panel.querySelectorAll('[data-auto-hint="underground"]').forEach((node) => {
-      node.textContent = settings.autoUnderground ? (autoSkipText || t("autoSkipUnderground")) : "";
+      node.textContent = settings.autoUnderground ? (autoNoteOf("underground") || autoSkipText || t("autoSkipUnderground")) : "";
     });
     panel.querySelectorAll('[data-status="place"]').forEach((node) => {
       node.textContent = runtime.dailyRaidActiveRegion || raidEvent
