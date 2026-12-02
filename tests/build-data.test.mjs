@@ -73,11 +73,11 @@ test("generated data matches the inspected game build", () => {
   );
 });
 
-test("userscript and development metadata share version 0.22.10", () => {
-  assert.equal(packageJson.version, "0.22.10");
-  assert.ok(source.includes("// @version      0.22.10"));
-  assert.ok(source.includes('const VERSION = "0.22.10"'));
-  assert.ok(viteConfig.includes('version: "0.22.10"'));
+test("userscript and development metadata share version 0.22.11", () => {
+  assert.equal(packageJson.version, "0.22.11");
+  assert.ok(source.includes("// @version      0.22.11"));
+  assert.ok(source.includes('const VERSION = "0.22.11"'));
+  assert.ok(viteConfig.includes('version: "0.22.11"'));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
@@ -85,7 +85,7 @@ test("userscript and development metadata share version 0.22.10", () => {
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.22.10-blue"));
+  assert.ok(readme.includes("version-0.22.11-blue"));
   assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
   assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
   assert.ok(changelog.includes("## 0.17.4"));
@@ -783,7 +783,10 @@ test("control panel separates features into dedicated tabs", () => {
 });
 
 test("daily raids run before automatic tasks and keep their dedicated team", () => {
-  assert.ok(source.includes('data-setting="prioritizeDailyRaid"'));
+  // 开关从推图页搬到了活动页的今日清单：清单每行自己渲染勾选框。
+  assert.ok(source.includes('add("raid", t("dailyRaid"), "prioritizeDailyRaid"'),
+    "the raid switch belongs on the daily checklist");
+  assert.ok(source.includes('data-setting="${row.setting}"'), "checklist rows render their own switch");
   assert.ok(source.includes('prioritizeDailyRaid: true'));
   assert.ok(source.includes('await prioritizeDailyRaid(save)'));
   assert.ok(source.includes('root.querySelectorAll("[data-raid-go]")'));

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.10
+// @version      0.22.11
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.10";
+  const VERSION = "0.22.11";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -116,6 +116,8 @@
       autoTapFx: "自动跳过孵化等全屏过场",
       autoTapFxNote: "孵化、实验室链接、团体战抽签、礼物、徽章、晶洞这些铺满屏幕的过场，底部写着「点击继续」。原本会一直停在那里等你去点——现在会自动点掉。有游戏自带的「跳过」时先按「跳过」，一次快进完整段。",
       dailyRaid: "每日团体战", raidTeamMissing: "请先在团体战页面配置2只宝可梦", raidAlliesMissing: "请先在团体战页面选择2名盟友",
+      dailyRaidOk: "今天打完了", dailyRaidActive: "进行中", dailyRaidTodo: "还没打", dailyRaidWait: "入口暂不可用，稍后重试",
+      dailyHowto: "说明与运行记录",
       selectCollection: "选择收集任务", dexCollection: "普通图鉴收集", roamOnly: "神兽收集", combined: "普通 + 神兽协同",
       collectionNote: "三个入口互相独立：神兽收集只处理神兽。协同模式优先追踪已出现的徘徊神兽，再按手填顺序或固定地点收集。",
       ordinaryTargets: "普通野外目标", region: "地区", currentRegion: "当前地区", allRegions: "所有已解锁地区", customRegions: "自定义地区",
@@ -219,6 +221,8 @@
       autoTapFx: "Auto-skip hatching and other full-screen cutscenes",
       autoTapFxNote: "Hatching, lab links, the daily raid draw, gifts, badges and geodes all end on a full-screen layer that says \"Tap to continue\" and waits for you. They are now clicked automatically. When the game offers its own Skip button, that is used first so the whole sequence fast-forwards in one go.",
       dailyRaid: "Daily raid", raidTeamMissing: "Configure two Pokemon on the Raids page first", raidAlliesMissing: "Choose two allies on the Raids page first",
+      dailyRaidOk: "cleared today", dailyRaidActive: "in progress", dailyRaidTodo: "not done yet", dailyRaidWait: "entry unavailable, retrying",
+      dailyHowto: "Notes & last run",
       selectCollection: "Choose a collection task", dexCollection: "Pokédex collection", roamOnly: "Legendary collection", combined: "Pokédex + legendaries",
       collectionNote: "Legendary collection focuses on Legendary Pokémon. Combined prioritizes active roamers, then manual targets and fixed locations.",
       ordinaryTargets: "Ordinary wild targets", region: "Region", currentRegion: "Current region", allRegions: "All unlocked regions", customRegions: "Custom regions",
@@ -271,6 +275,9 @@
     autoBuddy: false,
     buddyScope: "all",
     prioritizeDailyRaid: true,
+    // 团体战"今天做完没"原来只存在 runtime 里，刷新页面就忘了；糖果/方块都有日期键，
+    // 这里补一个同款，清单才能跨刷新显示真实的完成状态。
+    raidDoneDay: "",
     candidatePool: { enabled: false, minPower: 500, uids: [] },
     desktopNotifications: false,
     soundNotifications: true,
@@ -1918,6 +1925,12 @@
   function finishDailyRaidCheck(date, message) {
     runtime.dailyRaidCompletedDate = date;
     runtime.dailyRaidActiveRegion = null;
+    // 落盘：清单要跨页面刷新显示"今天打完了"。糖果/方块早就是这么做的
+    // （candyRunDay / blocRunDay），团体战只有内存一份，刷新即忘。
+    if (settings.raidDoneDay !== date) {
+      settings.raidDoneDay = date;
+      saveSettings();
+    }
     if (message) log(message);
   }
 
@@ -6300,24 +6313,31 @@
     return hit ? Number(hit[1]) : 0;
   }
 
+  // 今日清单里那五个开关。放在一处，行内勾选后就能知道该重算清单。
+  const DAILY_SETTING_KEYS = new Set(["autoPension", "autoCandy", "autoBloc", "autoUnderground", "prioritizeDailyRaid"]);
+
   // 今天还剩什么没做 —— 做完的从清单里划掉，不用自己去翻各个页面。
+  // 每一行同时也挂着这一项的总开关：勾/取消就地生效，不用再跳到别的页签去找。
+  // setting = 控制这一项的设置键；on 可以另给（地下通道要等解锁）——
+  // 那时开关仍然可点，只是这一行显示成"未解锁 / 未开启"。
   function dailyChecklist(save) {
     const day = ugParisDay();
     const rows = [];
-    const add = (key, label, on, done, doneText, todoText) => {
-      rows.push({ key, label, on, done: Boolean(on && done), text: !on ? t("dailyOff") : (done ? doneText : todoText) });
+    const add = (key, label, setting, done, doneText, todoText, onOverride = null) => {
+      const on = onOverride == null ? Boolean(settings[setting]) : Boolean(onOverride);
+      rows.push({ key, label, setting, on, done: Boolean(on && done), text: !on ? t("dailyOff") : (done ? doneText : todoText) });
     };
 
     const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
     const readyEggs = eggs.filter((egg) => Number(egg?.hatchAt) && Number(egg.hatchAt) <= Date.now()).length;
-    add("pension", t("dailyPension"), settings.autoPension, readyEggs === 0,
+    add("pension", t("dailyPension"), "autoPension", readyEggs === 0,
       t("dailyPensionOk"), t("dailyPensionLeft").replace("{n}", readyEggs));
 
-    add("candy", t("dailyCandy"), settings.autoCandy, settings.candyRunDay === day,
+    add("candy", t("dailyCandy"), "autoCandy", settings.candyRunDay === day,
       t("dailyCandyOk"), t("dailyCandyTodo"));
 
     // 方块要打通合众才会出现在团体战首页；解锁前那条线整天不出现，清单里如实标「未解锁」。
-    add("bloc", t("dailyBloc"), settings.autoBloc, settings.blocRunDay === day,
+    add("bloc", t("dailyBloc"), "autoBloc", settings.blocRunDay === day,
       t("dailyBlocOk"), settings.blocLockedDay === day ? t("blocLocked") : t("dailyBlocTodo"));
 
     let ugDone = false;
@@ -6332,8 +6352,17 @@
         ugDone = work.left === 0 && work.ready === 0;
       }
     } catch { /* 存档还没读到就先当待办 */ }
-    add("underground", t("dailyUg"), settings.autoUnderground && ugUnlocked, ugDone,
-      t("dailyUgOk"), ugUnlocked ? t("dailyUgLeft").replace("{n}", ugLeft) : t("dailyUgLocked"));
+    add("underground", t("dailyUg"), "autoUnderground", ugDone,
+      t("dailyUgOk"), ugUnlocked ? t("dailyUgLeft").replace("{n}", ugLeft) : t("dailyUgLocked"),
+      settings.autoUnderground && ugUnlocked);
+
+    // 团体战：完成状态来自我们自己确认过的日期（游戏存档里没有"今天打完没"这种字段）。
+    // 没确认过时只能报"还没打"——所以文案不写死，进行中/入口不可用都分开说。
+    const raidTodo = runtime.dailyRaidRetryAt > Date.now()
+      ? t("dailyRaidWait")
+      : (runtime.dailyRaidActiveRegion ? t("dailyRaidActive") : t("dailyRaidTodo"));
+    add("raid", t("dailyRaid"), "prioritizeDailyRaid", settings.raidDoneDay === day,
+      t("dailyRaidOk"), raidTodo);
 
     return rows;
   }
@@ -6958,13 +6987,14 @@
     return false;
   }
 
-  function renderDailyList() {
-    const host = document.getElementById("pca-daily-list");
+  function renderDailyList() {    const host = document.getElementById("pca-daily-list");
     if (!host) return;
     let save = null;
     try { save = readSave(); } catch { /* 读不到就全按待办显示 */ }
     const rows = dailyChecklist(save);
-    const html = rows.map((row) => `<div class="pca-daily-item ${row.done ? "done" : ""} ${row.on ? "" : "off"}" data-daily="${row.key}"><span class="pca-daily-tick">${row.done ? "✓" : "○"}</span><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.text)}</small></div>`).join("");
+    // 勾选框放最右：左边是"今天做完没"（✓/○ + 状态文字），右边是"这个自动任务
+    // 开不开"（配置）。两种语义混在一起会被看成同一个意思，所以刻意分开。
+    const html = rows.map((row) => `<div class="pca-daily-item ${row.done ? "done" : ""} ${row.on ? "" : "off"}" data-daily="${row.key}"><span class="pca-daily-tick">${row.done ? "✓" : "○"}</span><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.text)}</small><input type="checkbox" data-setting="${row.setting}" title="${escapeHtml(row.label)}" aria-label="${escapeHtml(row.label)}" ${row.on ? "checked" : ""}></div>`).join("");
     if (host.dataset.sig === html) return;
     host.dataset.sig = html;
     host.innerHTML = html;
@@ -6996,6 +7026,13 @@
       #pca-panel ::-webkit-scrollbar-track{background:transparent}
       .pca-daily{display:grid;gap:4px}
       .pca-daily-item{display:flex;align-items:center;gap:8px;padding:5px 7px;border:1px solid #e3e8f0;border-radius:8px;background:#fbfcfe}
+      .pca-daily-item input[type=checkbox]{flex:0 0 auto;margin:0 0 0 2px;cursor:pointer;accent-color:#2f6fd0}
+      .pca-daily-more{margin-top:8px;border-top:1px solid #eef1f6;padding-top:6px}
+      .pca-daily-more>summary{cursor:pointer;color:#7a8399;font-size:11px;list-style:none}
+      .pca-daily-more>summary::-webkit-details-marker{display:none}
+      .pca-daily-more>summary:before{content:"▸ "}
+      .pca-daily-more[open]>summary:before{content:"▾ "}
+      .pca-daily-more .pca-note{margin:5px 0 0}
       .pca-daily-item b{font-weight:600;color:#1f2430}
       .pca-daily-item small{margin-left:auto;color:#7a8399;font-size:11px}
       .pca-daily-item .pca-daily-tick{width:16px;text-align:center;color:#c3cbd9}
@@ -7003,7 +7040,8 @@
       .pca-daily-item.done b{color:#7a8399;text-decoration:line-through}
       .pca-daily-item.done small{color:#2f8f57}
       .pca-daily-item.done .pca-daily-tick{color:#2f8f57}
-      .pca-daily-item.off{opacity:.55}.pca-tabpanel.active{display:block;flex:1;overflow:auto;overscroll-behavior:contain}
+      // 关闭状态只淡化文字，别把勾选框一起变淡 —— 那看起来像不可点。
+      .pca-daily-item.off b,.pca-daily-item.off small,.pca-daily-item.off .pca-daily-tick{opacity:.5}.pca-tabpanel.active{display:block;flex:1;overflow:auto;overscroll-behavior:contain}
       .pca-row{display:flex;gap:7px;align-items:center;margin:7px 0}.pca-row>*{min-width:0}.pca-grow{flex:1}
       .pca-btn{border:1px solid #cfd6e4;background:#ffffff;color:#1f2430;border-radius:8px;padding:6px 9px;cursor:pointer}.pca-btn:hover{background:#eef3ff}.pca-btn.primary{background:#3b6fe0;border-color:#2f5fd0;color:#fff}.pca-btn.danger{background:#e0574a;border-color:#c94a3c;color:#fff}.pca-btn:disabled{opacity:.5;cursor:not-allowed}
       .pca-card{background:#ffffff;border:1px solid #e3e8f0;border-radius:10px;padding:8px 9px;margin:8px 0}.pca-card h4{margin:0 0 6px;font-size:13px;color:#4a5468}.pca-kv{display:grid;grid-template-columns:72px 1fr;gap:4px 8px}.pca-kv span:nth-child(odd){color:#6b7488}.pca-status.run{color:#1a9d54}.pca-status.pause{color:#b07d00}.pca-status.err{color:#d9483b}
@@ -7046,8 +7084,6 @@
         <div class="pca-tabpanel ${settings.activeTab === "push" ? "active" : ""}" role="tabpanel" data-tabpanel="push">
           <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="push">${t("startPush")}</button><button class="pca-btn pca-grow" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
           <div class="pca-note">${t("pushNote")}</div>
-          <div class="pca-card"><label class="pca-row"><input type="checkbox" data-setting="prioritizeDailyRaid" ${settings.prioritizeDailyRaid ? "checked" : ""}>${t("prioritizeDailyRaid")}</label>
-            <div class="pca-note">${t("prioritizeDailyRaidNote")}</div></div>
           <div class="pca-card"><h4>${t("autoReloadTitle")}</h4>
             <label class="pca-row"><input type="checkbox" data-setting="autoReloadUpdate" ${settings.autoReloadUpdate ? "checked" : ""}>${t("autoReloadUpdate")}</label>
             <label class="pca-row"><input type="checkbox" data-setting="autoResume" ${settings.autoResume ? "checked" : ""}>${t("autoResume")}</label>
@@ -7140,16 +7176,19 @@
           <div id="pca-underground-body"></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "raid" ? "active" : ""}" role="tabpanel" data-tabpanel="raid">
-          <div class="pca-card"><h4>${t("dailyTitle")}</h4><div class="pca-daily" id="pca-daily-list"></div></div>
-          <div class="pca-card"><h4>${t("autoCandy")}</h4>
-            <label class="pca-row"><input type="checkbox" data-setting="autoCandy" ${settings.autoCandy ? "checked" : ""}>${t("autoCandyOn")}</label>
-            <div class="pca-note" data-auto-hint="candy"></div>
-            <div class="pca-note">${t("autoCandyNote")}</div>
-          </div>
-          <div class="pca-card"><h4>${t("autoBloc")}</h4>
-            <label class="pca-row"><input type="checkbox" data-setting="autoBloc" ${settings.autoBloc ? "checked" : ""}>${t("autoBlocOn")}</label>
-            <div class="pca-note" data-auto-hint="bloc"></div>
-            <div class="pca-note">${t("autoBlocNote")}</div>
+          <div class="pca-card"><h4>${t("dailyTitle")}</h4>
+            <div class="pca-daily" id="pca-daily-list"></div>
+            <details class="pca-daily-more"><summary>${t("dailyHowto")}</summary>
+              <div class="pca-note"><b>${t("dailyPension")}</b> — ${t("autoPensionNote")}</div>
+              <div class="pca-note" data-auto-hint="pension"></div>
+              <div class="pca-note"><b>${t("dailyCandy")}</b> — ${t("autoCandyNote")}</div>
+              <div class="pca-note" data-auto-hint="candy"></div>
+              <div class="pca-note"><b>${t("dailyBloc")}</b> — ${t("autoBlocNote")}</div>
+              <div class="pca-note" data-auto-hint="bloc"></div>
+              <div class="pca-note"><b>${t("dailyUg")}</b> — ${t("autoUndergroundNote")}</div>
+              <div class="pca-note" data-auto-hint="underground"></div>
+              <div class="pca-note"><b>${t("dailyRaid")}</b> — ${t("prioritizeDailyRaidNote")}</div>
+            </details>
           </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "diagnostics" ? "active" : ""}" role="tabpanel" data-tabpanel="diagnostics">
@@ -7276,6 +7315,8 @@
             finishDebugRun("debug-disabled").catch((error) => log(`调试记录保存失败：${error.message}`, "error"));
           }
         }
+        // 清单行内的开关勾完要就地重算「未开启 / 待办」，否则文字还停在旧状态。
+        if (DAILY_SETTING_KEYS.has(setting)) renderDailyList();
         saveSettings();
       }
       const berry = event.target.dataset.berry;
