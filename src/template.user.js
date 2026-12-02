@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.3
+// @version      0.22.4
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.3";
+  const VERSION = "0.22.4";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -109,6 +109,10 @@
       pensionLegendLocked: "传说 / 幻兽不产蛋", pensionParentShiny: "✨ 闪光亲本", pensionMon: "宝可梦", pensionState: "状态",
       prioritizeDailyRaid: "每天优先完成团体战",
       prioritizeDailyRaidNote: "启动任一自动任务后，每天先完成可用的异色团体战；己方2人队使用游戏原生“优化”，两个盟友槽依次选择列表第一项，不会改动第五队。",
+      autoReloadTitle: "更新与回场",
+      autoReloadUpdate: "游戏更新后自动刷新并继续",
+      autoResume: "刷新后自动接着跑原来的任务",
+      autoReloadNote: "换包时刷新一次页面，标题页自动点「继续」（登录态还在，等于自动登录），再关掉「欢迎回来」窗口。遇到战斗会等这场打完；一分钟内只刷一次，防止缓存把旧包发回来时来回刷。",
       dailyRaid: "每日团体战", raidTeamMissing: "请先在团体战页面配置2只宝可梦", raidAlliesMissing: "请先在团体战页面选择2名盟友",
       selectCollection: "选择收集任务", dexCollection: "普通图鉴收集", roamOnly: "神兽收集", combined: "普通 + 神兽协同",
       collectionNote: "三个入口互相独立：神兽收集只处理神兽。协同模式优先追踪已出现的徘徊神兽，再按手填顺序或固定地点收集。",
@@ -206,6 +210,10 @@
       pensionLegendLocked: "Legendary / mythical cannot lay", pensionParentShiny: "✨ Shiny parent", pensionMon: "Pokémon", pensionState: "State",
       prioritizeDailyRaid: "Prioritize the daily raid",
       prioritizeDailyRaidNote: "Before any automatic task, optimize the raid's two-Pokemon team with the game's own control, choose the first available option for each ally slot, and complete the daily Shiny raid. Team 5 is never changed.",
+      autoReloadTitle: "Updates & relaunch",
+      autoReloadUpdate: "Reload and resume when the game ships a new build",
+      autoResume: "Resume the previous task after a reload",
+      autoReloadNote: "Reloads once when the build changes, clicks Continue on the title screen (the session is still there, so this is effectively an auto sign-in) and closes the Welcome back window. It waits for the current battle to end, and reloads at most once a minute so a cached old bundle cannot cause a loop.",
       dailyRaid: "Daily raid", raidTeamMissing: "Configure two Pokemon on the Raids page first", raidAlliesMissing: "Choose two allies on the Raids page first",
       selectCollection: "Choose a collection task", dexCollection: "Pokédex collection", roamOnly: "Legendary collection", combined: "Pokédex + legendaries",
       collectionNote: "Legendary collection focuses on Legendary Pokémon. Combined prioritizes active roamers, then manual targets and fixed locations.",
@@ -249,6 +257,9 @@
 
   const DEFAULT_SETTINGS = {
     collapsed: true,
+    autoReloadUpdate: true,
+    autoResume: true,
+    gameBuild: "",
     language: "auto",
     activeTab: "push",
     lockTeam5: false,
@@ -329,6 +340,8 @@
     lastAutomatedActionAt: 0,
     tickId: 0,
     resCache: null,
+    launchTries: 0,
+    resumeTried: false,
     dockResizeBound: false,
     duplicateKeep: null,
     collectionQueue: [],
@@ -4790,12 +4803,50 @@
       return;
     }
     try {
+      // 标题页 / 「欢迎回来」这两种状态都还没有可用的存档，readSave 会直接抛错，
+      // 所以必须排在最前面处理掉。
+      if (await recoverFromTitleScreen()) {
+        renderStatus();
+        return;
+      }
+      if (await dismissWelcomeBack()) {
+        renderStatus();
+        return;
+      }
       if (runtime.manualFixedTeam || nativeFixedEditor()) {
         await finishManualFixedTeam();
         renderStatus();
         return;
       }
       const save = readSave();
+
+      // 游戏换了构建号 → 刷新页面拿新代码。战斗中先不打岔，等这一场结束。
+      const changed = buildChanged();
+      if (changed) {
+        if (runtime.busy || save.adv?.battle || save.adv?.pending) {
+          runtime.autoSkip = `游戏已更新到 ${changed.to}，这场打完就刷新`;
+        } else {
+          // 一分钟内已经刷过一次就不再刷，防止 CDN 缓存把旧包发回来时无限循环。
+          const lastReload = Number(sessionStorage.getItem("pca.reloadAt") || 0);
+          if (Date.now() - lastReload < 60_000) {
+            settings.gameBuild = changed.to;
+            saveSettings();
+            log(`游戏更新到 ${changed.to}，但一分钟内刚刷过，先按旧页面继续`, "error");
+          } else {
+            settings.gameBuild = changed.to;
+            saveSettings();
+            sessionStorage.setItem("pca.reloadAt", String(Date.now()));
+            log(`游戏更新：${changed.from} → ${changed.to}，刷新页面`, "info");
+            setTimeout(() => location.reload(), 900);
+            return;
+          }
+        }
+      }
+
+      if (await resumeLastSession()) {
+        renderStatus();
+        return;
+      }
       await captureDebugState(save);
       // 每日地下 / 培育屋先跑：它只切视图，和"每日团体战进行中"不冲突，
       // 放在 raid 早退之前，否则活跃的团体战会让它整天轮不到。
@@ -5865,6 +5916,15 @@
     raid: { id: "screen-raid", labels: ["团体战", "raids", "raid"], title: "团体战" },
   };
 
+  // 标题页：登录态还在的时候，那个大红按钮写的是「继续」而不是「新游戏」。
+  // 所以「自动登录」其实就是点它 —— 不需要也不应该去碰 Discord / Google 那套 OAuth。
+  const LAUNCH = {
+    menu: ".title-fx",
+    go: ".ti-go",
+    login: ".ti-discord, .ti-google",
+    continueText: /^(继续|继续游戏|Continuer|Continue)$/i,
+  };
+
   function gameScreenActive(key) {
     const id = GAME_SCREENS[key]?.id;
     return Boolean(id && document.getElementById(id)?.classList.contains("active"));
@@ -5915,6 +5975,75 @@
     await sleep(220);
     return !document.querySelector(".oc-modal, .dexcard-modal, #modal-root.open");
   }
+
+  // ── 版本更新 / 刷新回场 ──────────────────────────────────────────────
+  // 三件事串成一条链：游戏换了构建号 → 刷新 → 标题页点「继续」→ 关掉「欢迎回来」→ 恢复上次的任务。
+
+  // 记住上次见过的构建号。第一次见到只记账不刷新，否则装脚本那一下就会把页面刷掉。
+  function buildChanged() {
+    const build = gameBuild();
+    if (!build || build === "unknown") return null;
+    const seen = settings.gameBuild || "";
+    if (!seen) {
+      settings.gameBuild = build;
+      saveSettings();
+      return null;
+    }
+    return seen === build ? null : { from: seen, to: build };
+  }
+
+  // 刷新可能停在标题页。只有按钮写着「继续」才点 —— 写「新游戏」说明没登录态，
+  // 点下去会开一个新档，那绝对不能碰。
+  async function recoverFromTitleScreen() {
+    if (!settings.autoReloadUpdate) return false;
+    const go = document.querySelector(LAUNCH.go);
+    if (!go) return false;
+    if (document.querySelector(LAUNCH.login)) return false;
+    if (!LAUNCH.continueText.test((go.textContent || "").trim())) return false;
+    if (runtime.launchTries >= 3) return false;
+    runtime.launchTries = (runtime.launchTries || 0) + 1;
+    await exclusive("继续游戏", async () => {
+      await pacedClick(go, "继续游戏");
+      await waitFor(() => !document.querySelector(LAUNCH.go), { label: "进入游戏", timeout: 15_000 });
+    });
+    log("停在标题页，已点「继续」回到游戏");
+    return true;
+  }
+
+  // 「欢迎回来！」结算窗会盖住整个界面，自动任务全被挡住，进来先关掉它。
+  async function dismissWelcomeBack() {
+    if (!settings.autoReloadUpdate) return false;
+    const modal = document.querySelector(".oc-modal, .dexcard-modal");
+    if (!modal) return false;
+    if (!/欢迎回来|Bon retour|Welcome back/i.test(modal.textContent || "")) return false;
+    await exclusive("关闭欢迎回来", async () => {
+      const ok = modal.querySelector(".btn.gold, .btn.primary, .dc-actions .btn, .dc-x");
+      if (!ok) throw new Error("「欢迎回来」窗口里没有可点的按钮");
+      await pacedClick(ok, "关闭欢迎回来");
+      await waitFor(() => !document.querySelector(".oc-modal, .dexcard-modal"), { label: "关闭欢迎回来", timeout: 6_000 });
+    });
+    log("已关掉「欢迎回来」结算窗口");
+    return true;
+  }
+
+  // 刷新会不会把正在跑的任务弄丢？会话记在 localStorage 里，回场后照原样接着跑。
+  async function resumeLastSession() {
+    if (!settings.autoReloadUpdate || !settings.autoResume) return false;
+    let session = null;
+    try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return false; }
+    const modes = ["push", "collect", "roaming", "combined"];
+    if (!session?.running || !modes.includes(session.mode)) return false;
+    // 隔了太久的那份记录别信，用户可能早就不想跑了。
+    if (Date.now() - Number(session.at || 0) > 30 * 60_000) return false;
+    if (runtime.mode === session.mode) return false;
+    if (runtime.resumeTried) return false;
+    runtime.resumeTried = true;
+    const labels = { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集" };
+    log(`检测到上次未结束的${labels[session.mode]}任务，自动接着跑`);
+    startMode(session.mode);
+    return true;
+  }
+
 
   // ── 地下通道：自动远征 ──────────────────────────────────────────────
   const UG_BAY = ".ug-bay[data-bay]";
@@ -6716,6 +6845,10 @@
           <div class="pca-note">${t("pushNote")}</div>
           <div class="pca-card"><label class="pca-row"><input type="checkbox" data-setting="prioritizeDailyRaid" ${settings.prioritizeDailyRaid ? "checked" : ""}>${t("prioritizeDailyRaid")}</label>
             <div class="pca-note">${t("prioritizeDailyRaidNote")}</div></div>
+          <div class="pca-card"><h4>${t("autoReloadTitle")}</h4>
+            <label class="pca-row"><input type="checkbox" data-setting="autoReloadUpdate" ${settings.autoReloadUpdate ? "checked" : ""}>${t("autoReloadUpdate")}</label>
+            <label class="pca-row"><input type="checkbox" data-setting="autoResume" ${settings.autoResume ? "checked" : ""}>${t("autoResume")}</label>
+            <div class="pca-note">${t("autoReloadNote")}</div></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "collect" ? "active" : ""}" role="tabpanel" data-tabpanel="collect">
           <div class="pca-card"><h4>${t("selectCollection")}</h4>

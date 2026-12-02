@@ -386,4 +386,48 @@ test("a missing button is only read as done when the game itself says so", () =>
   assert.ok(!bloc.includes('await gotoRaidPage(BLOC.tab, BLOC.root, "宝可方块页");'), "bloc must not use the throwing form");
 });
 
+// 自动刷新 + 自动回场。这里最要紧的不是"能不能刷"，而是"什么时候绝对不能刷/不能点"。
+test("a build change reloads once, and the title screen is only ever left through Continue", () => {
+  // 标题页那个大红按钮：登录态在的时候写「继续」，没登录时写「新游戏」。
+  // 点错一次就是新开一个档，所以必须按文案认，还得先确认页面上没有登录按钮。
+  assert.ok(template.includes('go: ".ti-go"'), "the continue button is .ti-go");
+  assert.ok(template.includes('login: ".ti-discord, .ti-google"'));
+  assert.ok(template.includes("LAUNCH.continueText.test"), "must match the button text, not just its selector");
+  const recover = template.slice(
+    template.indexOf("  async function recoverFromTitleScreen("),
+    template.indexOf("  // 「欢迎回来！」结算窗"),
+  );
+  assert.ok(
+    recover.indexOf("LAUNCH.login") < recover.indexOf("LAUNCH.continueText"),
+    "the signed-out check must run before the continue-text check",
+  );
+  assert.ok(recover.includes("if (runtime.launchTries >= 3) return false;"), "must stop retrying the title screen");
+
+  // 刷新：战斗里不许刷，一分钟内不许刷第二次（CDN 缓存可能把旧包发回来）。
+  const guard = template.slice(
+    template.indexOf("      const changed = buildChanged();"),
+    template.indexOf("      if (await resumeLastSession())"),
+  );
+  assert.ok(guard.includes("save.adv?.battle || save.adv?.pending"), "must not reload mid-battle");
+  assert.ok(guard.includes('sessionStorage.getItem("pca.reloadAt")'), "needs a reload timestamp to break the loop");
+  assert.ok(guard.includes("60_000"), "reload at most once a minute");
+  assert.ok(guard.includes("location.reload()"));
+
+  // 第一次见到构建号只记账，不刷新 —— 否则装完脚本那一瞬间页面就被刷掉。
+  const buildFn = template.slice(
+    template.indexOf("  function buildChanged()"),
+    template.indexOf("  // 刷新可能停在标题页"),
+  );
+  assert.ok(buildFn.includes("settings.gameBuild = build;") && buildFn.includes("return null;"));
+
+  // 「欢迎回来」要按文案认，别把别的结算窗当它关掉。
+  assert.ok(template.includes("/欢迎回来|Bon retour|Welcome back/i"));
+  // 刷新回场要能接着跑，但也得有个上限，隔太久的不算数。
+  assert.ok(template.includes("30 * 60_000"), "a stale session must not be resumed");
+  assert.ok(template.includes("runtime.resumeTried"), "resume only once per page load");
+  assert.ok(template.includes("autoReloadUpdate: true"));
+  assert.ok(template.includes('data-setting="autoReloadUpdate"'));
+});
+
+
 
