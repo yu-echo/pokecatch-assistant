@@ -429,5 +429,60 @@ test("a build change reloads once, and the title screen is only ever left throug
   assert.ok(template.includes('data-setting="autoReloadUpdate"'));
 });
 
+// 全屏过场（孵化那次卡住的元凶）。这里钉三件事，任何一条松了都会退化成"又卡住"或"乱点"：
+//   1. 覆盖到的层要对得上游戏真实渲染的类名；
+//   2. 可见性不能用 offsetParent 判 —— 这些层全是 position:fixed，offsetParent 恒为 null；
+//   3. 必须在 readSave / 各个自动任务之前处理掉，否则这一 tick 全在做无用功。
+test("full-screen cutscenes are clicked through, and never judged by offsetParent", () => {
+  const block = template.slice(
+    template.indexOf("  const FX_LAYERS ="),
+    template.indexOf("  // 结算 / 图鉴卡这类弹窗"),
+  );
+
+  // 1) 覆盖孵化（.rc-fx.lk-hatch）、实验室链接（.rc-fx.lk-fx）、团体战抽签（.rc-fx.lk-fx.rd-fx）、
+  //    礼物/徽章（.hatch-fx.*）、陈博士开场（.lab-fx）、晶洞（.gd-fx）。
+  for (const layer of [".rc-fx", ".hatch-fx", ".lab-fx", ".gd-fx"]) {
+    assert.ok(block.includes(layer), `cutscene layer ${layer} must be handled`);
+  }
+  // 游戏自带的「跳过」（Passer ⏭）优先，一次快进完整段，比连点「点击继续」稳。
+  assert.ok(block.includes('const FX_SKIP = ".fx-skip, .gd-skip"'));
+  assert.ok(
+    block.indexOf("layer.querySelectorAll(FX_SKIP)") < block.indexOf("layer.querySelectorAll(FX_TAP)"),
+    "the game's own Skip must be preferred over tapping through",
+  );
+
+  // 2) 可见性：offsetParent 对 position:fixed 恒为 null，用了就等于功能永远不触发。
+  assert.ok(!block.includes("offsetParent"), "fixed layers have no offsetParent; must not use it");
+  assert.ok(block.includes("getComputedStyle"), "visibility has to come from computed style");
+  assert.ok(block.includes("getBoundingClientRect"), "needs a real box, not just a selector match");
+  // .rc-tap / .hx-tap 默认 opacity:0，淡入之后才算能点；动画还在播时不许动手。
+  assert.ok(block.includes("Number(style.opacity) < 0.5"), "must wait until the tap actually fades in");
+
+  // 3) 位置：要排在 readSave 之前，紧跟标题页 / 欢迎回来之后。
+  const tickStart = template.indexOf("  async function tick()");
+  const tickHead = template.slice(
+    tickStart,
+    template.indexOf("      const changed = buildChanged();", tickStart),
+  );
+  assert.ok(tickHead.includes("if (await tapThroughFx())"), "tick must handle cutscenes");
+  assert.ok(
+    tickHead.indexOf("recoverFromTitleScreen") < tickHead.indexOf("tapThroughFx"),
+    "the title screen has to be dealt with first",
+  );
+  assert.ok(
+    tickHead.indexOf("tapThroughFx") < tickHead.indexOf("const save = readSave();"),
+    "cutscenes must be cleared before the save is read",
+  );
+
+  // 4) 不许死循环：同一格点太多次就放手并报错。
+  assert.ok(block.includes("runtime.fxHold > 12"), "must give up instead of hammering one button forever");
+  // 5) 暂停时不抢手；全项目只允许 pacedClick 里那一处 .click()。
+  assert.ok(block.includes("runtime.paused"));
+  assert.ok(block.includes("pacedClick(tap,"), "clicks must go through the paced helper");
+  // 6) 开关默认开（这是"别卡住"的修复，不是玩法改动），并且界面上能关。
+  assert.ok(template.includes("autoTapFx: true"));
+  assert.ok(template.includes('data-setting="autoTapFx"'));
+});
+
 
 

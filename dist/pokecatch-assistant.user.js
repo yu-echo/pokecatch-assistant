@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.4
+// @version      0.22.5
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.4";
+  const VERSION = "0.22.5";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -113,6 +113,8 @@
       autoReloadUpdate: "游戏更新后自动刷新并继续",
       autoResume: "刷新后自动接着跑原来的任务",
       autoReloadNote: "换包时刷新一次页面，标题页自动点「继续」（登录态还在，等于自动登录），再关掉「欢迎回来」窗口。遇到战斗会等这场打完；一分钟内只刷一次，防止缓存把旧包发回来时来回刷。",
+      autoTapFx: "自动跳过孵化等全屏过场",
+      autoTapFxNote: "孵化、实验室链接、团体战抽签、礼物、徽章、晶洞这些铺满屏幕的过场，底部写着「点击继续」。原本会一直停在那里等你去点——现在会自动点掉。有游戏自带的「跳过」时先按「跳过」，一次快进完整段。",
       dailyRaid: "每日团体战", raidTeamMissing: "请先在团体战页面配置2只宝可梦", raidAlliesMissing: "请先在团体战页面选择2名盟友",
       selectCollection: "选择收集任务", dexCollection: "普通图鉴收集", roamOnly: "神兽收集", combined: "普通 + 神兽协同",
       collectionNote: "三个入口互相独立：神兽收集只处理神兽。协同模式优先追踪已出现的徘徊神兽，再按手填顺序或固定地点收集。",
@@ -214,6 +216,8 @@
       autoReloadUpdate: "Reload and resume when the game ships a new build",
       autoResume: "Resume the previous task after a reload",
       autoReloadNote: "Reloads once when the build changes, clicks Continue on the title screen (the session is still there, so this is effectively an auto sign-in) and closes the Welcome back window. It waits for the current battle to end, and reloads at most once a minute so a cached old bundle cannot cause a loop.",
+      autoTapFx: "Auto-skip hatching and other full-screen cutscenes",
+      autoTapFxNote: "Hatching, lab links, the daily raid draw, gifts, badges and geodes all end on a full-screen layer that says \"Tap to continue\" and waits for you. They are now clicked automatically. When the game offers its own Skip button, that is used first so the whole sequence fast-forwards in one go.",
       dailyRaid: "Daily raid", raidTeamMissing: "Configure two Pokemon on the Raids page first", raidAlliesMissing: "Choose two allies on the Raids page first",
       selectCollection: "Choose a collection task", dexCollection: "Pokédex collection", roamOnly: "Legendary collection", combined: "Pokédex + legendaries",
       collectionNote: "Legendary collection focuses on Legendary Pokémon. Combined prioritizes active roamers, then manual targets and fixed locations.",
@@ -259,6 +263,7 @@
     collapsed: true,
     autoReloadUpdate: true,
     autoResume: true,
+    autoTapFx: true,
     gameBuild: "",
     language: "auto",
     activeTab: "push",
@@ -342,6 +347,9 @@
     resCache: null,
     launchTries: 0,
     resumeTried: false,
+    fxStep: "",
+    fxAt: 0,
+    fxHold: 0,
     dockResizeBound: false,
     duplicateKeep: null,
     collectionQueue: [],
@@ -4813,6 +4821,12 @@
         renderStatus();
         return;
       }
+      // 全屏结算层压在所有东西上面，底下的自动任务点不到也看不见。
+      // 排在 readSave 之前：这层还在的时候，后面那些按存档推演的动作全是白跑。
+      if (await tapThroughFx()) {
+        renderStatus();
+        return;
+      }
       if (runtime.manualFixedTeam || nativeFixedEditor()) {
         await finishManualFixedTeam();
         renderStatus();
@@ -5965,6 +5979,84 @@
     return true;
   }
 
+  // 全屏过场 / 结算层：孵化、实验室链接、团体战抽签、礼物、徽章、晶洞都长一个样 ——
+  // 一个铺满屏幕的层，底部写着「点击继续」，不点它整个自动任务就卡死在那儿。
+  // 这份清单是照抄游戏自己的「有没有东西挡着屏幕」判定，别自己加戏：
+  //   "#modal-root.open, .fx-skip, .rc-fx, .hatch-fx, .lab-fx, .title-fx, .tv-fx, …"
+  // 标题页已经由 recoverFromTitleScreen 单独处理，所以这里不含 .title-fx。
+  const FX_LAYERS = ".rc-fx, .hatch-fx, .lab-fx, .heal-fx, .gd-fx";
+  // 「跳过」是游戏自带的按钮（Passer ⏭）：点一下直接把整段动画快进掉，
+  // 比一步一步点「点击继续」省事得多，所以优先用它。
+  const FX_SKIP = ".fx-skip, .gd-skip";
+  const FX_TAP = ".rc-tap, .hx-tap, .gift-tap, .gd-ok, .lk-more";
+  // 兜底认文案：游戏换语言或改了类名，只要还写着「点击继续」就还能点。
+  const FX_TAP_TEXT = /^(?:点击继续|點擊繼續|Touche pour continuer|Tap to continue|Toca para continuar|Pulsa para continuar)$/i;
+
+  function fxVisible(node) {
+    if (!node || node.hidden || node.disabled) return false;
+    if (node.getAttribute("aria-hidden") === "true") return false;
+    const style = getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+    // 「点击继续」和「跳过」都是淡入的（.rc-tap / .hx-tap 默认 opacity:0，
+    // .fx-skip 也是 0.4 秒后才出现）。不透明度不够就说明动画还在播，这时候别点。
+    if (Number(style.opacity) < 0.5) return false;
+    const rect = node.getBoundingClientRect();
+    return rect.width >= 4 && rect.height >= 4;
+  }
+
+  // 一个层里先点「跳过」，再点「点击继续」，最后按文案找。
+  function fxTapTarget(layer) {
+    const skips = [...layer.querySelectorAll(FX_SKIP)];
+    const live = skips.find(fxVisible);
+    if (live) return live;
+    // 「跳过」比「点击继续」晚 0.4 秒淡入（.fx-skip 有 animation-delay）。
+    // 这半秒里它还在但还看不见 —— 要等它，别抢在前面点「点击继续」把序列点乱。
+    // 已经用掉的那个不算：游戏会把它 disabled，之后就该退回归「点击继续」。
+    if (skips.some((node) => !node.disabled && node.dataset.gone !== "1")) return null;
+    const tap = [...layer.querySelectorAll(FX_TAP)].find(fxVisible);
+    if (tap) return tap;
+    // 文案兜底只扫叶子节点，而且先比文字再算样式 —— 一圈 getComputedStyle 很贵。
+    return [...layer.querySelectorAll("div, span, button, i, b")].find((node) => (
+      !node.children.length
+      && FX_TAP_TEXT.test((node.textContent || "").trim())
+      && fxVisible(node)
+    )) || null;
+  }
+
+  async function tapThroughFx() {
+    if (!settings.autoTapFx || runtime.paused || runtime.busy) return false;
+    for (const layer of document.querySelectorAll(FX_LAYERS)) {
+      if (!fxVisible(layer)) continue;
+      const tap = fxTapTarget(layer);
+      if (!tap) continue;
+      const title = (layer.querySelector(".rc-title, .hx-title, .hm-title")?.textContent || "").trim();
+      const step = `${layer.className}|${tap.className}|${(tap.textContent || "").trim().slice(0, 16)}`;
+      // 一步点完往往还是同一层（孵化要连点好几次）。同一格没进展就慢一点，
+      // 免得把游戏自己的动画序列踩乱；超过 12 次还卡着就认输并报错，别死循环。
+      if (runtime.fxStep === step) {
+        runtime.fxHold = (runtime.fxHold || 0) + 1;
+        if (runtime.fxHold > 12) {
+          runtime.fxHold = 0;
+          runtime.fxStep = "";
+          log(`全屏结算点了 12 次还停在同一格${title ? `（${title}）` : ""}，先放过它`, "error");
+          return false;
+        }
+        if (Date.now() - (runtime.fxAt || 0) < 1_400) return true;
+      } else {
+        runtime.fxStep = step;
+        runtime.fxHold = 0;
+      }
+      runtime.fxAt = Date.now();
+      const done = await exclusive("跳过结算动画", async () => {
+        await pacedClick(tap, "点击继续");
+        await sleep(360);
+      });
+      if (done) log(`跳过全屏结算${title ? `：${title}` : ""}`);
+      return done;
+    }
+    return false;
+  }
+
   // 结算 / 图鉴卡这类弹窗：只点弹窗自己身上的关闭按钮。
   async function dismissGameModal(timeout = 4_000) {
     const modal = document.querySelector(".oc-modal, .dexcard-modal, #modal-root.open");
@@ -6848,7 +6940,9 @@
           <div class="pca-card"><h4>${t("autoReloadTitle")}</h4>
             <label class="pca-row"><input type="checkbox" data-setting="autoReloadUpdate" ${settings.autoReloadUpdate ? "checked" : ""}>${t("autoReloadUpdate")}</label>
             <label class="pca-row"><input type="checkbox" data-setting="autoResume" ${settings.autoResume ? "checked" : ""}>${t("autoResume")}</label>
-            <div class="pca-note">${t("autoReloadNote")}</div></div>
+            <div class="pca-note">${t("autoReloadNote")}</div>
+            <label class="pca-row"><input type="checkbox" data-setting="autoTapFx" ${settings.autoTapFx ? "checked" : ""}>${t("autoTapFx")}</label>
+            <div class="pca-note">${t("autoTapFxNote")}</div></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "collect" ? "active" : ""}" role="tabpanel" data-tabpanel="collect">
           <div class="pca-card"><h4>${t("selectCollection")}</h4>

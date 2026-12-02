@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.22.5 — 2026-12-02（私人构建）
+
+孵化完那一屏「点击继续」不再等人点，全屏过场一律自动过掉。
+
+- **自动跳过全屏过场**：孵化（`.rc-fx.lk-hatch`）、实验室链接、团体战每日抽签（`.rd-fx`）、礼物、徽章（`.hatch-fx.*`）、陈博士开场（`.lab-fx`）、晶洞（`.gd-fx`）—— 这些层铺满屏幕、底部写「点击继续」，不点它整条自动任务就死在那儿。
+- **优先用游戏自己的「跳过」**：这些层里都挂着一个 `<button class="fx-skip">跳过 ⏭</button>`，点一下直接把整段动画快进完（内部会 `finish()` 掉所有动画），比一格一格点「点击继续」稳得多。用过的跳过会被游戏 `disabled`，这时自动退回归点「点击继续」。
+- **只点玩家真看得见的东西**：`getComputedStyle` 查 `display / visibility / opacity`，再要一个真实盒子。`.rc-tap`、`.hx-tap` 默认 `opacity:0`，`.fx-skip` 有 0.4 秒入场延迟 —— 动画还没播完就不动手，也不抢在「跳过」淡入之前去点「点击继续」。
+  > 这里踩了个坑：这些层全是 `position:fixed`，`offsetParent` 对它们恒为 `null`。一开始用 `offsetParent` 判可见，等于功能永远不触发。
+- **兜底认文案**：类名全换了也不怕，只要还写着「点击继续 / Touche pour continuer / Tap to continue」就点得中。
+- **不会死循环**：同一格连点 12 次还没进展就放手并在日志里报错。暂停时不动手。
+- 位置排在 `readSave()` 之前 —— 这层压着的时候，后面按存档推演的动作全是白跑。
+- 推图页「更新与回场」卡片新增开关 `autoTapFx`（默认开）。
+- 新增测试 `tests/cutscene-fx.test.mjs`（用假 DOM 真跑一遍选择逻辑）+ `full-screen cutscenes are clicked through, and never judged by offsetParent`。两套都做过反向验证：故意改坏实现，8 条断言全部会红。
+- 版本号 0.22.4 → 0.22.5。
+
 ## 0.22.4 — 2026-12-02（私人构建）
 
 游戏更新后不用再守着，刷新和回场全自动。
