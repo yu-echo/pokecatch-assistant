@@ -350,6 +350,7 @@
     fxStep: "",
     fxAt: 0,
     fxHold: 0,
+    fxWarned: "",
     dockResizeBound: false,
     duplicateKeep: null,
     collectionQueue: [],
@@ -6032,19 +6033,22 @@
       const title = (layer.querySelector(".rc-title, .hx-title, .hm-title")?.textContent || "").trim();
       const step = `${layer.className}|${tap.className}|${(tap.textContent || "").trim().slice(0, 16)}`;
       // 一步点完往往还是同一层（孵化要连点好几次）。同一格没进展就慢一点，
-      // 免得把游戏自己的动画序列踩乱；超过 12 次还卡着就认输并报错，别死循环。
+      // 免得把游戏自己的动画序列踩乱；点太多还卡着就认输 —— 但仍然占住这一 tick，
+      // 不能放后面的任务隔着遮罩乱点。只报一次错，别把日志刷满。
       if (runtime.fxStep === step) {
         runtime.fxHold = (runtime.fxHold || 0) + 1;
         if (runtime.fxHold > 12) {
-          runtime.fxHold = 0;
-          runtime.fxStep = "";
-          log(`全屏结算点了 12 次还停在同一格${title ? `（${title}）` : ""}，先放过它`, "error");
-          return false;
+          if (runtime.fxWarned !== step) {
+            runtime.fxWarned = step;
+            log(`全屏结算点了 12 次还停在同一格${title ? `（${title}）` : ""}，先放过它`, "error");
+          }
+          return true;
         }
         if (Date.now() - (runtime.fxAt || 0) < 1_400) return true;
       } else {
         runtime.fxStep = step;
         runtime.fxHold = 0;
+        runtime.fxWarned = "";
       }
       runtime.fxAt = Date.now();
       const done = await exclusive("跳过结算动画", async () => {
