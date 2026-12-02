@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.6
+// @version      0.22.7
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.6";
+  const VERSION = "0.22.7";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -352,6 +352,7 @@
     fxHold: 0,
     fxWarned: "",
     sideNote: "",
+    teamSig: "",
     dockResizeBound: false,
     duplicateKeep: null,
     collectionQueue: [],
@@ -4394,6 +4395,32 @@
       });
       await exclusive("生成推图阵容", () => applyRecommendedTeam(plan, chapter(frontier)?.name || `章节${frontier}`));
       return;
+    }
+
+    // 队伍等级/成员一变就重算阵容。否则这里有个死胡同：一旦判定"打不过"，
+    // runtime.target 就锁死，之后再也不生成 —— 玩家升级了半天，助手还在按
+    // 老结论摆烂。只在上一轮没通过对时才解锁，避免陷入"应用→重算"的循环。
+    const fifth = save.teamSets?.list?.[4] || [];
+    const teamSig = fifth.map((uid) => {
+      const mon = save.mons.find((item) => item.uid === uid);
+      return mon ? `${mon.uid}:${mon.level}` : String(uid);
+    }).join("|");
+    if (runtime.teamSig !== teamSig) {
+      runtime.teamSig = teamSig;
+      if (String(runtime.teamStatus || "").startsWith("未应用")) runtime.target = null;
+    }
+
+    // 没通过整章校验时，往下就只剩"数死亡次数"这条路；而真正能重配的那条
+    // 又被等级门槛（我方最低等级不低于对手）挡着。等级不够时它永远不触发，
+    // 面板上于是彻底安静。把这是个死胡同说明白，别让人对着空白猜。
+    if (String(runtime.teamStatus || "").startsWith("未应用")) {
+      const name = chapter(frontier)?.name || `章节${frontier}`;
+      if (runtime.sideNote !== `dead:${frontier}`) {
+        runtime.sideNote = `dead:${frontier}`;
+        const sim = runtime.teamPlan?.simulation;
+        const detail = sim ? `（模拟在${sim.failedAt || "某节点"}失败，走完 ${sim.completed}/${sim.total}）` : "";
+        log(`${name}：候选里没有能通过整章校验的阵容${detail}，助手不会自动换队。换个队伍等级/成员后会自动重算；也可以自己把第五队配强`, "error");
+      }
     }
 
     const deaths = Number(save.adv.deaths?.[frontier] || 0);

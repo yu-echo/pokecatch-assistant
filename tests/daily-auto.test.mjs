@@ -501,5 +501,31 @@ test("stepping aside inside a league says so once, and names the real chapter", 
   assert.equal((block.match(/^\s+return;$/gm) || []).length >= 2, true, "both branches must still bail out");
 });
 
+// 真机上的死胡同：整章模拟判定打不过 → 不应用阵容 → runtime.target 锁死 →
+// 再也不生成。玩家升级了半天，助手还按老结论摆烂，面板上只剩一片安静。
+test("a team that failed validation is retried as soon as the roster changes", () => {
+  const start = template.indexOf("    // 队伍等级/成员一变就重算阵容");
+  assert.ok(start > 0, "roster-change block not found");
+  const block = template.slice(start, template.indexOf("    const deaths = Number(save.adv.deaths?.[frontier] || 0);"));
+
+  // 必须排在那段「首次生成阵容并 return」之后，否则会影响正常生成。
+  const pushStart = template.indexOf("  async function pushTick(save) {");
+  assert.ok(template.indexOf("      await exclusive(\"生成推图阵容\"", pushStart) < start,
+    "the retrigger must sit after the first-time generation");
+
+  // 签名要带等级：只看成员不看等级的话，升级永远不会触发重算。
+  assert.ok(block.includes("mon.level"), "the signature must include levels, not just uids");
+  // 只在上一轮没通过时解锁，否则会「应用成功 → 签名变化 → 重算」无限循环。
+  // 注意要断言整行：下面的死胡同日志里也有 startsWith("未应用")，只比那句话会被它蒙过去。
+  assert.ok(
+    block.includes('if (String(runtime.teamStatus || "").startsWith("未应用")) runtime.target = null;'),
+    "must clear the target only when the last attempt was rejected",
+  );
+
+  // 死胡同要说出来，而且只讲一次。
+  assert.ok(block.includes("runtime.sideNote !== `dead:${frontier}`"), "must explain the dead end once per chapter");
+  assert.ok(block.includes("sim.failedAt"), "must name the node the simulation died on");
+});
+
 
 
