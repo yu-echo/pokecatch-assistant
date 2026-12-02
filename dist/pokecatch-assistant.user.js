@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.5
+// @version      0.22.6
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.5";
+  const VERSION = "0.22.6";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -351,6 +351,7 @@
     fxAt: 0,
     fxHold: 0,
     fxWarned: "",
+    sideNote: "",
     dockResizeBound: false,
     duplicateKeep: null,
     collectionQueue: [],
@@ -4905,7 +4906,21 @@
         renderStatus();
         return;
       }
-      if (current.adv.battle || current.adv.pending || current.adv.zone?.riddle || current.adv.zone?.elite || current.adv.league || current.adv.tower) {
+      // 联盟 / 对战塔是游戏自己的 Aventure 在推，助手只在外面等。
+      // 这段可能一静十几分钟 —— 不说一声，面板上看着就像卡死了。
+      // 顺便报真实章节名：联盟期间「目标/位置」恒显示联盟入口那一章，看不出打到第几个。
+      if (current.adv.league || current.adv.tower) {
+        const inside = chapter(Number(current.adv.chapter))?.name || `章节${current.adv.chapter}`;
+        const where = current.adv.league ? "联盟" : "对战塔";
+        if (runtime.sideNote !== inside) {
+          runtime.sideNote = inside;
+          log(`在${where}里由游戏自动推进（当前 ${inside}），助手先不插手；打完后自动接着推`);
+        }
+        renderStatus();
+        return;
+      }
+      runtime.sideNote = "";
+      if (current.adv.battle || current.adv.pending || current.adv.zone?.riddle || current.adv.zone?.elite) {
         renderStatus();
         return;
       }

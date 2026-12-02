@@ -484,5 +484,22 @@ test("full-screen cutscenes are clicked through, and never judged by offsetParen
   assert.ok(template.includes('data-setting="autoTapFx"'));
 });
 
+// 联盟 / 对战塔这一段助手是让路的（游戏自己的 Aventure 在推），可能一静十几分钟。
+// 真机上的观感就是"又卡了"，所以必须留一条能看懂的日志，而且要报真实章节名 ——
+// 联盟期间「目标/位置」恒显示联盟入口那一章，看不出打到第几个。
+test("stepping aside inside a league says so once, and names the real chapter", () => {
+  const start = template.indexOf("      // 联盟 / 对战塔是游戏自己的 Aventure 在推");
+  assert.ok(start > 0, "league note block not found");
+  const block = template.slice(start, template.indexOf("      if (runtime.mode === \"push\") await pushTick(current);"));
+
+  assert.ok(block.includes('current.adv.league ? "联盟" : "对战塔"'), "must tell league apart from the tower");
+  assert.ok(block.includes("chapter(Number(current.adv.chapter))?.name"), "must name the real chapter, not the league entrance");
+  // 只记一次：同一章不重复刷屏，换到下一个四天王才再记。
+  assert.ok(block.includes("runtime.sideNote !== inside"), "must log once per chapter");
+  assert.ok(block.includes('runtime.sideNote = "";'), "must clear the flag after leaving");
+  // 行为和原来一致：联盟/塔 / 战斗里都是提前返回，不往下推。
+  assert.equal((block.match(/^\s+return;$/gm) || []).length >= 2, true, "both branches must still bail out");
+});
+
 
 
