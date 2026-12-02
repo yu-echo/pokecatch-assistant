@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.8
+// @version      0.22.9
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.8";
+  const VERSION = "0.22.9";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -115,6 +115,8 @@
       autoReloadNote: "换包时刷新一次页面，标题页自动点「继续」（登录态还在，等于自动登录），再关掉「欢迎回来」窗口。遇到战斗会等这场打完；一分钟内只刷一次，防止缓存把旧包发回来时来回刷。",
       autoTapFx: "自动跳过孵化等全屏过场",
       autoTapFxNote: "孵化、实验室链接、团体战抽签、礼物、徽章、晶洞这些铺满屏幕的过场，底部写着「点击继续」。原本会一直停在那里等你去点——现在会自动点掉。有游戏自带的「跳过」时先按「跳过」，一次快进完整段。",
+      autoGrind: "打不过就让队伍上场练级",
+      autoGrindNote: "整章模拟通不过时，旧版干脆不换队——队伍不上场，一场都打不了，也就拿不到经验，等级永远不动，结论永远不变，彻底卡死。开启后照样把模拟走得最远的那套派上去：章内每赢一场全队都吃经验（主动出手的那只多一成），大约 15 场升一级，输了游戏自己退回前面节点重来。等级一变就重新做整章校验，通过了自动切回正常推图。全员都顶到本地区等级上限时会直说，因为那时再打也是 0 经验。",
       dailyRaid: "每日团体战", raidTeamMissing: "请先在团体战页面配置2只宝可梦", raidAlliesMissing: "请先在团体战页面选择2名盟友",
       selectCollection: "选择收集任务", dexCollection: "普通图鉴收集", roamOnly: "神兽收集", combined: "普通 + 神兽协同",
       collectionNote: "三个入口互相独立：神兽收集只处理神兽。协同模式优先追踪已出现的徘徊神兽，再按手填顺序或固定地点收集。",
@@ -218,6 +220,8 @@
       autoReloadNote: "Reloads once when the build changes, clicks Continue on the title screen (the session is still there, so this is effectively an auto sign-in) and closes the Welcome back window. It waits for the current battle to end, and reloads at most once a minute so a cached old bundle cannot cause a loop.",
       autoTapFx: "Auto-skip hatching and other full-screen cutscenes",
       autoTapFxNote: "Hatching, lab links, the daily raid draw, gifts, badges and geodes all end on a full-screen layer that says \"Tap to continue\" and waits for you. They are now clicked automatically. When the game offers its own Skip button, that is used first so the whole sequence fast-forwards in one go.",
+      autoGrind: "Send the team out to level up instead of giving up",
+      autoGrindNote: "When the whole-chapter simulation fails, the old build simply didn't change the team — and a team that never takes the field never fights, never earns XP, never levels up, so the verdict never changes. This option sends the farthest-reaching lineup out anyway: every win in the chapter gives XP to the whole team (the one that attacks gets 10% more), roughly one level per 15 wins, and a loss just makes the game drop back to an earlier node. Level changes re-run the chapter check, and a passing lineup takes over the push automatically. If the whole lineup is already at the region's level cap it says so plainly, because wins then give nothing.",
       dailyRaid: "Daily raid", raidTeamMissing: "Configure two Pokemon on the Raids page first", raidAlliesMissing: "Choose two allies on the Raids page first",
       selectCollection: "Choose a collection task", dexCollection: "Pokédex collection", roamOnly: "Legendary collection", combined: "Pokédex + legendaries",
       collectionNote: "Legendary collection focuses on Legendary Pokémon. Combined prioritizes active roamers, then manual targets and fixed locations.",
@@ -264,6 +268,7 @@
     autoReloadUpdate: true,
     autoResume: true,
     autoTapFx: true,
+    autoGrind: true,
     gameBuild: "",
     language: "auto",
     activeTab: "push",
@@ -354,6 +359,7 @@
     sideNote: "",
     deadEnd: "",
     teamSig: "",
+    grindAt: 0,
     dockResizeBound: false,
     duplicateKeep: null,
     collectionQueue: [],
@@ -808,6 +814,15 @@
 
   function chapter(index) {
     return DATA.chapters[index] || null;
+  }
+
+  // 本地区的等级上限。游戏里是 STORY.levelCap(adv)：取"下一个还没拿到徽章的道馆"的帽子，
+  // 也就是面板上「击败下一位训练家之前，宝可梦不会超过这个等级」里的那个数。
+  // 顶到帽子的宝可梦打赢也拿 0 经验（gainXp 里 capped 直接归零），所以练级要看它。
+  function chapterLevelCap(save, chapterIndex) {
+    const item = chapter(chapterIndex == null ? save?.adv?.chapter : chapterIndex);
+    return Math.max(1, Number(item?.levelCap) || Number(DATA.battle?.leagueDoneCap)
+      || Number(DATA.battle?.maxLevel) || 100);
   }
 
   function currentRegion(save) {
@@ -2227,7 +2242,10 @@
     await continueChapterReset();
   }
 
-  async function applyRecommendedTeam(plan, reason) {
+  async function applyRecommendedTeam(plan, reason, options = {}) {
+    // grind = 明知整章过不去，也照样派上场。这是练级的唯一入口：
+    // 队伍不上场就打不了一场，也拿不到一点经验，等级永远不动。
+    const { grind = false } = options;
     if (plan.optimization) {
       const requested = plan.optimization;
       const snapshot = readSave();
@@ -2274,15 +2292,17 @@
       log(`第五队已锁定，仅生成推荐：${plan.details.map((item) => item.name).join("、")}`);
       return;
     }
-    if (plan.simulation && !plan.simulation.clear) {
+    if (plan.simulation && !plan.simulation.clear && !grind) {
       runtime.teamStatus = `未应用：没有通过整章校验的阵容（${plan.simulation.completed}/${plan.simulation.total}）`;
       log(runtime.teamStatus, "error");
       renderStatus();
       return;
     }
+    if (plan.simulation && !plan.simulation.clear) runtime.grindAt = Date.now();
     await configurePreset(4, plan.mons.map((mon) => mon.uid));
     runtime.lastTeamSignature = fifthTeamSignature(readSave());
-    runtime.teamStatus = `已应用：${plan.details.map((item) => item.name).join("、")}`;
+    const names = plan.details.map((item) => item.name).join("、");
+    runtime.teamStatus = `${grind && plan.simulation && !plan.simulation.clear ? "练级中" : "已应用"}：${names}`;
     log(runtime.teamStatus);
   }
 
@@ -4400,7 +4420,10 @@
 
     // 队伍等级/成员一变就重算阵容。否则这里有个死胡同：一旦判定"打不过"，
     // runtime.target 就锁死，之后再也不生成 —— 玩家升级了半天，助手还在按
-    // 老结论摆烂。只在上一轮没通过对时才解锁，避免陷入"应用→重算"的循环。
+    // 老结论摆烂。只在上一轮没通过对时才解锁（「未应用」= 没过、没上场；
+    // 「练级中」= 没过但已上场），避免陷入"应用成功→重算"的循环。
+    // 整章重算是后台 worker 跑的，一场战斗的经验分摊到全队，几分钟就能涨一级；
+    // 所以再压一个一分钟的节流，别让升级把 CPU 和日志一起拖垮。
     const fifth = save.teamSets?.list?.[4] || [];
     const teamSig = fifth.map((uid) => {
       const mon = save.mons.find((item) => item.uid === uid);
@@ -4408,20 +4431,65 @@
     }).join("|");
     if (runtime.teamSig !== teamSig) {
       runtime.teamSig = teamSig;
-      if (String(runtime.teamStatus || "").startsWith("未应用")) runtime.target = null;
+      const lastStatus = String(runtime.teamStatus || "");
+      const retriable = lastStatus.startsWith("未应用") || lastStatus.startsWith("练级中");
+      if (retriable && Date.now() - Number(runtime.grindAt || 0) > 60_000) {
+        runtime.grindAt = Date.now();
+        runtime.target = null;
+      }
     }
 
-    // 没通过整章校验时，往下就只剩"数死亡次数"这条路；而真正能重配的那条
-    // 又被等级门槛（我方最低等级不低于对手）挡着。等级不够时它永远不触发，
-    // 面板上于是彻底安静。把这是个死胡同说明白，别让人对着空白猜。
-    // 去重用单独的字段：sideNote 每 tick 会被清掉，用它去重会变成每 tick 刷一条。
-    if (String(runtime.teamStatus || "").startsWith("未应用")) {
+    // ★ 打不过就上场练级，别停在原地空等。
+    // 0.22.7 之前这里是"整章校验不过 → 不应用阵容 → 记一条日志"。可队伍不上场，
+    // 就一场都打不了，也拿不到任何经验：等级不变 → 下次模拟还是同样的结论 →
+    // 永远卡死。真机上表现就是面板一片安静、地下通道也停了（因为它之前被 busy 挡掉）。
+    // 现在：把模拟走得最远的那套照旧派上场。这一章里每赢一场，全队都吃经验
+    // （主动出手的那只还多一成），大约 15 场一级；打输了游戏自己退回前面节点重来。
+    // 等级一变上面就会解锁重算，模拟通过了就自动切回正常推图，不用人管。
+    const teamStatus = String(runtime.teamStatus || "");
+    if (teamStatus.startsWith("未应用") || teamStatus.startsWith("练级中")) {
       const name = chapter(frontier)?.name || `章节${frontier}`;
-      if (runtime.deadEnd !== `dead:${frontier}`) {
-        runtime.deadEnd = `dead:${frontier}`;
-        const sim = runtime.teamPlan?.simulation;
-        const detail = sim ? `（模拟在${sim.failedAt || "某节点"}失败，走完 ${sim.completed}/${sim.total}）` : "";
-        log(`${name}：候选里没有能通过整章校验的阵容${detail}。地下通道继续练级，等级一变会自动重算换队；也可以自己把第五队配强`, "error");
+      const planMons = runtime.teamPlan?.mons || [];
+      const sim = runtime.teamPlan?.simulation;
+      const detail = sim
+        ? `模拟在${sim.failedAt || "某节点"}失败，走完 ${sim.completed}/${sim.total} 个节点`
+        : "整章校验没过";
+      const cap = chapterLevelCap(save, frontier);
+      // 只有还在帽子下面的宝可梦能吃到经验；全队都顶到帽子的话，打一百场也是 0 经验。
+      const trainable = planMons.filter((mon) => Number(mon.level) < cap);
+      if (!settings.autoGrind) {
+        if (runtime.deadEnd !== `dead:${frontier}`) {
+          runtime.deadEnd = `dead:${frontier}`;
+          log(`${name}：没有能通过整章校验的阵容（${detail}）。练级开关关着，不会自动上场；请手动配强队伍`, "error");
+        }
+      } else if (planMons.length && !trainable.length) {
+        if (runtime.deadEnd !== `cap:${frontier}`) {
+          runtime.deadEnd = `cap:${frontier}`;
+          log(`${name}：这套阵容已经全员顶到本地区等级上限 Lv.${cap}，再打也拿不到经验，练不动了 —— 只能靠换属性/换阵容硬过这一章`, "error");
+        }
+      } else if (planMons.length) {
+        const applied = new Set((save.teamSets?.list?.[4] || []).map(String));
+        const wanted = planMons.map((mon) => String(mon.uid));
+        const sameTeam = wanted.length === applied.size && wanted.every((uid) => applied.has(uid));
+        if (!sameTeam) {
+          runtime.deadEnd = "";
+          runtime.grindAt = Date.now();
+          await exclusive("上阵练级", () => applyRecommendedTeam(runtime.teamPlan, `${name} · 练级`, { grind: true }));
+          return;
+        }
+        // 重算过一轮又没过，状态会被 applyRecommendedTeam 改回「未应用」——
+        // 但这套其实还在场上打着。面板得说实话，否则又变成"看着像卡了"。
+        if (String(runtime.teamStatus || "").startsWith("未应用")) {
+          runtime.teamStatus = `练级中：${(runtime.teamPlan?.details || []).map((item) => item.name).join("、")}`;
+        }
+        // 已经在场上练了：只在阵容总等级变化时说一句，别每 tick 刷。
+        const total = planMons.reduce((sum, mon) => sum + Number(mon.level || 0), 0);
+        const key = `grind:${frontier}:${total}`;
+        if (runtime.deadEnd !== key) {
+          runtime.deadEnd = key;
+          const avg = (total / planMons.length).toFixed(1);
+          log(`${name}：${detail}，先派这套上场练级（平均 Lv.${avg}，上限 Lv.${cap}）。每赢一场全队吃经验，等级一变就重新校验阵容`);
+        }
       }
     } else {
       runtime.deadEnd = "";
@@ -4444,7 +4512,11 @@
         : { signature, count: delta };
       runtime.deathSeries.set(frontier, series);
       const fullTeamSize = requiredTeamSize(save);
-      if (fullTeamSize > 0 && teamMons.length === fullTeamSize && ourMin >= enemyMax && series.count >= 3) {
+      // 原来还要求「我方最低等级不低于对手」——本意是"等级够了还连输就是阵容问题"，
+      // 可练级的时候恰恰是我们等级更低，于是这条永远不成立，一套阵容撞到死。
+      // 练级模式下放宽到连续 6 次：撞够就按"这套不行"排掉，换一套继续练。
+      const grindStuck = Boolean(settings.autoGrind) && series.count >= 6;
+      if (fullTeamSize > 0 && teamMons.length === fullTeamSize && (ourMin >= enemyMax || grindStuck) && series.count >= 3) {
         runtime.deathSeries.set(frontier, { signature, count: 0 });
         const failed = runtime.failureTeams.get(frontier) || new Set();
         if (runtime.teamPlan?.signature) failed.add(runtime.teamPlan.signature);
@@ -4454,8 +4526,15 @@
           targetLevel: chapter(frontier)?.ace,
           chapterIndex: frontier,
         });
-        notifyUser("阵容需要调整", `同一章节连续失败，重新配置${chapter(frontier)?.name || "当前章节"}阵容。`);
-        await exclusive("失败后重新配队", () => applyRecommendedTeam(plan, "连续失败后调整"));
+        if (ourMin >= enemyMax) {
+          notifyUser("阵容需要调整", `同一章节连续失败，重新配置${chapter(frontier)?.name || "当前章节"}阵容。`);
+          await exclusive("失败后重新配队", () => applyRecommendedTeam(plan, "连续失败后调整"));
+        } else {
+          // 练级撞墙：不打扰用户，只换一套继续上场（sim 大概率还是不过）。
+          log(`${chapter(frontier)?.name || `章节${frontier}`}：这套连输 ${series.count} 场也没升级，换一套再练`);
+          runtime.grindAt = Date.now();
+          await exclusive("练级换阵", () => applyRecommendedTeam(plan, "练级撞墙后换阵", { grind: true }));
+        }
       }
     }
     runtime.lastDeaths[frontier] = deaths;
@@ -6999,7 +7078,9 @@
             <label class="pca-row"><input type="checkbox" data-setting="autoResume" ${settings.autoResume ? "checked" : ""}>${t("autoResume")}</label>
             <div class="pca-note">${t("autoReloadNote")}</div>
             <label class="pca-row"><input type="checkbox" data-setting="autoTapFx" ${settings.autoTapFx ? "checked" : ""}>${t("autoTapFx")}</label>
-            <div class="pca-note">${t("autoTapFxNote")}</div></div>
+            <div class="pca-note">${t("autoTapFxNote")}</div>
+            <label class="pca-row"><input type="checkbox" data-setting="autoGrind" ${settings.autoGrind ? "checked" : ""}>${t("autoGrind")}</label>
+            <div class="pca-note">${t("autoGrindNote")}</div></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "collect" ? "active" : ""}" role="tabpanel" data-tabpanel="collect">
           <div class="pca-card"><h4>${t("selectCollection")}</h4>

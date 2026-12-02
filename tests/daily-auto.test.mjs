@@ -519,11 +519,16 @@ test("a team that failed validation is retried as soon as the roster changes", (
   // 签名要带等级：只看成员不看等级的话，升级永远不会触发重算。
   assert.ok(block.includes("mon.level"), "the signature must include levels, not just uids");
   // 只在上一轮没通过时解锁，否则会「应用成功 → 签名变化 → 重算」无限循环。
-  // 注意要断言整行：下面的死胡同日志里也有 startsWith("未应用")，只比那句话会被它蒙过去。
+  // 「未应用」= 没过、没上场；「练级中」= 没过但已上场 —— 这两种都要重算，
+  // 否则练级期间升了级也不会重新校验，等于白练。
+  // 注意要断言整句：下面的日志里也有 startsWith("未应用")，只比那半句会被它蒙过去。
   assert.ok(
-    block.includes('if (String(runtime.teamStatus || "").startsWith("未应用")) runtime.target = null;'),
-    "must clear the target only when the last attempt was rejected",
+    block.includes('const retriable = lastStatus.startsWith("未应用") || lastStatus.startsWith("练级中");'),
+    "must clear the target only when the last attempt failed validation",
   );
+  // 整章重算要跑后台 worker，一场战斗的经验分摊到全队，几分钟就涨一级；
+  // 不节流就会「升一级 → 跑一遍整章模拟」循环，把 CPU 和日志一起拖垮。
+  assert.ok(block.includes("> 60_000"), "re-validating on every level-up needs a cooldown");
 
   // 死胡同要说出来，而且只讲一次。去重不能用 sideNote —— 那个字段每 tick 会被清掉，
   // 真机上就变成了三分钟刷十二条（0.22.7 的线上事故）。
@@ -532,6 +537,49 @@ test("a team that failed validation is retried as soon as the roster changes", (
   assert.ok(!block.includes("runtime.sideNote"), "sideNote is cleared every tick and must not be used for this");
   assert.ok(block.includes("sim.failedAt"), "must name the node the simulation died on");
 });
+
+// 真机上真正致命的不是「配不出阵容」，而是「配不出阵容就什么都不做」：
+// 队伍不上场 → 一场都打不了 → 拿不到任何经验 → 等级不动 → 下次模拟还是同样的结论。
+// 这是个闭环死锁，0.22.7 那条日志只是把它念出来而已。
+test("a chapter that fails validation still sends the team out to level up", () => {
+  const pushStart = template.indexOf("  async function pushTick(save) {");
+  assert.ok(pushStart > 0);
+  const block = template.slice(pushStart, template.indexOf("  async function collectionUnlockTick("));
+
+  // 开关默认开：这是用户报的"明明能打却不打"的正面修复。
+  assert.ok(/autoGrind: true,/.test(template), "levelling must default to on");
+  assert.ok(block.includes("settings.autoGrind"), "the switch must gate the behaviour");
+  // 明知整章不过也要把队伍派上去 —— 这是练级的唯一入口。
+  assert.ok(block.includes('{ grind: true }'), "the grind roster must be applied even without a passing simulation");
+  // 已经在场上时不能每 tick 重配：靠"当前第五队 == 推荐阵容"短路。
+  assert.ok(block.includes("const sameTeam"), "an already-applied grind roster must not be reapplied");
+  // 进度日志只在阵容总等级变化时说一句。
+  assert.ok(block.includes("runtime.deadEnd !== key"), "level-up notices must be deduped by total level");
+});
+
+// 游戏里 gainXp 对 capped 的宝可梦发 0 经验（Hn 里 `p.capped(mt) ? 0 : ...`）。
+// 全队都顶到本地区帽子还喊"练级"就是纯空转，必须直说。
+test("levelling is skipped when the whole lineup is already at the region cap", () => {
+  assert.ok(template.includes("function chapterLevelCap(save, chapterIndex)"),
+    "the region cap has to be read off the chapter, not guessed");
+  const start = template.indexOf("      const trainable = planMons.filter");
+  assert.ok(start > 0, "trainable roster filter not found");
+  assert.ok(template.slice(start, start + 220).includes("Number(mon.level) < cap"));
+  assert.ok(template.includes("runtime.deadEnd !== `cap:${frontier}`"),
+    "the capped case needs its own once-only notice");
+});
+
+// 只有练级这条路可以应用"没通过校验"的阵容，别的调用点一律不行 ——
+// 否则收集/神兽那些流程会悄悄把打不过的队伍推上去。
+test("only the grind path may apply a lineup that failed validation", () => {
+  const fn = template.indexOf("  async function applyRecommendedTeam(");
+  const block = template.slice(fn, template.indexOf("  let syntheticPointerId"));
+  assert.ok(block.includes("const { grind = false } = options;"));
+  assert.ok(block.includes("&& !grind)"), "the refusal must be bypassable, and exactly by the grind flag");
+  const grindCalls = [...template.matchAll(/applyRecommendedTeam\([^)]*grind: true[^)]*\)/g)];
+  assert.equal(grindCalls.length, 2, "only pushTick's two grind calls pass the flag");
+});
+
 
 // 地下通道是练级的主要来源。队伍打不过时，唯一能翻盘的路就是靠它喂经验 ——
 // 所以推图期间不能把它挡死，否则等级永远不动、模拟永远不过，彻底锁死。
