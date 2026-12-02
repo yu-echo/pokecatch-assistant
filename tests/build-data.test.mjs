@@ -73,11 +73,11 @@ test("generated data matches the inspected game build", () => {
   );
 });
 
-test("userscript and development metadata share version 0.22.9", () => {
-  assert.equal(packageJson.version, "0.22.9");
-  assert.ok(source.includes("// @version      0.22.9"));
-  assert.ok(source.includes('const VERSION = "0.22.9"'));
-  assert.ok(viteConfig.includes('version: "0.22.9"'));
+test("userscript and development metadata share version 0.22.10", () => {
+  assert.equal(packageJson.version, "0.22.10");
+  assert.ok(source.includes("// @version      0.22.10"));
+  assert.ok(source.includes('const VERSION = "0.22.10"'));
+  assert.ok(viteConfig.includes('version: "0.22.10"'));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
@@ -85,7 +85,7 @@ test("userscript and development metadata share version 0.22.9", () => {
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.22.9-blue"));
+  assert.ok(readme.includes("version-0.22.10-blue"));
   assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
   assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
   assert.ok(changelog.includes("## 0.17.4"));
@@ -1052,6 +1052,8 @@ test("automatic Buddy training follows badge caps, scope, and combined stats", (
     "species", "baseStatTotal", "undergroundRank", "combinedStatMultiplier", "combinedStatValue",
     "pokemonHomeRegion", "isMonAvailableInCurrentRegion", "availableTeamCandidates", "buddyLevelCap",
     "buddyTrainingCandidates", "bestBuddyCandidate",
+    // 上游把地区写死成 kanto，修好后要复刻游戏的 nextGymOf，所以这两个也得进来。
+    "chapter", "currentRegion", "regionLevelCap",
   ], { DATA: data, settings: { buddyScope: "all" } });
   const charizard = { uid: "charizard", id: 6, level: 19, shiny: false, rank: 0, reg: "kanto" };
   const blastoise = { uid: "blastoise", id: 9, level: 18, shiny: false, rank: 0, reg: "kanto" };
