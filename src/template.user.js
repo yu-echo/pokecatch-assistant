@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.11
+// @version      0.22.12
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.11";
+  const VERSION = "0.22.12";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -145,7 +145,7 @@
       duplicateKeepIdle: "尚未执行", duplicateKeepConfirmOn: "逐编号检查并为选中地区的宝可梦开启“保留重复”？", duplicateKeepConfirmOff: "逐编号检查并关闭选中地区宝可梦的“保留重复”？",
       berryTitle: "战斗增益果子（全部默认关闭）", reserve: "最低保留数量", berryNote: "右侧数字为最低保留量；普通与金色捕获果同时开启时优先金色。",
       stock: "库存", pensionBerryTitle: "培育屋专用果子", pensionBerryButton: "前往培育屋使用", pensionBerryNote: "这些果子只显示效果和库存，需要在培育屋满足条件时手动使用；助手不会自动消耗。",
-      notifications: "通知", sound: "页面提示音", desktop: "桌面通知", diagnostic: "诊断", noError: "无异常", copyDiagnostic: "复制诊断", logs: "日志",
+      notifications: "通知", sound: "页面提示音", desktop: "桌面通知", diagnostic: "诊断", noError: "无异常", copyDiagnostic: "复制诊断", logs: "日志", diagnosticMore: "通知 / 调试 / 诊断 / 项目链接",
       projectLinks: "项目与反馈", author: "作者", githubProject: "查看 GitHub", reportIssue: "反馈问题", issueNote: "遇到问题时，建议先复制上方诊断信息，再到 GitHub 提交 Issue。",
       debugMode: "战斗调试模式", debugModeNote: "默认关闭。开启后按一次完整章节挑战记录配队决策、节点、敌我状态、伤害与结果；只存于浏览器 IndexedDB，不写入游戏存档。", debugLimit: "最多保留", debugRuns: "最近挑战", debugExport: "导出 JSON", debugClear: "清空记录", debugEmpty: "暂无调试记录", debugEnabled: "调试记录已开启", debugDisabled: "调试记录已关闭",
       statusTitle: "当前任务状态", task: "任务", target: "目标", place: "位置", attempts: "尝试", buffs: "增益", fifthTeam: "第五队", idle: "空闲", notGenerated: "未生成",
@@ -250,7 +250,7 @@
       duplicateKeepIdle: "Not run", duplicateKeepConfirmOn: "Check every accessible Pokédex number in the selected regions and enable Keep duplicates?", duplicateKeepConfirmOff: "Check every accessible Pokédex number in the selected regions and disable Keep duplicates?",
       berryTitle: "Battle berries (all off by default)", reserve: "Minimum reserve", berryNote: "The number on the right is the reserve. Golden Razz is preferred when both catch berries are enabled.",
       stock: "Stock", pensionBerryTitle: "Day Care berries", pensionBerryButton: "Open Day Care", pensionBerryNote: "These berries show their effects and stock here, but must be used manually in the Day Care. The assistant never auto-consumes them.",
-      notifications: "Notifications", sound: "Page sound", desktop: "Desktop notifications", diagnostic: "Diagnostics", noError: "No errors", copyDiagnostic: "Copy diagnostics", logs: "Logs",
+      notifications: "Notifications", sound: "Page sound", desktop: "Desktop notifications", diagnostic: "Diagnostics", noError: "No errors", copyDiagnostic: "Copy diagnostics", logs: "Logs", diagnosticMore: "Notifications / debug / diagnostics / links",
       projectLinks: "Project & feedback", author: "Author", githubProject: "View GitHub", reportIssue: "Report an issue", issueNote: "When reporting a problem, copy the diagnostics above first and include them in the GitHub issue.",
       debugMode: "Battle debug mode", debugModeNote: "Off by default. Records team decisions, nodes, combat state, damage and outcomes for one complete chapter attempt. Data stays in browser IndexedDB and never enters the game save.", debugLimit: "Keep at most", debugRuns: "Recent attempts", debugExport: "Export JSON", debugClear: "Clear records", debugEmpty: "No debug records yet", debugEnabled: "Debug recording enabled", debugDisabled: "Debug recording disabled",
       statusTitle: "Current task", task: "Mode", target: "Target", place: "Location", attempts: "Attempts", buffs: "Buffs", fifthTeam: "Team 5", idle: "Idle", notGenerated: "Not generated",
@@ -278,6 +278,9 @@
     // 团体战"今天做完没"原来只存在 runtime 里，刷新页面就忘了；糖果/方块都有日期键，
     // 这里补一个同款，清单才能跨刷新显示真实的完成状态。
     raidDoneDay: "",
+    // 本章"整章模拟通过"的阵容：chapter -> { uids, score, hp, at }。
+    // 只放内存会被刷新清空，重排时又把玩家验证过的队伍丢掉 —— 落盘。
+    pushBest: {},
     candidatePool: { enabled: false, minPower: 500, uids: [] },
     desktopNotifications: false,
     soundNotifications: true,
@@ -362,6 +365,9 @@
     deadEnd: "",
     teamSig: "",
     teamRetryAt: 0,
+    // 地下通道：上次真正打开页面看的时间 / 买槽位失败后的退避截止。
+    ugLastLookAt: 0,
+    ugBuyBlockUntil: 0,
     dockResizeBound: false,
     duplicateKeep: null,
     collectionQueue: [],
@@ -1455,6 +1461,70 @@
     return (result.clear ? 1_000_000_000 : 0) + (result.reachedLeader ? 10_000_000 : 0) + progress * 1_000_000 + result.remainingHp * 10_000;
   }
 
+  // ── 本章「已通过」的阵容 ──────────────────────────────────────────────
+  // 真机症状（2026-12-02 日志）：同一章 21:30 通过（剩 72%）、21:32 又报「没有能通过
+  // 整章校验的阵容」、21:33 再通过、21:39 又失败。模拟里没有随机数，晃的是**候选**：
+  // 升级 / 观察到新对手之后贪心起点变了，整章重排落到一个更差的局部解，于是把已经
+  // 验证过的阵容丢掉、报「未应用」、等下一次重算 —— 等级涨了反而更难，完全反了。
+  // 这里把「整章通过」的结果按章记账（落盘，刷新不丢），重排没赢过它就沿用它。
+  const PUSH_BEST_LIMIT = 12;
+
+  function sameUidSet(left, right) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    return left.map(String).sort().join("|") === right.map(String).sort().join("|");
+  }
+
+  function pushBestRecord(chapterIndex) {
+    const record = settings.pushBest?.[String(chapterIndex)];
+    return record && Array.isArray(record.uids) && record.uids.length ? record : null;
+  }
+
+  function forgetPushBest(chapterIndex) {
+    if (!settings.pushBest?.[String(chapterIndex)]) return;
+    delete settings.pushBest[String(chapterIndex)];
+    saveSettings();
+  }
+
+  function rememberPushBest(chapterIndex, plan) {
+    if (chapterIndex == null || !plan?.simulation?.clear) return;
+    const uids = (plan.mons || []).map((mon) => String(mon.uid));
+    if (!uids.length) return;
+    const key = String(chapterIndex);
+    const score = chapterSimulationScore(plan.simulation);
+    const prior = settings.pushBest?.[key];
+    if (prior && sameUidSet(prior.uids, uids) && Number(prior.score) >= score) return;
+    settings.pushBest = { ...(settings.pushBest || {}) };
+    settings.pushBest[key] = { uids, score, hp: plan.simulation.remainingHp, at: Date.now() };
+    // 只留最近若干章，别把 localStorage 撑大。
+    const keys = Object.keys(settings.pushBest);
+    if (keys.length > PUSH_BEST_LIMIT) {
+      keys
+        .sort((a, b) => Number(settings.pushBest[a]?.at || 0) - Number(settings.pushBest[b]?.at || 0))
+        .slice(0, keys.length - PUSH_BEST_LIMIT)
+        .forEach((stale) => delete settings.pushBest[stale]);
+    }
+    saveSettings();
+  }
+
+  // 上次通过的那套现在还能不能过？过得了就交出去沿用；队员被放生 / 交换掉就作废。
+  // 关键：判据是**重新跑一遍模拟**，不是记忆里的旧结论 —— 升级只会让它更好。
+  function replayPushBest(chapterIndex) {
+    const record = pushBestRecord(chapterIndex);
+    if (!record) return null;
+    let save;
+    try { save = readSave(); } catch { return null; }
+    const mons = record.uids
+      .map((uid) => save.mons.find((mon) => String(mon.uid) === String(uid)))
+      .filter(Boolean);
+    if (mons.length !== record.uids.length) {
+      forgetPushBest(chapterIndex);
+      return null;
+    }
+    const simulation = simulateChapterTeam(save, mons, chapterIndex);
+    if (!simulation.clear) return null;
+    return { mons, simulation };
+  }
+
   function removeClearlyDominatedCandidates(save, candidates, enemies, targetLevel) {
     if (candidates.length <= 6 || !enemies.length) return candidates;
     const profiles = new Map(candidates.map((mon) => [mon.uid, battleProfile(mon, enemies)]));
@@ -2269,6 +2339,8 @@
   }
 
   async function applyRecommendedTeam(plan, reason) {
+    // 只有推图才记账：收集 / 神兽那些流程的目标不是"打通这一章"，别互相污染。
+    const pushChapter = String(runtime.target || "").startsWith("push:") ? (runtime.targetPlan?.chapter ?? null) : null;
     if (plan.optimization) {
       const requested = plan.optimization;
       const snapshot = readSave();
@@ -2299,6 +2371,21 @@
       }
       delete plan.optimization;
     }
+    // 重排结果不如上次那套「已验证通过」的阵容时沿用它。这条是防抖的核心：
+    // 升级 / 观察到新对手会改变候选排序，整章重排可能落到更差的局部解 —— 不能
+    // 因此把玩家已经打通过的队伍判成「没有能通过的阵容」，否则等级越练越"打不过"。
+    if (pushChapter != null) {
+      const incumbent = replayPushBest(pushChapter);
+      const candidateScore = plan.simulation?.clear ? chapterSimulationScore(plan.simulation) : -Infinity;
+      const incumbentScore = incumbent ? chapterSimulationScore(incumbent.simulation) : -Infinity;
+      if (incumbent && incumbentScore >= candidateScore) {
+        plan.mons = incumbent.mons;
+        plan.simulation = incumbent.simulation;
+        plan.signature = incumbent.mons.map((mon) => String(mon.uid)).sort().join("|");
+        plan.details = incumbent.mons.map((mon) => ({ uid: mon.uid, id: mon.id, name: species(mon.id)?.n || mon.id }));
+        plan.reused = true;
+      }
+    }
     runtime.teamPlan = plan;
     runtime.teamStatus = `推荐完成：${reason}`;
     let save = null;
@@ -2306,7 +2393,9 @@
     if (save) recordDebugDecision(plan, save, reason);
     if (plan.simulation) {
       const result = plan.simulation.clear
-        ? `整章确定性模拟通过，剩余生命 ${(plan.simulation.remainingHp * 100).toFixed(0)}%`
+        ? `${
+          plan.reused ? "沿用上次通过整章校验的阵容" : "整章确定性模拟通过"
+        }，剩余生命 ${(plan.simulation.remainingHp * 100).toFixed(0)}%`
         : `整章确定性模拟在${plan.simulation.failedAt || "未知节点"}失败，完成 ${plan.simulation.completed}/${plan.simulation.total}`;
       log(result, plan.simulation.clear ? "info" : "error");
     }
@@ -2327,6 +2416,8 @@
     runtime.lastTeamSignature = fifthTeamSignature(readSave());
     runtime.teamStatus = `已应用：${plan.details.map((item) => item.name).join("、")}`;
     log(runtime.teamStatus);
+    // 记账放在真的很换队之后：锁队 / 用户手动接管时不算"这套能过"。
+    if (pushChapter != null) rememberPushBest(pushChapter, plan);
   }
 
   let syntheticPointerId = 10_000;
@@ -4484,7 +4575,10 @@
           const advice = below
             ? `队里还有 ${below} 只没到本地区上限 Lv.${cap}，去练级`
             : `全队都顶到本地区上限 Lv.${cap} 了，练不上去，只能换属性/换阵容`;
-          log(`${name}：没有能通过整章校验的阵容（${gap}）。队伍不动 —— ${advice}；等级或成员一变会自动重新模拟，通过了才换队`, "error");
+          // 走到这里说明连"上次通过过的那套"重新模拟也不过关了 —— 说清楚，
+          // 别让人以为助手又把验证过的队伍丢了。
+          const retired = pushBestRecord(frontier) ? "；上次通过过的那套现在也过不了" : "";
+          log(`${name}：没有能通过整章校验的阵容（${gap}${retired}）。队伍不动 —— ${advice}；等级或成员一变会自动重新模拟，通过了才换队`, "error");
         }
       }
     } else {
@@ -6604,7 +6698,26 @@
     const busy = slots.length > 0;
     // 次数还有、槽位却全占着 —— 买一个空位才派得出去。
     const buy = left > 0 && freeBays === 0 && busy && ugSlotBuyLeft();
-    return { left, ready, freeBays, buy, dispatch: left > 0 && freeBays > 0 };
+    // 最早一趟什么时候结束：没到点之前不必打开页面，等它跑完再来收。
+    const soonestEnd = slots
+      .map((slot) => Number(slot?.end || 0))
+      .filter((end) => end > Date.now())
+      .sort((a, b) => a - b)[0] || 0;
+    return { left, ready, freeBays, buy, dispatch: left > 0 && freeBays > 0, running: slots.length, soonestEnd };
+  }
+
+  // 什么时候值得打开地下通道页面。真机反馈：别一直去看，等跑完再去；
+  // 除非一小时都没结束（页面卡住 / 存档没刷新）才主动瞄一眼。
+  const UG_QUIET_MS = 60 * 60 * 1000;
+
+  function ugWatchDecision(work, now = Date.now(), lastLookAt = 0) {
+    if (!work) return { look: false, reason: "locked" };
+    if (work.ready > 0) return { look: true, reason: "ready" };
+    if (work.dispatch) return { look: true, reason: "dispatch" };
+    // 全都在跑且没到点：安静等着。买槽位不再单独触发开页面 —— 原来 buy 为真就
+    // 每轮切一次页，碎片不够买不成会一直切，正是用户看到"一直在看地下通道"。
+    if (work.running > 0 && now - Number(lastLookAt || 0) >= UG_QUIET_MS) return { look: true, reason: "stale" };
+    return { look: false, reason: "wait" };
   }
 
   async function ugDispatchBay(bayIndex) {
@@ -6652,14 +6765,19 @@
 
   // 买远征槽位：游戏自己会弹确认，确认键是 .modal-actions 里非 ghost 的那个。
   // 槽位是永久升级、价格逐级上涨，所以一天最多买一个。
+  // 碎片不够时按钮是禁用的：这时压一小时退避，别每次收蛋路过都去试一遍。
   function ugSlotBuyLeft() {
+    if (Date.now() < Number(runtime.ugBuyBlockUntil || 0)) return false;
     return Boolean(settings.ugAutoBuySlot) && settings.ugSlotBoughtDay !== ugParisDay();
   }
 
   async function ugBuySlot() {
     if (!ugSlotBuyLeft()) return false;
     const buy = document.querySelector("[data-ug-buyslot]:not([disabled])");
-    if (!buy) return false;
+    if (!buy) {
+      runtime.ugBuyBlockUntil = Date.now() + UG_QUIET_MS;
+      return false;
+    }
     await pacedClick(buy, "买远征槽位");
     let accept;
     try {
@@ -6696,12 +6814,16 @@
     if (!settings.autoUnderground) return false;
     const work = ugAutoWork(save);
     if (!work) return false;
-    if (!work.ready && !work.dispatch && !work.buy) return false;
+    // 只在"有趟跑完了 / 有空槽还有次数"时才去看；全都在跑就等，最多等一小时。
+    const decision = ugWatchDecision(work, Date.now(), runtime.ugLastLookAt);
+    if (!decision.look) return false;
+    if (decision.reason === "stale") log("地下通道：一小时没有结果，去看一眼");
     // 只在真打起来时让路：切页面不会中断游戏自己的推进（区/联盟/塔/事件都照跑）。
     if (save.adv?.battle || save.adv?.pending) return false;
     if (gameOverlayOpen() && !gameScreenActive("underground")) return false;
 
     const wasActive = gameScreenActive("underground");
+    runtime.ugLastLookAt = Date.now();
     if (!wasActive) await openGameScreen("underground");
     let collected = 0;
     let sent = 0;
@@ -6715,8 +6837,9 @@
         await jitter();
       }
       // 次数还有、槽位却全都在跑 —— 这时候才值得买一个空位（碎片不够游戏会禁用按钮）。
+      // 只在"确实还想派下一趟"时试，别为了买槽位反复开页面。
       const hasIdle = ugBayNodes().some((node) => ugBayPhase(node) === "idle");
-      if (!hasIdle) await ugBuySlot();
+      if (!hasIdle && work.left > 0) await ugBuySlot();
       for (let guard = 0; guard < 4; guard += 1) {
         const left = ugAutoWork(readSave())?.left ?? 0;
         if (left <= 0) break;
@@ -7033,6 +7156,10 @@
       .pca-daily-more>summary:before{content:"▸ "}
       .pca-daily-more[open]>summary:before{content:"▾ "}
       .pca-daily-more .pca-note{margin:5px 0 0}
+      /* 诊断页：日志是主体，给足高度；其余设置折起来。 */
+      .pca-log-card{margin:8px 0 0}
+      .pca-log-card .pca-log{max-height:min(56vh,440px);min-height:220px;background:#fbfcfe;border:1px solid #eef1f6;border-radius:7px;padding:6px 7px}
+      .pca-diag-more{margin-top:10px}
       .pca-daily-item b{font-weight:600;color:#1f2430}
       .pca-daily-item small{margin-left:auto;color:#7a8399;font-size:11px}
       .pca-daily-item .pca-daily-tick{width:16px;text-align:center;color:#c3cbd9}
@@ -7040,13 +7167,14 @@
       .pca-daily-item.done b{color:#7a8399;text-decoration:line-through}
       .pca-daily-item.done small{color:#2f8f57}
       .pca-daily-item.done .pca-daily-tick{color:#2f8f57}
-      // 关闭状态只淡化文字，别把勾选框一起变淡 —— 那看起来像不可点。
-      .pca-daily-item.off b,.pca-daily-item.off small,.pca-daily-item.off .pca-daily-tick{opacity:.5}.pca-tabpanel.active{display:block;flex:1;overflow:auto;overscroll-behavior:contain}
+      /* 关闭状态只淡化文字，别把勾选框一起变淡 —— 那看起来像不可点。 */
+      .pca-daily-item.off b,.pca-daily-item.off small,.pca-daily-item.off .pca-daily-tick{opacity:.5}
+      .pca-tabpanel.active{display:block;flex:1;overflow:auto;overscroll-behavior:contain}
       .pca-row{display:flex;gap:7px;align-items:center;margin:7px 0}.pca-row>*{min-width:0}.pca-grow{flex:1}
       .pca-btn{border:1px solid #cfd6e4;background:#ffffff;color:#1f2430;border-radius:8px;padding:6px 9px;cursor:pointer}.pca-btn:hover{background:#eef3ff}.pca-btn.primary{background:#3b6fe0;border-color:#2f5fd0;color:#fff}.pca-btn.danger{background:#e0574a;border-color:#c94a3c;color:#fff}.pca-btn:disabled{opacity:.5;cursor:not-allowed}
       .pca-card{background:#ffffff;border:1px solid #e3e8f0;border-radius:10px;padding:8px 9px;margin:8px 0}.pca-card h4{margin:0 0 6px;font-size:13px;color:#4a5468}.pca-kv{display:grid;grid-template-columns:72px 1fr;gap:4px 8px}.pca-kv span:nth-child(odd){color:#6b7488}.pca-status.run{color:#1a9d54}.pca-status.pause{color:#b07d00}.pca-status.err{color:#d9483b}
       .pca-berries{display:grid;grid-template-columns:1fr 54px;gap:4px 6px}.pca-berry{display:flex;gap:6px;align-items:center}.pca-berries input[type=number]{width:54px;background:#ffffff;color:#1f2430;border:1px solid #cfd6e4;border-radius:6px;padding:3px}
-      .pca-select{background:#ffffff;color:#1f2430;border:1px solid #cfd6e4;border-radius:7px;padding:5px}.pca-log{max-height:120px;overflow:auto;white-space:pre-wrap;color:#59617a;font-size:11px}.pca-log .error{color:#d9483b}.pca-note{color:#7a8399;font-size:11px}.pca-team{white-space:normal;color:#2b3242}
+      .pca-select{background:#ffffff;color:#1f2430;border:1px solid #cfd6e4;border-radius:7px;padding:5px}.pca-log{max-height:300px;min-height:200px;overflow:auto;white-space:pre-wrap;color:#59617a;font-size:11px;line-height:1.55}.pca-log .error{color:#d9483b}.pca-note{color:#7a8399;font-size:11px}.pca-team{white-space:normal;color:#2b3242}
       .pca-lang{max-width:92px;font-size:11px;padding:3px}
       .pca-priority-item{display:grid;grid-template-columns:1fr auto 30px 30px;gap:5px;align-items:center;margin:5px 0}.pca-priority-item span{color:#7a8399;font-size:11px;text-align:right}.pca-priority-item .pca-btn{padding:3px 0}
       .pca-targets{display:grid;gap:4px;margin-top:6px}.pca-target{display:flex;justify-content:space-between;gap:8px;border:1px solid #dfe4ee;border-radius:6px;padding:4px 6px;background:#f7f9fc}.pca-target small{color:#6b7488;text-align:right}.pca-target.valid{border-color:#2f8f57}.pca-target.warn{border-color:#b07d00}.pca-target.invalid{border-color:#d9483b;color:#c0392b}
@@ -7192,17 +7320,19 @@
           </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "diagnostics" ? "active" : ""}" role="tabpanel" data-tabpanel="diagnostics">
-          <div class="pca-card"><h4>${t("notifications")}</h4><label class="pca-row"><input type="checkbox" data-setting="soundNotifications" ${settings.soundNotifications ? "checked" : ""}>${t("sound")}</label><label class="pca-row"><input type="checkbox" data-setting="desktopNotifications" ${settings.desktopNotifications ? "checked" : ""}>${t("desktop")}</label></div>
-          <div class="pca-card"><h4>${t("debugMode")}</h4>
-            <label class="pca-row"><input type="checkbox" data-setting="debugBattle" ${settings.debugBattle ? "checked" : ""}>${t("debugMode")}</label>
-            <div class="pca-note">${t("debugModeNote")}</div>
-            <div class="pca-row"><label for="pca-debug-limit">${t("debugLimit")}</label><select id="pca-debug-limit" class="pca-select pca-grow" data-select-setting="debugLimit">${[20, 50, 100].map((value) => `<option value="${value}" ${Number(settings.debugLimit) === value ? "selected" : ""}>${value}</option>`).join("")}</select></div>
-            <h4>${t("debugRuns")}</h4><div id="pca-debug-runs" class="pca-note">${t("debugEmpty")}</div>
-            <div class="pca-row"><button class="pca-btn" data-act="debug-export">${t("debugExport")}</button><button class="pca-btn danger" data-act="debug-clear">${t("debugClear")}</button></div>
-          </div>
-          <div class="pca-card"><h4>${t("diagnostic")}</h4><div id="pca-error" class="pca-note">${t("noError")}</div><div class="pca-row"><button class="pca-btn" data-act="copydiag">${t("copyDiagnostic")}</button></div></div>
-          <div class="pca-card"><h4>${t("projectLinks")}</h4><div class="pca-note">${t("author")}: <b>stdAri</b></div><div class="pca-row"><a class="pca-btn pca-link-btn" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer">${t("githubProject")}</a><a class="pca-btn primary pca-link-btn" href="${ISSUES_URL}" target="_blank" rel="noopener noreferrer">${t("reportIssue")}</a></div><div class="pca-note">${t("issueNote")}</div></div>
-          <div class="pca-card"><h4>${t("logs")}</h4><div id="pca-log" class="pca-log"></div></div>
+          <div class="pca-card pca-log-card"><h4>${t("logs")}</h4><div id="pca-log" class="pca-log"></div></div>
+          <details class="pca-daily-more pca-diag-more"><summary>${t("diagnosticMore")}</summary>
+            <div class="pca-card"><h4>${t("notifications")}</h4><label class="pca-row"><input type="checkbox" data-setting="soundNotifications" ${settings.soundNotifications ? "checked" : ""}>${t("sound")}</label><label class="pca-row"><input type="checkbox" data-setting="desktopNotifications" ${settings.desktopNotifications ? "checked" : ""}>${t("desktop")}</label></div>
+            <div class="pca-card"><h4>${t("debugMode")}</h4>
+              <label class="pca-row"><input type="checkbox" data-setting="debugBattle" ${settings.debugBattle ? "checked" : ""}>${t("debugMode")}</label>
+              <div class="pca-note">${t("debugModeNote")}</div>
+              <div class="pca-row"><label for="pca-debug-limit">${t("debugLimit")}</label><select id="pca-debug-limit" class="pca-select pca-grow" data-select-setting="debugLimit">${[20, 50, 100].map((value) => `<option value="${value}" ${Number(settings.debugLimit) === value ? "selected" : ""}>${value}</option>`).join("")}</select></div>
+              <h4>${t("debugRuns")}</h4><div id="pca-debug-runs" class="pca-note">${t("debugEmpty")}</div>
+              <div class="pca-row"><button class="pca-btn" data-act="debug-export">${t("debugExport")}</button><button class="pca-btn danger" data-act="debug-clear">${t("debugClear")}</button></div>
+            </div>
+            <div class="pca-card"><h4>${t("diagnostic")}</h4><div id="pca-error" class="pca-note">${t("noError")}</div><div class="pca-row"><button class="pca-btn" data-act="copydiag">${t("copyDiagnostic")}</button></div></div>
+            <div class="pca-card"><h4>${t("projectLinks")}</h4><div class="pca-note">${t("author")}: <b>stdAri</b></div><div class="pca-row"><a class="pca-btn pca-link-btn" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer">${t("githubProject")}</a><a class="pca-btn primary pca-link-btn" href="${ISSUES_URL}" target="_blank" rel="noopener noreferrer">${t("reportIssue")}</a></div><div class="pca-note">${t("issueNote")}</div></div>
+          </details>
         </div>
       </div></section></div>`;
     const host = document.querySelector(".topbar .tb-sep");
@@ -7590,7 +7720,7 @@
   function renderLog() {
     const root = document.querySelector("#pca-log");
     if (!root) return;
-    root.innerHTML = runtime.logs.slice(0, 25).map((item) => `<div class="${item.level === "error" ? "error" : ""}">${new Date(item.at).toLocaleTimeString()} ${escapeHtml(item.message)}</div>`).join("");
+    root.innerHTML = runtime.logs.slice(0, 60).map((item) => `<div class="${item.level === "error" ? "error" : ""}">${new Date(item.at).toLocaleTimeString()} ${escapeHtml(item.message)}</div>`).join("");
   }
 
   function escapeHtml(value) {

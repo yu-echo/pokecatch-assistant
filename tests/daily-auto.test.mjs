@@ -22,6 +22,8 @@ function loadAutoMath(settings) {
 
   const source = `
     const settings = ${JSON.stringify(settings)};
+    // ugSlotBuyLeft 现在会查"买槽位失败后的退避"，这块状态挂在 runtime 上。
+    const runtime = {};
     const PENSION_BERRIES = {
       "berry-oran": {}, "berry-pecha": {}, "berry-sitrus": {}, "belue-berry": {},
     };
@@ -90,7 +92,8 @@ test("underground work only reports when the badge is there and something can be
   assert.equal(api.ugAutoWork({ adv: { badges: ["Forêt"] } }), null);
 
   const fresh = api.ugAutoWork(saveWith());
-  assert.deepEqual(fresh, { left: 8, ready: 0, freeBays: 1, buy: false, dispatch: true });
+  // running / soonestEnd 是给「等跑完再去看」用的：没有在跑的趟就是 0。
+  assert.deepEqual(fresh, { left: 8, ready: 0, freeBays: 1, buy: false, dispatch: true, running: 0, soonestEnd: 0 });
 
   // 槽位占满时不能再派
   const busy = api.ugAutoWork(saveWith({
@@ -98,6 +101,8 @@ test("underground work only reports when the badge is there and something can be
   }));
   assert.equal(busy.freeBays, 0);
   assert.equal(busy.dispatch, false);
+  assert.equal(busy.running, 1);
+  assert.ok(busy.soonestEnd > Date.now(), "在跑的趟要给出结束时间，才能算「等多久再来看」");
 
   // 槽位占满、次数还有 → 该买一个空位；今天已经买过就不再买
   assert.equal(busy.buy, true);
