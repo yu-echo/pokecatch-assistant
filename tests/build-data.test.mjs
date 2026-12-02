@@ -50,8 +50,8 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  assert.equal(data.appBuild, "f0f2fa4e23");
-  assert.equal(data.langBuild, "e0bebc14f0");
+  assert.equal(data.appBuild, "f382fb907a");
+  assert.equal(data.langBuild, "a869b004bc");
   assert.equal(Object.keys(data.species).length, 727);
   assert.equal(data.species[4].n, "小火龙");
   assert.deepEqual(data.species[4].t, ["fire"]);
@@ -73,11 +73,11 @@ test("generated data matches the inspected game build", () => {
   );
 });
 
-test("userscript and development metadata share version 0.22.2", () => {
-  assert.equal(packageJson.version, "0.22.2");
-  assert.ok(source.includes("// @version      0.22.2"));
-  assert.ok(source.includes('const VERSION = "0.22.2"'));
-  assert.ok(viteConfig.includes('version: "0.22.2"'));
+test("userscript and development metadata share version 0.22.3", () => {
+  assert.equal(packageJson.version, "0.22.3");
+  assert.ok(source.includes("// @version      0.22.3"));
+  assert.ok(source.includes('const VERSION = "0.22.3"'));
+  assert.ok(viteConfig.includes('version: "0.22.3"'));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
@@ -85,7 +85,7 @@ test("userscript and development metadata share version 0.22.2", () => {
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.22.2-blue"));
+  assert.ok(readme.includes("version-0.22.3-blue"));
   assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
   assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
   assert.ok(changelog.includes("## 0.17.4"));
@@ -98,7 +98,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   };
   const { validateCompatibility } = sourceFunctions(["gameBuild", "validateCompatibility"], {
     DATA: data,
-    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
+    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
     document,
   });
   assert.deepEqual(
@@ -113,7 +113,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);
@@ -937,7 +937,6 @@ test("assistant exposes the author, GitHub project, and issue feedback links", (
   assert.ok(source.includes('${t("githubProject")}'));
   assert.ok(source.includes('${t("reportIssue")}'));
   assert.ok(source.includes('target="_blank" rel="noopener noreferrer"'));
-  assert.ok(source.includes('event.target.closest("a,button,select,input")'));
 });
 
 test("collection task buttons share one consistent layout and style", () => {
@@ -1276,7 +1275,7 @@ test("task status remains visible in the native bar while settings use a dismiss
   assert.equal((source.match(/\$\{statusSummaryHtml\(\)\}/g) || []).length, 1);
   assert.ok(source.includes('class="pca-native-bar"'));
   assert.ok(source.includes('class="pca-modal-shade" data-act="collapse"'));
-  assert.ok(source.includes('role="dialog" aria-modal="${!settings.floating}"'));
+  assert.ok(source.includes('role="dialog" aria-modal="true"'));
   assert.ok(source.includes("#${PANEL_ID}:not(.collapsed) .pca-modal{display:flex}"));
   assert.ok(source.includes('data-status="mode"'));
   assert.ok(source.includes('data-status="target"'));
@@ -1291,21 +1290,37 @@ test("docked settings attach below the game top bar instead of centering", () =>
   assert.ok(dock.includes('document.querySelector(".topbar")'));
   assert.ok(dock.includes('panel.querySelector(".pca-native-bar")'));
   assert.ok(dock.includes('panel.style.setProperty("--pca-dock-top"'));
-  assert.ok(source.includes("settings.floating ? applyFloatPosition(panel) : applyDockPosition(panel)"));
+  assert.ok(source.includes("requestAnimationFrame(() => applyDockPosition(panel))"));
 });
 
-test("native assistant can opt into a draggable resizable floating window and remember its geometry", () => {
-  assert.ok(source.includes('floating: false'));
-  assert.ok(source.includes('floatPosition: null'));
-  assert.ok(source.includes('floatSize: null'));
-  assert.ok(source.includes('data-act="float"'));
-  assert.ok(source.includes('panel.classList.toggle("floating", settings.floating)'));
-  assert.ok(source.includes("#${PANEL_ID}.floating .pca-modal-shade{display:none}"));
-  assert.ok(source.includes("resize:both"));
-  assert.ok(sourceFunctionText("enableFloatDragging").includes('handle.addEventListener("pointermove"'));
-  assert.ok(sourceFunctionText("applyFloatPosition").includes("settings.floatPosition"));
-  assert.ok(sourceFunctionText("applyFloatPosition").includes("settings.floatSize"));
-  assert.ok(sourceFunctionText("observeFloatSize").includes("new ResizeObserver"));
+// 窗口尺寸必须跟页签无关：换页签、换内容都不该让面板变大变小。
+test("every tab shares one dialog size, so switching tabs never jumps the window", () => {
+  // 曾经培养页单独放宽到 780px，切过去整块面板会跟着变宽、位置也跳。
+  assert.ok(!source.includes(".training-open .pca-dialog"));
+  assert.ok(!source.includes("training-open"));
+  // 宽和高都只在 .pca-dialog 这一处定义，不带任何 tab 条件。
+  const dialogRule = /\.pca-dialog\{([^}]*)\}/.exec(source)[1];
+  assert.ok(dialogRule.includes("width:min(620px"));
+  assert.ok(dialogRule.includes("height:min("));
+  assert.ok(dialogRule.includes("display:flex"));
+  assert.ok(dialogRule.includes("overflow:hidden"));
+  // 内容多的时候由内容区自己滚，不许把窗口撑开。
+  assert.ok(sourceFunctionText("selectPanelTab").indexOf("width") === -1);
+});
+
+// 浮动窗口整套去掉：多一套可拖拽、可改尺寸的形态，就等于多一种不一致。
+test("the panel has exactly one presentation, with no floating variant", () => {
+  assert.ok(!source.includes('data-act="float"'));
+  assert.ok(!source.includes('classList.toggle("floating"'));
+  assert.ok(!source.includes(".floating .pca-dialog"));
+  assert.ok(!source.includes("floatPosition"));
+  assert.ok(!source.includes("floatSize"));
+  assert.ok(!source.includes("applyFloatPosition"));
+  assert.ok(!source.includes("enableFloatDragging"));
+  assert.ok(!source.includes("observeFloatSize"));
+  // 头部只留：语言 / 版本 / 作者 / 关闭。
+  assert.ok(!source.includes("dockWindow"));
+  assert.ok(!source.includes("floatWindow"));
 });
 
 test("local development uses vite-plugin-monkey", () => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.2
+// @version      0.22.3
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,10 +20,10 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.2";
+  const VERSION = "0.22.3";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova"];
@@ -52,7 +52,7 @@
 
   const TEXT = {
     zh: {
-      assistant: "PokéCatch 助手", auto: "跟随游戏", expand: "打开助手", collapse: "关闭", floatWindow: "浮动窗口", dockWindow: "回到顶部", progress: "进度",
+      assistant: "PokéCatch 助手", auto: "跟随游戏", expand: "打开助手", collapse: "关闭", progress: "进度",
       pushTab: "推图", collectTab: "收集", trainingTab: "培养", teamTab: "阵容", berriesTab: "果子", pensionTab: "培育屋", ugTab: "地下", raidTab: "活动", diagnosticsTab: "诊断",
       autoCandy: "糖果工厂", autoCandyOn: "每天自动配队并开跑",
       autoCandyNote: "游戏在这个页面不提供「优化」按钮，所以助手用游戏自己的属性克制标记（PC 格上的 ▲）挑 6 只，再点游戏自己的「开始挑战」。一天一次，跑完即止。",
@@ -78,6 +78,7 @@
       autoSkipBusy: "推图 / 收集任务在跑，先让路",
       autoSkipBattle: "战斗进行中，等这一场打完",
       autoSkipPension: "没有要孵的蛋，也不用喂果",
+      pensionWaiting: "最快一颗还要 {n} 分钟到点",
       autoSkipUnderground: "今天次数用完了，或槽位都在跑",
       ugTitle: "地下通道情报", ugLocked: "地下通道在拿到「森林徽章」后开放，先推剧情。",
       ugToday: "今日剩余", ugSlots: "槽位占用", ugBest: "最深层数", ugGeodes: "晶洞存量",
@@ -148,7 +149,7 @@
       waitingRoamers: "等待神兽出现或固定地点解锁", paused: "暂停", working: "操作中", cumulative: "累计", suggestion: "建议", game: "游戏", data: "数据",
     },
     en: {
-      assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", floatWindow: "Float window", dockWindow: "Dock to top", progress: "Progress",
+      assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", progress: "Progress",
       pushTab: "Story", collectTab: "Collect", trainingTab: "Training", teamTab: "Team", berriesTab: "Berries", pensionTab: "Day Care", ugTab: "Underground", raidTab: "Events", diagnosticsTab: "Diagnostics",
       autoCandy: "Candy Factory", autoCandyOn: "Pick a team and start the run every day",
       autoCandyNote: "The game hides its Optimise button here, so the assistant uses the game's own type-effectiveness marks (the ▲ on PC tiles) to pick 6, then taps the game's own Start button. One run a day.",
@@ -174,6 +175,7 @@
       autoSkipBusy: "Story / collect task is running, staying out of the way",
       autoSkipBattle: "Battle in progress, waiting for it to end",
       autoSkipPension: "No egg ready and no berry worth feeding",
+      pensionWaiting: "next egg ready in {n} min",
       autoSkipUnderground: "No runs left today, or every bay is busy",
       ugTitle: "Underground intel", ugLocked: "The Underground opens with the Forest badge. Continue the story first.",
       ugToday: "Runs left", ugSlots: "Slots used", ugBest: "Deepest floor", ugGeodes: "Geodes",
@@ -247,9 +249,6 @@
 
   const DEFAULT_SETTINGS = {
     collapsed: true,
-    floating: false,
-    floatPosition: null,
-    floatSize: null,
     language: "auto",
     activeTab: "push",
     lockTeam5: false,
@@ -328,8 +327,9 @@
     specialEntryBlocks: new Map(),
     specialFight: null,
     lastAutomatedActionAt: 0,
-    floatResizeBound: false,
-    floatSizeObserver: null,
+    tickId: 0,
+    resCache: null,
+    dockResizeBound: false,
     duplicateKeep: null,
     collectionQueue: [],
     collectionQueueSignature: "",
@@ -2344,7 +2344,15 @@
       );
       const emptySlot = document.querySelector("#team-slots .slot.empty");
       await dragPokemon(card, emptySlot, `将${species(mon.id)?.n || mon.id}加入队伍`);
-      await waitFor(() => readSave().team.includes(uid), { label: "加入队伍" });
+      // 游戏落盘有延迟，6 秒不够用（真机日志里反复出现「等待加入队伍超时」）。
+      // 超时先补拖一次，再给一轮更长的等待，别直接判整队失败。
+      try {
+        await waitFor(() => readSave().team.includes(uid), { label: "加入队伍", timeout: 10_000 });
+      } catch {
+        const retrySlot = document.querySelector("#team-slots .slot.empty");
+        if (retrySlot) await dragPokemon(card, retrySlot, `补一次：${species(mon.id)?.n || mon.id}入队`);
+        await waitFor(() => readSave().team.includes(uid), { label: "加入队伍", timeout: 10_000 });
+      }
     }
 
     current = [...readSave().team];
@@ -2454,7 +2462,12 @@
   async function setBuddyThroughGame(mon) {
     const { card, search, quickPacing } = await revealPokemonCard(mon);
     await pacedClick(card, `${species(mon.id)?.n || mon.id}${language() === "en" ? " details" : "详情"}`, quickPacing);
-    const detail = await waitFor(() => document.querySelector(".dexcard.v2"), { label: language() === "en" ? "Pokemon details" : "宝可梦详情" });
+    // 页面上可能同时挂着好几张 .dexcard.v2（图鉴/收藏/队伍页都会渲染），
+    // 只等 .dexcard.v2 会抓到别人的卡，然后在里面找不到伙伴按钮。
+    const detail = await waitFor(() => {
+      const cards = [...document.querySelectorAll(".dexcard.v2")];
+      return cards.find((node) => node.querySelector(".dc-buddy")) || null;
+    }, { label: language() === "en" ? "Pokemon details" : "宝可梦详情" });
     try {
       const toggle = detail.querySelector(".dc-buddy");
       if (!toggle) throw new Error("宝可梦详情中缺少伙伴按钮");
@@ -4729,7 +4742,11 @@
     if (Date.now() - runtime.lastBerryCheckAt < 5_000) return;
     runtime.lastBerryCheckAt = Date.now();
     for (const choice of berryUseCandidates(save)) {
-      const button = document.querySelector(`#bag-panel .bag-cell[data-k="${choice.key}"]`);
+      // 背包面板可能是收起的，或者刚切完页还没渲染完 —— 给它一点时间再判死刑。
+      const button = await waitFor(
+        () => document.querySelector(`#bag-panel .bag-cell[data-k="${choice.key}"]`),
+        { label: `${berryLabel(choice.info)}按钮`, timeout: 2_000 },
+      ).catch(() => null);
       if (!button) {
         log(`${language() === "en" ? "Enabled" : "已启用"}${language() === "en" ? ` ${berryLabel(choice.info)}, but its page button is unavailable` : `${berryLabel(choice.info)}，但页面没有对应按钮`}`, "error");
         continue;
@@ -4766,6 +4783,7 @@
   }
 
   async function tick() {
+    runtime.tickId = (runtime.tickId || 0) + 1;
     if (runtime.busy) {
       try { await captureDebugState(readSave()); } catch (error) { log(`调试状态采集失败：${error.message}`, "error"); }
       renderStatus();
@@ -5189,9 +5207,18 @@
     return Math.min(1, base * (berry ? EGG_RULES.shinyBerryMult : 1));
   }
 
+  // 这个函数每 tick 要被调好几次（清单、计划、预测），每次都要遍历全部 resident。
+  // 720 多只 × 每 900ms × 3~5 次 = 肉眼可见的掉帧，所以按 tick 缓存一次结果。
   function pensionResidents(save) {
     const list = Array.isArray(save?.pension?.mons) ? save.pension.mons : [];
-    return list.map((entry, index) => {
+    // 测试是把这个函数单独拎出来跑的，那里没有 runtime，所以缓存要能整段跳过。
+    const store = typeof runtime === "object" && runtime ? runtime : null;
+    const cacheKey = store
+      ? [store.tickId || 0, list.length,
+        save?.pension?.eggs?.length || 0, save?.pension?.bx || 0, save?.adv?.chapter || 0].join("|")
+      : "";
+    if (cacheKey && store.resCache?.key === cacheKey) return store.resCache.value;
+    const value = list.map((entry, index) => {
       const mon = entry?.mon || entry || {};
       const id = Number(mon.id);
       const stage = eggStage(id);
@@ -5216,6 +5243,8 @@
         lays: !isDitto && !noEgg && (lucky || (!flags.g && !flags.m)),
       };
     });
+    if (cacheKey) store.resCache = { key: cacheKey, value };
+    return value;
   }
 
   function pensionLaid(save) {
@@ -5987,11 +6016,11 @@
   // 糖果工厂唯一的「推荐」来源：游戏自己算好的属性克制标记。
   // EventTeam 里 je(edge) 会给克制今日属性的格子加 .eff-up，我们只认这个类。
   // 没有标记（等级还够不着 cap）时才退回按等级排序。
+  // 注意：克制标记通常只有一两只有，不能「有就只用克制的」—— 队伍要凑满 6 只，
+  // 所以克制的一律排前面，剩下的按等级补齐（真机上曾经只配了 1 只就是这个原因）。
   function candyCandidates() {
     const cells = [...document.querySelectorAll(EVT_PC_CELL)];
-    const edge = cells.filter((cell) => cell.classList.contains("eff-up"));
-    const pool = edge.length ? edge : cells;
-    return pool
+    return cells
       .map((cell) => ({ cell, level: evtCellLevel(cell), edge: cell.classList.contains("eff-up") }))
       .sort((a, b) => (b.edge - a.edge) || (b.level - a.level));
   }
@@ -6377,13 +6406,15 @@
     const incubator = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
     const ready = incubator.filter((egg) => Number(egg?.hatchAt) && Number(egg.hatchAt) <= now);
     const capacity = Math.max(1, Math.min(4, Number(save?.pension?.open?.eggs) || incubator.length || 1));
-    const hasDitto = pensionResidents(save).some((resident) => resident.isDitto);
+    // 百变怪直接在父母名单里找 id，不用为此把 720 只全建一遍。
+    const hasDitto = (save?.pension?.mons || []).some((entry) => Number((entry?.mon || entry || {}).id) === EGG_RULES.dittoId);
     const berried = Math.max(0, Number(save?.pension?.bx) || 0);
 
     // 靛莓果：只在「不吃果是普通、吃一颗就变闪」的那一颗上喂，
     // 这样每一颗库存都花在能翻盘的位置。
+    // 预测要遍历全池，孵化栏空着的时候没有对象可喂，先别算。
     let shinyBerry = false;
-    if (hasDitto && berried < 4 && Number(save?.items?.["belue-berry"] || 0) > 0) {
+    if (hasDitto && incubator.length > 0 && berried < 4 && Number(save?.items?.["belue-berry"] || 0) > 0) {
       const base = pensionForecast(save, 2);
       const boosted = pensionForecast(save, 2, null, 1);
       const head = base.eggs[0];
@@ -6535,21 +6566,43 @@
     const blocOn = Boolean(settings.autoBloc);
     if (!pensionOn && !ugWork && !candyOn && !blocOn) return autoSkip("");
 
-    // 推图 / 收集 / 神兽在跑的时候不动手：两边都要抢屏幕，会互相踩。
-    if (runtime.mode !== "idle") return autoSkip(t("autoSkipBusy"));
+    // 推图 / 收集 / 神兽在跑的时候，一般不抢屏幕。但培育屋是唯一有硬时效的一条：
+    // 蛋到点了就占着孵化栏，越晚孵越亏，而且它只是点两下再切回来。
+    // 所以推图期间只放培育屋过去，其余每日任务继续让路。
+    const busyMode = runtime.mode !== "idle";
+    if (busyMode) {
+      if (pensionOn && Date.now() >= autoReadyAt("pension")) {
+        const plan = pensionAutoPlan(save);
+        if (plan.hatch) {
+          const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()), { ok: 60_000 });
+          if (done) return true;
+        }
+      }
+      return autoSkip(t("autoSkipBusy"));
+    }
     // 只在真打起来的时候让路；每日团体战这类"事件在进行中"只是背景推进，不占视图。
     if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
 
     const now = Date.now();
     // ① 培育屋先走：蛋到点了是最有时效的一件事。
+    // 主动切页面只为了「蛋到点」和「靛莓果能翻盘」这两种有硬收益的事；
+    // 单纯喂普通果不主动切页（进去时顺手喂），否则会变成每分把钟就往培育屋跑一趟。
     if (pensionOn && now >= autoReadyAt("pension")) {
       const plan = pensionAutoPlan(save);
-      if (plan.hatch || plan.shinyBerry || plan.berry) {
-        const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()));
+      if (plan.hatch || plan.shinyBerry) {
+        const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()), { ok: 60_000 });
         if (done) return true;
       } else {
         runtime.autoSkip = "";
-        autoNote("pension", t("autoSkipPension"));
+        // 卡片上直接写「还有几分钟到点」，这样不用点进培育屋确认。
+        const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
+        const soonest = eggs
+          .map((egg) => Number(egg?.hatchAt) || 0)
+          .filter((at) => at > now)
+          .sort((a, b) => a - b)[0];
+        autoNote("pension", soonest
+          ? t("pensionWaiting").replace("{n}", Math.max(1, Math.ceil((soonest - now) / 60_000)))
+          : t("autoSkipPension"));
       }
     }
     // ② 糖果 / 方块：一天各一次，早做早拿收益，排在会反复跑的地下前面。
@@ -6596,8 +6649,8 @@
       #${PANEL_ID} *{box-sizing:border-box}#${PANEL_ID} button,#${PANEL_ID} select,#${PANEL_ID} input{font:inherit}
       .pca-native-bar{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto auto;align-items:center;gap:8px;width:100%;height:44px;padding:0 10px;border:2px solid #e3e8f0;border-radius:12px;background:#ffffff;color:#1f2430;cursor:pointer;transition:border-color .15s,background .15s}.pca-native-bar:hover{border-color:#cfd6e4;background:#eef3ff}.pca-native-brand{font-weight:700;white-space:nowrap}.pca-native-item{min-width:0;color:#6b7488;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pca-native-item b{color:#1f2430;margin-left:4px}.pca-native-open{color:#6b7488;font-size:12px;white-space:nowrap}
       .pca-modal{display:none;position:fixed;inset:0;z-index:2147483646;align-items:flex-start;justify-content:center;padding:var(--pca-dock-top,12px) 24px 12px}.pca-modal-shade{position:absolute;inset:0;border:0;background:#1f24301f;cursor:default}.pca-dialog{position:relative;width:min(620px,calc(100vw - 32px));height:min(calc(100vh - var(--pca-dock-top,12px) - 12px),640px);max-height:min(calc(100vh - var(--pca-dock-top,12px) - 12px),760px);display:flex;flex-direction:column;background:#ffffff;border:1px solid #cfd6e4;border-radius:14px;box-shadow:0 20px 60px #00000014;overflow:hidden}#${PANEL_ID}:not(.collapsed) .pca-modal{display:flex}
-      #${PANEL_ID}.floating .pca-modal{pointer-events:none;padding:0}#${PANEL_ID}.floating .pca-modal-shade{display:none}#${PANEL_ID}.floating .pca-dialog{position:fixed;pointer-events:auto;resize:both;height:auto;min-width:min(360px,calc(100vw - 24px));min-height:min(240px,calc(100vh - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px)}#${PANEL_ID}.floating .pca-head{cursor:move;touch-action:none}
-      .pca-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#ffffff;border-bottom:1px solid #e3e8f0;user-select:none}.pca-head b{flex:1}.pca-head button{cursor:pointer}.pca-ver{color:#8a93a6;font-size:11px}.pca-project-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid #cfd6e4;border-radius:8px;color:#2b3242;background:#ffffff;text-decoration:none}.pca-project-icon:hover{background:#eef3ff}.pca-project-icon svg{width:17px;height:17px;fill:currentColor}.pca-link-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+
+      .pca-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#ffffff;border-bottom:1px solid #e3e8f0;user-select:none}.pca-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pca-head button{cursor:pointer}.pca-head .pca-select{flex:0 0 auto;max-width:34vw}.pca-ver{color:#8a93a6;font-size:11px}.pca-project-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid #cfd6e4;border-radius:8px;color:#2b3242;background:#ffffff;text-decoration:none}.pca-project-icon:hover{background:#eef3ff}.pca-project-icon svg{width:17px;height:17px;fill:currentColor}.pca-link-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
       .pca-body{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0}.pca-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;padding:8px 12px;background:#f5f7fb;border-bottom:1px solid #e3e8f0}.pca-summary span{color:#6b7488;min-width:0}.pca-summary b{color:#1f2430;margin-left:5px}.pca-summary-main{display:contents}.pca-summary-extra{display:contents}
       .pca-tabs{display:flex;overflow-x:auto;background:#f5f7fb;border-bottom:1px solid #e3e8f0;padding:0 6px}.pca-tab{flex:0 0 auto;border:0;border-bottom:2px solid transparent;background:transparent;color:#7a8399;padding:9px 8px;cursor:pointer}.pca-tab:hover{color:#2b3242}.pca-tab.active{color:#1f2430;border-bottom-color:#3b6fe0;background:#eef3ff}
       .pca-tabpanel{display:none;padding:10px 12px;min-height:0}
@@ -6641,19 +6694,19 @@
       .pca-ug-pick{color:#9a6b00}
       .pca-input{width:72px;padding:3px 6px;border-radius:5px;border:1px solid #dfe4ee;background:#f7f9fc;color:#2b3242;font-size:12px;font-family:inherit}
       .pca-region-list{flex-wrap:wrap}
-      #${PANEL_ID}.training-open .pca-dialog{width:min(780px,calc(100vw - 32px))}.pca-training-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:5px;max-height:38vh;overflow:auto;margin:8px 0}.pca-training-mon{display:flex;align-items:flex-start;gap:6px;padding:7px;background:#f7f9fc;border:1px solid #dfe4ee;border-radius:8px;cursor:pointer}.pca-training-mon:has(input:checked){border-color:#3b6fe0;background:#dfe8ff}.pca-training-mon.unavailable{opacity:.65}.pca-training-mon small{display:block;color:#59617a;font-size:11px;margin-top:3px}.pca-training-min{width:82px}
+      .pca-training-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:5px;max-height:38vh;overflow:auto;margin:8px 0}.pca-training-mon{display:flex;align-items:flex-start;gap:6px;padding:7px;background:#f7f9fc;border:1px solid #dfe4ee;border-radius:8px;cursor:pointer}.pca-training-mon:has(input:checked){border-color:#3b6fe0;background:#dfe8ff}.pca-training-mon.unavailable{opacity:.65}.pca-training-mon small{display:block;color:#59617a;font-size:11px;margin-top:3px}.pca-training-min{width:82px}
       @media(max-width:900px){.pca-native-brand{display:none}.pca-native-bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto}}
-      @media(max-width:640px){.topbar .tb-sep.pca-host{flex:0 1 auto}.pca-native-bar{grid-template-columns:minmax(0,1fr) auto;max-width:210px}.pca-native-target,.pca-native-progress{display:none}.pca-native-open{font-size:0}.pca-native-open:after{content:"⚙";font-size:16px}.pca-modal{padding:var(--pca-dock-top,10px) 10px 10px}.pca-dialog,#${PANEL_ID}.training-open .pca-dialog{width:calc(100vw - 20px);max-height:calc(100vh - var(--pca-dock-top,10px) - 10px)}}
+      @media(max-width:640px){.topbar .tb-sep.pca-host{flex:0 1 auto}.pca-native-bar{grid-template-columns:minmax(0,1fr) auto;max-width:210px}.pca-native-target,.pca-native-progress{display:none}.pca-native-open{font-size:0}.pca-native-open:after{content:"⚙";font-size:16px}.pca-modal{padding:var(--pca-dock-top,10px) 10px 10px}.pca-dialog{width:calc(100vw - 20px);max-height:calc(100vh - var(--pca-dock-top,10px) - 10px)}}
     `;
     document.head.append(style);
 
     const panel = document.createElement("section");
     panel.id = PANEL_ID;
-    panel.className = `${settings.collapsed ? "collapsed" : ""}${settings.floating ? " floating" : ""}${settings.activeTab === "training" ? " training-open" : ""}`;
+    panel.className = `${settings.collapsed ? "collapsed" : ""}`;
     panel.innerHTML = `
       <button type="button" class="pca-native-bar" data-act="collapse" aria-expanded="${!settings.collapsed}" aria-label="${t("expand")}"><span class="pca-native-brand">PokéCatch</span><span class="pca-native-item">${t("task")}<b data-status="mode">${t("idle")}</b></span><span class="pca-native-item pca-native-target">${t("target")}<b data-status="target">—</b></span><span class="pca-native-item pca-native-progress">${t("progress")}<b data-status="attempts">0</b></span><span class="pca-native-open">${t("expand")}</span></button>
-      <div class="pca-modal"><button type="button" class="pca-modal-shade" data-act="collapse" aria-label="${t("collapse")}"></button><section class="pca-dialog" role="dialog" aria-modal="${!settings.floating}" aria-label="${t("assistant")}">
-      <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver">v${VERSION}</span><a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="${t("author")}: stdAri · GitHub" aria-label="${t("author")}: stdAri · GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="float">${settings.floating ? t("dockWindow") : t("floatWindow")}</button><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
+      <div class="pca-modal"><button type="button" class="pca-modal-shade" data-act="collapse" aria-label="${t("collapse")}"></button><section class="pca-dialog" role="dialog" aria-modal="true" aria-label="${t("assistant")}">
+      <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver">v${VERSION}</span><a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="${t("author")}: stdAri · GitHub" aria-label="${t("author")}: stdAri · GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
           ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
@@ -6783,9 +6836,6 @@
     host.classList.add("pca-host");
     host.append(panel);
     applyDockPosition(panel);
-    applyFloatPosition(panel);
-    enableFloatDragging(panel);
-    observeFloatSize(panel);
 
     panel.addEventListener("click", (event) => {
       const tab = event.target.closest("[data-tab]")?.dataset.tab;
@@ -6803,21 +6853,7 @@
         saveSettings();
         panel.classList.toggle("collapsed", settings.collapsed);
         panel.querySelector(".pca-native-bar")?.setAttribute("aria-expanded", String(!settings.collapsed));
-        if (!settings.collapsed) requestAnimationFrame(() => settings.floating ? applyFloatPosition(panel) : applyDockPosition(panel));
-      } else if (action === "float") {
-        const dialog = panel.querySelector(".pca-dialog");
-        if (!settings.floating && dialog) {
-          const rect = dialog.getBoundingClientRect();
-          settings.floatPosition = { left: Math.round(rect.left), top: Math.round(rect.top) };
-          settings.floatSize = { width: Math.round(rect.width), height: Math.round(rect.height) };
-        }
-        settings.floating = !settings.floating;
-        saveSettings();
-        panel.classList.toggle("floating", settings.floating);
-        dialog?.setAttribute("aria-modal", String(!settings.floating));
-        event.target.textContent = settings.floating ? t("dockWindow") : t("floatWindow");
-        if (!settings.floating) applyDockPosition(panel);
-        applyFloatPosition(panel);
+        if (!settings.collapsed) requestAnimationFrame(() => applyDockPosition(panel));
       } else if (action === "push") startMode("push");
       else if (action === "collect") startMode("collect");
       else if (action === "roaming") startMode("roaming");
@@ -6983,14 +7019,12 @@
     if (settings.activeTab === "training") renderCandidatePool();
     if (settings.activeTab === "pension") renderPensionPanel();
     if (settings.activeTab === "underground") renderUndergroundPanel();
-    if (!runtime.floatResizeBound) {
+    if (!runtime.dockResizeBound) {
       window.addEventListener("resize", () => {
         const current = document.getElementById(PANEL_ID);
-        if (!current) return;
-        if (current.classList.contains("floating")) applyFloatPosition(current);
-        else applyDockPosition(current);
+        if (current) applyDockPosition(current);
       });
-      runtime.floatResizeBound = true;
+      runtime.dockResizeBound = true;
     }
   }
 
@@ -7003,18 +7037,15 @@
     if (!allowed.has(tab)) return;
     settings.activeTab = tab;
     saveSettings();
-    panel.classList.toggle("training-open", tab === "training");
     panel.querySelectorAll("[data-tab]").forEach((button) => {
       const active = button.dataset.tab === tab;
       button.classList.toggle("active", active);
       button.setAttribute("aria-selected", String(active));
     });
     panel.querySelectorAll("[data-tabpanel]").forEach((tabpanel) => tabpanel.classList.toggle("active", tabpanel.dataset.tabpanel === tab));
-    if (settings.floating) requestAnimationFrame(() => applyFloatPosition(panel));
   }
 
   function applyDockPosition(panel) {
-    if (settings.floating) return;
     const topbar = document.querySelector(".topbar");
     const nativeBar = panel.querySelector(".pca-native-bar");
     const anchorBottom = Math.max(
@@ -7023,86 +7054,6 @@
     );
     const top = Math.max(8, Math.min(Math.round(anchorBottom + 8), window.innerHeight - 120));
     panel.style.setProperty("--pca-dock-top", `${top}px`);
-  }
-
-  function applyFloatPosition(panel) {
-    const dialog = panel.querySelector(".pca-dialog");
-    if (!dialog) return;
-    if (!settings.floating) {
-      dialog.style.left = "";
-      dialog.style.top = "";
-      dialog.style.width = "";
-      dialog.style.height = "";
-      return;
-    }
-    const initialRect = dialog.getBoundingClientRect();
-    const minWidth = Math.min(360, window.innerWidth - 24);
-    const minHeight = Math.min(240, window.innerHeight - 24);
-    const width = Math.max(minWidth, Math.min(Number(settings.floatSize?.width) || initialRect.width || (settings.activeTab === "training" ? 780 : 620), window.innerWidth - 24));
-    const height = Math.max(minHeight, Math.min(Number(settings.floatSize?.height) || initialRect.height || 760, window.innerHeight - 24));
-    dialog.style.width = `${Math.round(width)}px`;
-    dialog.style.height = `${Math.round(height)}px`;
-    const requested = settings.floatPosition || { left: window.innerWidth - width - 14, top: 14 };
-    const left = Math.max(0, Math.min(Number(requested.left) || 0, window.innerWidth - width));
-    const top = Math.max(0, Math.min(Number(requested.top) || 0, window.innerHeight - height));
-    dialog.style.left = `${Math.round(left)}px`;
-    dialog.style.top = `${Math.round(top)}px`;
-    settings.floatPosition = { left: Math.round(left), top: Math.round(top) };
-    settings.floatSize = { width: Math.round(width), height: Math.round(height) };
-    saveSettings();
-  }
-
-  function observeFloatSize(panel) {
-    runtime.floatSizeObserver?.disconnect();
-    const dialog = panel.querySelector(".pca-dialog");
-    if (!dialog || typeof ResizeObserver !== "function") return;
-    runtime.floatSizeObserver = new ResizeObserver(() => {
-      if (!settings.floating || settings.collapsed) return;
-      const rect = dialog.getBoundingClientRect();
-      const width = Math.round(rect.width);
-      const height = Math.round(rect.height);
-      if (width <= 0 || height <= 0) return;
-      settings.floatSize = { width, height };
-      settings.floatPosition = {
-        left: Math.round(Math.max(0, Math.min(rect.left, window.innerWidth - width))),
-        top: Math.round(Math.max(0, Math.min(rect.top, window.innerHeight - height))),
-      };
-      dialog.style.left = `${settings.floatPosition.left}px`;
-      dialog.style.top = `${settings.floatPosition.top}px`;
-      saveSettings();
-    });
-    runtime.floatSizeObserver.observe(dialog);
-  }
-
-  function enableFloatDragging(panel) {
-    const handle = panel.querySelector(".pca-head");
-    const dialog = panel.querySelector(".pca-dialog");
-    if (!handle || !dialog) return;
-    let drag = null;
-    handle.addEventListener("pointerdown", (event) => {
-      if (!settings.floating || event.button !== 0 || event.target.closest("a,button,select,input")) return;
-      const rect = dialog.getBoundingClientRect();
-      drag = { pointerId: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
-      handle.setPointerCapture(event.pointerId);
-      event.preventDefault();
-    });
-    handle.addEventListener("pointermove", (event) => {
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      const left = Math.max(0, Math.min(event.clientX - drag.dx, window.innerWidth - dialog.offsetWidth));
-      const top = Math.max(0, Math.min(event.clientY - drag.dy, window.innerHeight - dialog.offsetHeight));
-      dialog.style.left = `${Math.round(left)}px`;
-      dialog.style.top = `${Math.round(top)}px`;
-    });
-    const finish = (event) => {
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      drag = null;
-      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
-      const rect = dialog.getBoundingClientRect();
-      settings.floatPosition = { left: Math.round(rect.left), top: Math.round(rect.top) };
-      saveSettings();
-    };
-    handle.addEventListener("pointerup", finish);
-    handle.addEventListener("pointercancel", finish);
   }
 
   async function regenerateTeam() {

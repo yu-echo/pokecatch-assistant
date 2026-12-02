@@ -201,7 +201,10 @@ test("automation wires into the main loop and stays off by default", () => {
     template.indexOf("  function autoReadyAt("),
     template.indexOf("  function renderPanel("),
   );
-  assert.ok(autoBlock.includes('if (runtime.mode !== "idle") return autoSkip(t("autoSkipBusy"));'), "must not fight the push/collect tasks");
+  // 推图 / 收集在跑时仍然让路，但培育屋例外：蛋到点有硬时效，只点两下就切回来。
+  assert.ok(autoBlock.includes("const busyMode = runtime.mode !== \"idle\";"), "must not fight the push/collect tasks");
+  assert.ok(autoBlock.includes('return autoSkip(t("autoSkipBusy"));'), "busy mode must still skip everything else");
+  assert.ok(autoBlock.indexOf("busyMode") < autoBlock.indexOf("autoSkipBusy"), "the pension exception must sit inside the busy branch");
   // 每个功能各有冷却线，谁也不堵谁
   assert.ok(autoBlock.includes('autoReadyAt("pension")'));
   assert.ok(autoBlock.includes('autoReadyAt("underground")'));
@@ -212,7 +215,7 @@ test("automation wires into the main loop and stays off by default", () => {
   assert.ok(autoBlock.includes('autoRun("pension", t("autoPension")'));
 });
 
-// 这些选择器是对着游戏包 app.f0f2fa4e23.js 逐个核过的，改这里等于改游戏契约。
+// 这些选择器是对着游戏包 app.f382fb907a.js 逐个核过的，改这里等于改游戏契约。
 // 写死一份，免得以后"顺手重构"把 class 名 / 事件绑法换掉，实机静默失效。
 test("automation selectors still mirror the game's own markup", () => {
   const contracts = [
