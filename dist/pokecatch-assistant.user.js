@@ -4490,6 +4490,11 @@
           const avg = (total / planMons.length).toFixed(1);
           log(`${name}：${detail}，先派这套上场练级（平均 Lv.${avg}，上限 Lv.${cap}）。每赢一场全队吃经验，等级一变就重新校验阵容`);
         }
+      } else if (runtime.deadEnd !== `empty:${frontier}`) {
+        // 连一套都挑不出来（候选池条件太严、或第五队成员都不在箱子里）——
+        // 这也是一种"看着像卡了"，直接说。
+        runtime.deadEnd = `empty:${frontier}`;
+        log(`${name}：候选池里没有能出战的宝可梦，先检查候选条件或锁定第五队`, "error");
       }
     } else {
       runtime.deadEnd = "";
