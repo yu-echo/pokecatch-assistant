@@ -333,8 +333,11 @@ test("the events screen leans on the game's own judgement wherever it exists", (
   );
   assert.ok(manager.includes('autoRun("candy"'), "candy runs through the shared cooldown helper");
   assert.ok(manager.includes('autoRun("bloc"'), "bloc runs through the shared cooldown helper");
-  const candyAt = manager.indexOf('autoReadyAt("candy")');
-  const ugAt = manager.indexOf('autoReadyAt("underground")');
+  // 顺序只看「空闲那一支」：推图期间只放培育屋和地下（地下是练级来源），
+  // 糖果 / 方块是一次性的，照旧让路，所以它们的先后关系在 busy 分支里不适用。
+  const idlePath = manager.slice(manager.indexOf("// ① 培育屋先走"));
+  const candyAt = idlePath.indexOf('autoReadyAt("candy")');
+  const ugAt = idlePath.indexOf('autoReadyAt("underground")');
   assert.ok(candyAt > 0 && ugAt > candyAt, "one-shot dailies must run before the repeating underground loop");
   // 一天只做一次：靠本地日期标记，而不是反复读按钮文字。
   assert.ok(template.includes("settings.candyRunDay === ugParisDay()"));
@@ -522,9 +525,31 @@ test("a team that failed validation is retried as soon as the roster changes", (
     "must clear the target only when the last attempt was rejected",
   );
 
-  // 死胡同要说出来，而且只讲一次。
-  assert.ok(block.includes("runtime.sideNote !== `dead:${frontier}`"), "must explain the dead end once per chapter");
+  // 死胡同要说出来，而且只讲一次。去重不能用 sideNote —— 那个字段每 tick 会被清掉，
+  // 真机上就变成了三分钟刷十二条（0.22.7 的线上事故）。
+  assert.ok(block.includes("runtime.deadEnd !== `dead:${frontier}`"), "must explain the dead end once per chapter");
+  assert.ok(block.includes("runtime.deadEnd = `dead:${frontier}`"), "must remember it was already said");
+  assert.ok(!block.includes("runtime.sideNote"), "sideNote is cleared every tick and must not be used for this");
   assert.ok(block.includes("sim.failedAt"), "must name the node the simulation died on");
+});
+
+// 地下通道是练级的主要来源。队伍打不过时，唯一能翻盘的路就是靠它喂经验 ——
+// 所以推图期间不能把它挡死，否则等级永远不动、模拟永远不过，彻底锁死。
+test("the underground keeps levelling the team while the story is pushing", () => {
+  const start = template.indexOf("  async function manageDailyAuto(");
+  const block = template.slice(start, template.indexOf("    // 只在真打起来的时候让路"));
+
+  assert.ok(block.includes("const busyMode = runtime.mode !== \"idle\";"));
+  // 推图期间必须放行地下通道（派单 / 收菜 / 买槽位）。
+  assert.ok(block.includes('autoRun("underground"'), "the XP source must not be blocked while pushing");
+  // 但仍然只在"有得干"时才切页面，别每 tick 都往地下跑一趟。
+  assert.ok(block.includes("ugWork.ready || ugWork.dispatch || ugWork.buy"));
+  // 真打起来的时候一律让路：切视图会把这一场打断。
+  const battleAt = block.indexOf("save?.adv?.battle || save?.adv?.pending");
+  const ugAt = block.indexOf('autoRun("underground"');
+  assert.ok(battleAt > 0 && battleAt < ugAt, "a live battle must win over dispatching");
+  // 培育屋仍然优先于地下：蛋到点是最有时效的。
+  assert.ok(block.indexOf("pensionAutoPlan") < ugAt, "the egg timer still goes first");
 });
 
 

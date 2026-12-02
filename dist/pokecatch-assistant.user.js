@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.7
+// @version      0.22.8
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.7";
+  const VERSION = "0.22.8";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -352,6 +352,7 @@
     fxHold: 0,
     fxWarned: "",
     sideNote: "",
+    deadEnd: "",
     teamSig: "",
     dockResizeBound: false,
     duplicateKeep: null,
@@ -4413,14 +4414,17 @@
     // 没通过整章校验时，往下就只剩"数死亡次数"这条路；而真正能重配的那条
     // 又被等级门槛（我方最低等级不低于对手）挡着。等级不够时它永远不触发，
     // 面板上于是彻底安静。把这是个死胡同说明白，别让人对着空白猜。
+    // 去重用单独的字段：sideNote 每 tick 会被清掉，用它去重会变成每 tick 刷一条。
     if (String(runtime.teamStatus || "").startsWith("未应用")) {
       const name = chapter(frontier)?.name || `章节${frontier}`;
-      if (runtime.sideNote !== `dead:${frontier}`) {
-        runtime.sideNote = `dead:${frontier}`;
+      if (runtime.deadEnd !== `dead:${frontier}`) {
+        runtime.deadEnd = `dead:${frontier}`;
         const sim = runtime.teamPlan?.simulation;
         const detail = sim ? `（模拟在${sim.failedAt || "某节点"}失败，走完 ${sim.completed}/${sim.total}）` : "";
-        log(`${name}：候选里没有能通过整章校验的阵容${detail}，助手不会自动换队。换个队伍等级/成员后会自动重算；也可以自己把第五队配强`, "error");
+        log(`${name}：候选里没有能通过整章校验的阵容${detail}。地下通道继续练级，等级一变会自动重算换队；也可以自己把第五队配强`, "error");
       }
+    } else {
+      runtime.deadEnd = "";
     }
 
     const deaths = Number(save.adv.deaths?.[frontier] || 0);
@@ -6833,17 +6837,24 @@
     const blocOn = Boolean(settings.autoBloc);
     if (!pensionOn && !ugWork && !candyOn && !blocOn) return autoSkip("");
 
-    // 推图 / 收集 / 神兽在跑的时候，一般不抢屏幕。但培育屋是唯一有硬时效的一条：
-    // 蛋到点了就占着孵化栏，越晚孵越亏，而且它只是点两下再切回来。
-    // 所以推图期间只放培育屋过去，其余每日任务继续让路。
+    // 推图 / 收集 / 神兽在跑的时候，一般不抢屏幕。但有两类必须放行：
+    //  - 培育屋：蛋到点就占着孵化栏，越晚孵越亏，而且它只是点两下再切回来；
+    //  - 地下通道：它是练级的主要来源。队伍打不过时唯一的出路就是靠它喂经验，
+    //    等级一变 pushTick 就会重算阵容 —— 挡掉它等于永远没有翻盘的机会。
+    // 真打起来的时候仍然一律让路，否则切视图会把这一场打断。
     const busyMode = runtime.mode !== "idle";
     if (busyMode) {
+      if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
       if (pensionOn && Date.now() >= autoReadyAt("pension")) {
         const plan = pensionAutoPlan(save);
         if (plan.hatch) {
           const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()), { ok: 60_000 });
           if (done) return true;
         }
+      }
+      if (ugWork && Date.now() >= autoReadyAt("underground") && (ugWork.ready || ugWork.dispatch || ugWork.buy)) {
+        const done = await autoRun("underground", t("autoUnderground"), () => undergroundAutoTick(readSave()), { ok: 90_000 });
+        if (done) return true;
       }
       return autoSkip(t("autoSkipBusy"));
     }
