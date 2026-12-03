@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.14
+// @version      0.22.15
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.14";
+  const VERSION = "0.22.15";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -2402,13 +2402,19 @@
     let save = null;
     try { save = readSave(); } catch { /* ignore */ }
     if (save) recordDebugDecision(plan, save, reason);
+    // 没过不代表白打：队里还有没顶到上限的，撞一次就涨一次经验（联盟 ×2.0~2.4）。
+    // 这种情况按普通信息记，别拿红字吓人；只有全员顶上限才是真卡住。
+    const capInfo = save ? teamBelowCap(save, plan.mons) : null;
+    const growing = Boolean(capInfo && capInfo.below > 0);
     if (plan.simulation) {
       const result = plan.simulation.clear
         ? `${
           plan.reused ? "沿用上次通过整章校验的阵容" : "整章确定性模拟通过"
         }，剩余生命 ${(plan.simulation.remainingHp * 100).toFixed(0)}%`
-        : `整章确定性模拟在${plan.simulation.failedAt || "未知节点"}失败，完成 ${plan.simulation.completed}/${plan.simulation.total}`;
-      log(result, plan.simulation.clear ? "info" : "error");
+        : `整章确定性模拟在${plan.simulation.failedAt || "未知节点"}失败，完成 ${plan.simulation.completed}/${plan.simulation.total}${
+          growing ? `（队里还有 ${capInfo.below} 只没到本地区上限 Lv.${capInfo.cap}）` : ""
+        }`;
+      log(result, plan.simulation.clear || growing ? "info" : "error");
     }
     renderStatus();
     if (settings.lockTeam5 || runtime.userTeamOverride) {
@@ -2419,7 +2425,7 @@
     // 0.22.9 曾短暂允许"没过也派上场"，现在恢复原样。
     if (plan.simulation && !plan.simulation.clear) {
       runtime.teamStatus = `未应用：没有通过整章校验的阵容（${plan.simulation.completed}/${plan.simulation.total}）`;
-      log(runtime.teamStatus, "error");
+      log(runtime.teamStatus, growing ? "info" : "error");
       renderStatus();
       return;
     }
@@ -4509,6 +4515,33 @@
     });
   }
 
+  // 队伍总等级：用来判断"这一章到底有没有在变强"。
+  // 游戏里每击倒一只敌人就给全队经验（Hn：XP_WINS_PER_LEVEL=15，训练家/道馆 ×1.5，
+  // 联盟 ×2.0~2.4，出手的 ×1.1，伙伴 ×1.3，顶到地区上限的 0），所以"打不过还硬打"
+  // 本身就是在练级 —— 这一点决定了我们该说"在练级"而不是"卡住了"。
+  function teamLevelTotal(save) {
+    const uids = save?.teamSets?.list?.[4] || save?.team || [];
+    return uids.reduce((sum, uid) => {
+      const mon = (save.mons || []).find((item) => String(item.uid) === String(uid));
+      return sum + (Number(mon?.level) || 0);
+    }, 0);
+  }
+
+  function teamLevelNote(previous, current) {
+    const before = Number(previous) || 0;
+    const now = Number(current) || 0;
+    if (!before || !now || now <= before) return "";
+    return `队伍练了 +${now - before} 级（全队合计 Lv.${now}），这一章还没过 —— 接着打还会继续涨经验`;
+  }
+
+  // 「打不过 ≠ 白打」的判据：队里还有没顶到地区上限的，就还有经验可吃。
+  // 全员顶上限才是真卡住（那时候再打是 0 经验，红字报警才成立）。
+  function teamBelowCap(save, mons) {
+    const cap = regionLevelCap(save);
+    const list = (mons || []).filter(Boolean);
+    return { cap, size: list.length, below: list.filter((mon) => Number(mon.level) < cap).length };
+  }
+
   async function pushTick(save) {
     const region = runtime.pushRegion || currentRegion(save);
     const regionChapters = DATA.chapters.filter((item) => item.region === region && item.index <= save.adv.unlocked);
@@ -4554,15 +4587,25 @@
       const mon = save.mons.find((item) => item.uid === uid);
       return mon ? `${mon.uid}:${mon.level}` : String(uid);
     }).join("|");
+    // 队伍总等级：判断"这一章到底有没有在变强"。
+    // 游戏里每击倒一只敌人都给全队经验（见 Hn：XP_WINS_PER_LEVEL=15，
+    // 训练家/道馆 ×1.5，联盟 ×2.0~2.4），所以"打不过还硬打"本身就是在练级。
+    const teamLevel = teamLevelTotal(save);
     if (runtime.teamSig !== teamSig) {
+      const wasFailing = String(runtime.teamStatus || "").startsWith("未应用");
+      // 升级了就报一句，让"卡住"看起来像"在练级"，而不是死机。
+      const note = wasFailing ? teamLevelNote(runtime.teamLevel, teamLevel) : "";
+      if (note) log(note);
       runtime.teamSig = teamSig;
+      runtime.teamLevel = teamLevel;
       // 上一轮没过时才重算：过了就不该再动（"模拟通过才换队"）。
       // 一分钟节流：整章模拟跑在后台 worker，升一级就跑一遍会把 CPU 和日志拖垮。
-      if (String(runtime.teamStatus || "").startsWith("未应用")
-        && Date.now() - Number(runtime.teamRetryAt || 0) > 60_000) {
+      if (wasFailing && Date.now() - Number(runtime.teamRetryAt || 0) > 60_000) {
         runtime.teamRetryAt = Date.now();
         runtime.target = null;
       }
+    } else if (!runtime.teamLevel) {
+      runtime.teamLevel = teamLevel;
     }
 
     // 整章校验不过 → 按上游策略：队伍一个都不动，只把"差在哪"说清楚。
@@ -4581,15 +4624,21 @@
           const gap = sim
             ? `走完 ${sim.completed}/${sim.total} 个节点，打完剩 ${Math.round(sim.remainingHp * 100)}% 血`
             : "整章校验没过";
-          const cap = regionLevelCap(save);
-          const below = planMons.filter((mon) => Number(mon.level) < cap).length;
+          const { cap, below } = teamBelowCap(save, planMons);
+          // 关键事实：打不过不等于白打。游戏每击倒一只敌人都给全队经验，联盟 ×2.0~2.4。
+          // 所以这里的建议不能是"别打了"，而要说清"在练级、还会涨"。
+          const league = Boolean(chapter(frontier)?.league);
+          const expNote = league
+            ? "联盟训练家的经验是普通路的 2~2.4 倍，接着撞本身就是练级"
+            : "接着撞也会继续涨经验";
           const advice = below
-            ? `队里还有 ${below} 只没到本地区上限 Lv.${cap}，去练级`
-            : `全队都顶到本地区上限 Lv.${cap} 了，练不上去，只能换属性/换阵容`;
+            ? `队里还有 ${below} 只没到本地区上限 Lv.${cap}，${expNote}`
+            : `全队都顶到本地区上限 Lv.${cap} 了，再打是 0 经验，只能换属性/换阵容`;
           // 走到这里说明连"上次通过过的那套"重新模拟也不过关了 —— 说清楚，
           // 别让人以为助手又把验证过的队伍丢了。
           const retired = pushBestRecord(frontier) ? "；上次通过过的那套现在也过不了" : "";
-          log(`${name}：没有能通过整章校验的阵容（${gap}${retired}）。队伍不动 —— ${advice}；等级或成员一变会自动重新模拟，通过了才换队`, "error");
+          // 全队顶到上限才算真卡住（红字）；还有人在长个儿，那就是在练级，别报警。
+          log(`${name}：没有能通过整章校验的阵容（${gap}${retired}）。队伍不动 —— ${advice}；等级或成员一变会自动重新模拟，通过了才换队`, below ? "info" : "error");
         }
       }
     } else {

@@ -527,9 +527,14 @@ test("a team that failed validation is retried as soon as the roster changes", (
   // 签名要带等级：只看成员不看等级的话，升级永远不会触发重算。
   assert.ok(block.includes("mon.level"), "the signature must include levels, not just uids");
   // 只在上一轮没通过时解锁，否则会「应用成功 → 签名变化 → 重算」无限循环。
-  // 注意要断言整句：下面那段诊断日志里也有 startsWith("未应用")，只比半句会被它蒙过去。
+  // 0.22.15 把这句抽成了 wasFailing：断言定义 + 用法，两处都得在，
+  // 光断言半句会被下面那段诊断日志里的 startsWith("未应用") 蒙过去。
   assert.ok(
-    block.includes('if (String(runtime.teamStatus || "").startsWith("未应用")\n        && Date.now()'),
+    block.includes('const wasFailing = String(runtime.teamStatus || "").startsWith("未应用");'),
+    "the failing flag must still come from teamStatus",
+  );
+  assert.ok(
+    block.includes("if (wasFailing && Date.now() - Number(runtime.teamRetryAt || 0) > 60_000)"),
     "must clear the target only when the last attempt failed validation",
   );
   // 整章重算要跑后台 worker，一场战斗的经验分摊到全队，几分钟就涨一级；
@@ -570,7 +575,7 @@ test("a lineup that failed validation never replaces the player's team", () => {
 
   // 不换队，但要说清楚差在哪 —— 面板安静才是真机的原始投诉。
   assert.ok(pushBlock.includes("队伍不动"), "the log must say the team is left alone");
-  assert.ok(pushBlock.includes("regionLevelCap(save)"), "the advice must be honest about the region cap");
+  assert.ok(pushBlock.includes("teamBelowCap(save, planMons)"), "the advice must be honest about the region cap");
 });
 
 // 上游 buddyLevelCap 把地区写死成 "kanto"：章节是全局连续编号的（kanto 0-13、

@@ -58,6 +58,8 @@ test("a failing candidate falls back to the lineup that already cleared", async 
     const fifthTeamSignature = () => "";
     const configurePreset = async (slot, uids) => { calls.applied = uids; };
     const readSave = () => ({ adv: { chapter: 60 }, mons: [] });
+    // 0.22.15：日志级别由「队里还有没有能练的」决定，这里不测那条，给个能练的。
+    const teamBelowCap = () => ({ cap: 100, size: 1, below: 1 });
     const rememberPushBest = () => {};
     const replayPushBest = () => ({ mons: ${JSON.stringify(incumbentMons)}, simulation: ${JSON.stringify(incumbentSimulation)} });
     ${source}
