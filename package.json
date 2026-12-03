@@ -1,6 +1,6 @@
 {
   "name": "pokecatch-assistant",
-  "version": "0.22.15",
+  "version": "0.22.16",
   "license": "MIT",
   "private": true,
   "type": "module",

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.15
+// @version      0.22.16
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.15";
+  const VERSION = "0.22.16";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -366,6 +366,7 @@
     resCache: null,
     launchTries: 0,
     resumeTried: false,
+    resumeOffered: false,
     fxStep: "",
     fxAt: 0,
     fxHold: 0,
@@ -6427,12 +6428,10 @@
   // 刷新会不会把正在跑的任务弄丢？会话记在 localStorage 里，回场后照原样接着跑。
   async function resumeLastSession() {
     if (!settings.autoReloadUpdate || !settings.autoResume) return false;
-    let session = null;
-    try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return false; }
-    const modes = ["push", "collect", "roaming", "combined"];
-    if (!session?.running || !modes.includes(session.mode)) return false;
+    const session = readSession();
+    if (!session?.running || !SESSION_MODES.includes(session.mode)) return false;
     // 隔了太久的那份记录别信，用户可能早就不想跑了。
-    if (Date.now() - Number(session.at || 0) > 30 * 60_000) return false;
+    if (Date.now() - Number(session.at || 0) > SESSION_STALE) return false;
     if (runtime.mode === session.mode) return false;
     if (runtime.resumeTried) return false;
     runtime.resumeTried = true;
@@ -6480,9 +6479,23 @@
   // 等界面回到 idle，再切去团体战页；切完等目标子页渲染出来。
   // optional：入口按钮不存在时返回 null 而不是抛错 —— 宝可方块要打通合众才出现在首页，
   // 没解锁时天天抛错会把诊断日志刷满，也会一直被当成「失败」反复重试。
+  //
+  // ★ 真机踩过的坑（2026-12-03）：团体战首页那几张大卡片（糖果工厂 / 宝可方块 /
+  // 对战塔）**只在 We==="home" 时渲染**，进了子页就被 innerHTML 换掉。所以
+  // 「先找卡片再点」在"已经停在子页"时必然等不到 —— 日志里那句「等待糖果工厂页超时」
+  // 就是这么来的，而截图里页面明明开得好好的（游戏会记住上次停在哪一页）。
+  // 顺序改成：先看目标子页在不在 → 不在就先退回首页 → 再点卡片。
   async function gotoRaidPage(tabSelector, rootSelector, label, { optional = false } = {}) {
-    // 子页按钮只在团体战页里渲染；不先切过去就永远查不到（真机日志：等待糖果工厂页超时）。
     await openGameScreen("raid");
+    // 已经在目标子页：什么都不用点，直接用它。
+    const here = document.querySelector(rootSelector);
+    if (here) return here;
+    // 停在别的子页（方块 / 塔 / 彩晶）：卡片只长在首页，先点返回。
+    const back = document.querySelector('#screen-raid [data-raid-page="home"]');
+    if (back) {
+      await pacedClick(back, "返回团体战首页");
+      await sleep(320);
+    }
     const tab = await waitFor(() => document.querySelector(tabSelector), { label, timeout: 8_000 })
       .catch((error) => {
         if (optional) return null;
@@ -6506,6 +6519,12 @@
 
   // 今日清单里那五个开关。放在一处，行内勾选后就能知道该重算清单。
   const DAILY_SETTING_KEYS = new Set(["autoPension", "autoCandy", "autoBloc", "autoUnderground", "prioritizeDailyRaid"]);
+  // 重新勾上这些开关时，把「今天放弃」的记账一起清掉 —— 用户想再试一次就该能试。
+  const DAILY_RETRY_KEYS = {
+    autoCandy: { skip: "candySkipDay", key: "candy" },
+    autoBloc: { skip: "blocSkipDay", key: "bloc" },
+    autoUnderground: { skip: "ugSkipDay", key: "underground" },
+  };
 
   // 今天还剩什么没做 —— 做完的从清单里划掉，不用自己去翻各个页面。
   // 每一行同时也挂着这一项的总开关：勾/取消就地生效，不用再跳到别的页签去找。
@@ -7589,6 +7608,16 @@
       const setting = event.target.dataset.setting;
       if (setting) {
         settings[setting] = event.target.checked;
+        // 重新勾上 = 「今天再试一次」：把当天放弃的记账清掉。
+        // 不然一连三次没认出页面就整天不做了，用户只能等明天（真机 2026-12-03）。
+        const retry = DAILY_RETRY_KEYS[setting];
+        if (retry && event.target.checked && settings[retry.skip] === ugParisDay()) {
+          settings[retry.skip] = "";
+          runtime.autoFails = runtime.autoFails || {};
+          runtime.autoFails[retry.key] = 0;
+          autoSetReady(retry.key, 0);
+          log("已清掉今天的「跳过」，稍后重新尝试");
+        }
         if (setting === "autoBuddy") {
           runtime.lastBuddyCheckAt = 0;
           runtime.buddyStatus = "";
@@ -7893,14 +7922,37 @@
     return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   }
 
+  // 会话记录只是「上次点过启动」的痕迹，不代表任务真的还在跑。
+  // 老代码既不看时间也不去重：一条几天前的记录，每次刷新都要喊一遍
+  // 「检测到上次未结束的推图任务，请手动点击对应入口恢复」——用户明明早打完了
+  // （2026-12-03 真机反馈）。所以过期就顺手抹掉，并且一页只喊一次。
+  const SESSION_STALE = 30 * 60_000;
+  const SESSION_MODES = ["push", "collect", "roaming", "combined"];
+
+  function readSession() {
+    try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; }
+  }
+
+  function clearSession() {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ mode: "idle", running: false, at: Date.now() }));
+  }
+
   function offerResume() {
-    try {
-      const session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-      if (!session?.running || !["push", "collect", "roaming", "combined"].includes(session.mode)) return;
-      const labels = { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集" };
-      log(`检测到上次未结束的${labels[session.mode]}任务，请手动点击对应入口恢复`);
-      notifyUser("发现未结束任务", "为安全起见没有自动恢复，请在面板中确认启动。 ");
-    } catch { /* ignore */ }
+    if (runtime.resumeOffered || runtime.mode !== "idle") return;
+    const session = readSession();
+    if (!session) return;
+    if (!session.running || !SESSION_MODES.includes(session.mode)) return;
+    // 隔了太久的那份记录别信，用户可能早就不想跑了 —— 直接抹掉，别天天喊。
+    if (Date.now() - Number(session.at || 0) > SESSION_STALE) {
+      clearSession();
+      return;
+    }
+    // 开了自动回场就让自动那条路去接，别在这里再喊一次（两条路会重复）。
+    if (settings.autoReloadUpdate && settings.autoResume) return;
+    runtime.resumeOffered = true;
+    const labels = { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集" };
+    log(`检测到上次未结束的${labels[session.mode]}任务，请手动点击对应入口恢复`);
+    notifyUser("发现未结束任务", "为安全起见没有自动恢复，请在面板中确认启动。");
   }
 
   function init() {
