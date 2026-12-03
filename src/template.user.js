@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.12
+// @version      0.22.13
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.12";
+  const VERSION = "0.22.13";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -67,6 +67,7 @@
       dailyPensionOk: "没有要孵的蛋", dailyCandyOk: "今天的 run 跑完了", dailyBlocOk: "今天的攻击打完了",
       dailyUgOk: "次数用完、槽位也空了", dailyUgLeft: "还能派 {n} 趟", dailyPensionLeft: "还有 {n} 颗蛋到点",
       dailyOff: "未开启", dailyUgLocked: "还没解锁", dailyCandyTodo: "今天还没跑", dailyBlocTodo: "今天还没打",
+      dailyCandyRunning: "进行中，会接着点继续挑战", dailyCandySkipped: "连续没认出状态，今天跳过",
       autoUnderground: "自动远征", autoUndergroundOn: "每天自动派出并领取",
       ugAutoFloor: "起点层", ugAutoFloorMax: "最高解锁", ugAutoGeodes: "顺带把晶洞全开",
       ugAutoBuySlot: "碎片够就买一个远征槽位",
@@ -172,6 +173,7 @@
       dailyPensionOk: "nothing to hatch", dailyCandyOk: "today's run is done", dailyBlocOk: "today's attack is done",
       dailyUgOk: "no runs left, no bays busy", dailyUgLeft: "{n} runs left", dailyPensionLeft: "{n} eggs ready",
       dailyOff: "off", dailyUgLocked: "locked", dailyCandyTodo: "not run yet", dailyBlocTodo: "not fought yet",
+      dailyCandyRunning: "in progress, will keep resuming", dailyCandySkipped: "unrecognised, skipped today",
       autoUnderground: "Auto expeditions", autoUndergroundOn: "Send and collect every day",
       ugAutoFloor: "Start floor", ugAutoFloorMax: "Deepest unlocked", ugAutoGeodes: "Crack every geode too",
       ugAutoBuySlot: "Buy one extra bay when shards allow",
@@ -292,6 +294,13 @@
     autoUnderground: false,
     autoCandy: false,
     candyRunDay: "",
+    // 「今天开过跑」和「今天真的打完了」是两件事 —— 糖果工厂一天一趟，
+    // 中途停下会把按钮换成「继续挑战」，只看 candyRunDay 就再也不会去点它。
+    candyPlayedDay: "",
+    // 连续几次认不出页面状态时记在这里，当天不再碰这个页面。
+    candySkipDay: "",
+    blocSkipDay: "",
+    ugSkipDay: "",
     autoBloc: false,
     blocRunDay: "",
     blocLockedDay: "",
@@ -6361,6 +6370,8 @@
     go: "[data-cr-go]",
     from: "[data-cr-from]",
     slots: 6,
+    // 同一趟最多点几次「继续挑战」。点多了还在原地 = 卡住了，当天放弃。
+    resumeLimit: 12,
   };
   const BLOC = {
     root: "#bloc-root",
@@ -6427,8 +6438,14 @@
     add("pension", t("dailyPension"), "autoPension", readyEggs === 0,
       t("dailyPensionOk"), t("dailyPensionLeft").replace("{n}", readyEggs));
 
-    add("candy", t("dailyCandy"), "autoCandy", settings.candyRunDay === day,
-      t("dailyCandyOk"), t("dailyCandyTodo"));
+    // 糖果：一天一趟，中途停下要接着点「继续挑战」。所以"完成"只能看是否真打完
+    // （看到过倒计时）或今天已放弃 —— 不能拿 candyRunDay（只是"开过跑"）冒充。
+    const candyDone = settings.candyPlayedDay === day || settings.candySkipDay === day;
+    add("candy", t("dailyCandy"), "autoCandy", candyDone,
+      t("dailyCandyOk"),
+      settings.candySkipDay === day
+        ? t("dailyCandySkipped")
+        : (settings.candyRunDay === day ? t("dailyCandyRunning") : t("dailyCandyTodo")));
 
     // 方块要打通合众才会出现在团体战首页；解锁前那条线整天不出现，清单里如实标「未解锁」。
     add("bloc", t("dailyBloc"), "autoBloc", settings.blocRunDay === day,
@@ -6496,37 +6513,75 @@
     return pool.length;
   }
 
-  // 糖果工厂：点蛋一样的流程 —— 开面板、挑人、关面板、开跑。
+  // 糖果工厂的页面状态靠**按钮组合**认，不看文案（中/法/英三套都会变）：
+  //   played   只有倒计时 [data-cr-timer] —— 今天的 run 已经打完
+  //   watching [data-cr-follow]「观看挑战」—— run 正在冒险页里跑，本页没得点
+  //   resume   [data-cr-go] + [data-cr-stop] —— 中途停下，可以「继续挑战」
+  //   start    只有 [data-cr-go] —— 还没开跑
+  // 0.22.12 及以前只认「开始挑战」，点完就把 candyRunDay 记成今天已完成，于是
+  // 「继续挑战」再也没人点 —— 队伍停在第 58 层不动，用户看到的就是"卡住了"。
+  function candyPageState(root = document.querySelector(CANDY.root)) {
+    if (!root) return "missing";
+    const go = root.querySelector(CANDY.go);
+    if (go && !go.disabled) return root.querySelector("[data-cr-stop]") ? "resume" : "start";
+    if (root.querySelector("[data-cr-follow]")) return "watching";
+    if (root.querySelector("[data-cr-timer]")) return "played";
+    if (go) return "busy"; // 按钮在但禁用、又没有倒计时：渲染了一半
+    return "unknown";
+  }
+
+  // 糖果工厂：一天一趟，中途可以「继续挑战」。开跑、接着跑、跑完、认不出 —— 四件事分开办。
   async function candyAutoTick() {
     if (!settings.autoCandy) return false;
     if (readSave()?.adv?.battle || readSave()?.adv?.pending) return false;
 
-    const started = settings.candyRunDay === ugParisDay();
-    if (started) return autoSkip(t("autoSkipCandy"));
+    const day = ugParisDay();
+    // 确认打完（看到过倒计时）或今天已经放弃：不碰这个页面。
+    if (settings.candyPlayedDay === day || settings.candySkipDay === day) return autoSkip(t("autoSkipCandy"));
 
     await gotoRaidPage(CANDY.tab, CANDY.root, "糖果工厂页");
     await sleep(400);
 
-    // 今天跑过之后，游戏渲染的是一个**不带 data-cr-go** 的禁用按钮（里面是 data-cr-timer 倒计时）。
-    // 所以「等不到按钮」既可能是今天做完了、也可能是页还没渲染完 —— 用倒计时元素把两者分开，
-    // 否则一次渲染抖动就会被误记成「今天已完成」，当天再也不跑。
+    // 等一个"能认出来"的状态；认不出就交给上层计失败（连续三次当天跳过）。
     const state = await waitFor(() => {
-      const root = document.querySelector(CANDY.root);
-      if (!root) return null;
-      const button = root.querySelector(CANDY.go);
-      if (button) return { go: button };
-      if (root.querySelector("[data-cr-timer]")) return { done: true };
-      return null;
-    }, { label: "糖果工厂开始按钮", timeout: 8_000 }).catch(() => null);
+      const value = candyPageState();
+      return value === "missing" || value === "unknown" ? null : value;
+    }, { label: "糖果工厂按钮", timeout: 8_000 }).catch(() => "unknown");
 
-    if (!state) throw new Error("糖果工厂页没渲染出开始按钮");
-    if (state.done || state.go.disabled) {
-      // state.go.disabled 是「今天的 run 还在跑」的状态，同样不该重复开。
-      settings.candyRunDay = ugParisDay();
+    if (state === "played") {
+      settings.candyPlayedDay = day;
+      settings.candyRunDay = day;
       saveSettings();
+      autoNote("candy", "今日挑战已完成");
       return autoSkip(t("autoSkipCandy"));
     }
+    if (state === "watching") {
+      // 正在冒险页里打：本页什么都不用点，等这一趟自己结束。
+      autoNote("candy", "正在打，等这一趟结束");
+      return false;
+    }
+    if (state === "unknown" || state === "busy" || state === "missing") {
+      throw new Error(`糖果工厂页没认出可用状态（${state}）`);
+    }
 
+    if (state === "resume") {
+      // 同一趟点了太多次还在原地 = 点了也不往前走，别死磕。
+      runtime.candyResumes = (Number(runtime.candyResumes) || 0) + 1;
+      if (runtime.candyResumes > CANDY.resumeLimit) {
+        settings.candySkipDay = day;
+        saveSettings();
+        autoNote("candy", "继续挑战点了也不动，今天跳过");
+        throw new Error(`已经点了 ${runtime.candyResumes} 次「继续挑战」还在原地`);
+      }
+      await pacedClick(document.querySelector(`${CANDY.root} ${CANDY.go}`), "继续挑战");
+      settings.candyRunDay = day;
+      saveSettings();
+      autoNote("candy", `已点继续挑战（第 ${runtime.candyResumes} 次）`);
+      log(`糖果工厂：接着打今天的挑战（第 ${runtime.candyResumes} 次）`, "info");
+      return true;
+    }
+
+    // state === "start"：还没开跑，走原来的配队流程。
     // 起点层：号数越大越省时间，游戏只开放已经爬到的档位。
     const deepest = Number(readSave()?.candy?.best) || 0;
     const fromButtons = [...document.querySelectorAll(`${CANDY.root} ${CANDY.from}:not([disabled])`)];
@@ -6559,8 +6614,10 @@
     await pacedClick(start, "开始挑战");
     await sleep(900);
 
-    settings.candyRunDay = ugParisDay();
+    settings.candyRunDay = day;
+    settings.candySkipDay = "";
     saveSettings();
+    runtime.candyResumes = 0;
     autoNote("candy", `已配 ${picked} 只并开跑`);
     log(`糖果工厂：按游戏克制标记配了 ${picked} 只，已开始今日挑战`, "info");
     return true;
@@ -6571,6 +6628,8 @@
     if (!settings.autoBloc) return false;
     if (readSave()?.adv?.battle || readSave()?.adv?.pending) return false;
     if (settings.blocRunDay === ugParisDay()) return autoSkip(t("autoSkipBloc"));
+    // 连续认不出状态之后当天不再来（由 autoRun 的 giveUpDay 记账）。
+    if (settings.blocSkipDay === ugParisDay()) return autoSkip(t("autoSkipBloc"));
 
     const blocRoot = await gotoRaidPage(BLOC.tab, BLOC.root, "宝可方块页", { optional: true });
     if (!blocRoot) {
@@ -7019,8 +7078,17 @@
     runtime.autoNext[key] = Date.now() + delay;
   }
 
-  async function autoRun(key, label, action, { ok = 25_000, fail = 120_000 } = {}) {
+  // 连着认不出页面状态几次就别死磕 —— 当天跳过这一项，明天再来。
+  // 用户反馈：卡住的时候助手会一直重试，页面停在原地不动，看着像死了。
+  const AUTO_GIVE_UP_AT = 3;
+
+  async function autoRun(key, label, action, { ok = 25_000, fail = 120_000, giveUpDay = "" } = {}) {
     runtime.autoFails = runtime.autoFails || {};
+    // 正在忙别的（推图配队 / 开局一次长动作）就别记账 —— 那不是"认不出状态"，
+    // 否则连着三个 tick 撞上忙碌就会被误判成卡住、把当天直接跳过。
+    if (runtime.busy) return false;
+    // exclusive 内部会吞掉异常并返回 false，所以 worked === false 只可能是"抛过错"，
+    // 正好就是"没认出来 / 卡住"这一类，可以放心拿来计数。
     const worked = await exclusive(label, action);
     if (worked) {
       runtime.autoFails[key] = 0;
@@ -7030,6 +7098,16 @@
     }
     const fails = (runtime.autoFails[key] || 0) + 1;
     runtime.autoFails[key] = fails;
+    if (giveUpDay && fails >= AUTO_GIVE_UP_AT) {
+      runtime.autoFails[key] = 0;
+      settings[giveUpDay] = ugParisDay();
+      saveSettings();
+      autoNote(key, `连续 ${fails} 次没认出状态，今天跳过`);
+      log(`${label}：连续 ${fails} 次没认出页面状态，今天先跳过（明天再来）`, "error");
+      notifyUser(`${label}今天先跳过`, `连续 ${fails} 次都没认出页面状态，已停止重试。需要的话手动点一下，明天会自动接着做。`);
+      autoSetReady(key, fail);
+      return false;
+    }
     // 连着失败就别一直重试：退到 2 分钟后再来，并且只记一次日志。
     if (fails >= 2) autoSetReady(key, fail);
     else autoSetReady(key, 6_000);
@@ -7058,8 +7136,8 @@
           if (done) return true;
         }
       }
-      if (ugWork && Date.now() >= autoReadyAt("underground") && (ugWork.ready || ugWork.dispatch || ugWork.buy)) {
-        const done = await autoRun("underground", t("autoUnderground"), () => undergroundAutoTick(readSave()), { ok: 90_000 });
+      if (ugWork && settings.ugSkipDay !== ugParisDay() && Date.now() >= autoReadyAt("underground") && (ugWork.ready || ugWork.dispatch || ugWork.buy)) {
+        const done = await autoRun("underground", t("autoUnderground"), () => undergroundAutoTick(readSave()), { ok: 90_000, giveUpDay: "ugSkipDay" });
         if (done) return true;
       }
       return autoSkip(t("autoSkipBusy"));
@@ -7090,18 +7168,20 @@
       }
     }
     // ② 糖果 / 方块：一天各一次，早做早拿收益，排在会反复跑的地下前面。
+    // giveUpDay：连着三次没认出页面状态就记在当天，不再反复去戳。
     if (candyOn && now >= autoReadyAt("candy")) {
-      const done = await autoRun("candy", t("autoCandy"), () => candyAutoTick(), { ok: 120_000 });
+      const done = await autoRun("candy", t("autoCandy"), () => candyAutoTick(), { ok: 120_000, giveUpDay: "candySkipDay" });
       if (done) return true;
     }
     if (blocOn && settings.blocLockedDay !== ugParisDay() && now >= autoReadyAt("bloc")) {
-      const done = await autoRun("bloc", t("autoBloc"), () => blocAutoTick(), { ok: 120_000 });
+      const done = await autoRun("bloc", t("autoBloc"), () => blocAutoTick(), { ok: 120_000, giveUpDay: "blocSkipDay" });
       if (done) return true;
     }
     // ③ 地下：只在"有得收 / 有得派 / 该买槽位"时才切页面。
-    if (ugWork && now >= autoReadyAt("underground")) {
+    // 页面结构变了 / 一直点不动时同样别死磕 —— 当天跳过。
+    if (ugWork && settings.ugSkipDay !== ugParisDay() && now >= autoReadyAt("underground")) {
       if (ugWork.ready || ugWork.dispatch || ugWork.buy) {
-        const done = await autoRun("underground", t("autoUnderground"), () => undergroundAutoTick(readSave()), { ok: 90_000 });
+        const done = await autoRun("underground", t("autoUnderground"), () => undergroundAutoTick(readSave()), { ok: 90_000, giveUpDay: "ugSkipDay" });
         if (done) return true;
       } else {
         autoNote("underground", t("autoSkipUnderground"));

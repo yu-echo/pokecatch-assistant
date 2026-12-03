@@ -345,16 +345,19 @@ test("the events screen leans on the game's own judgement wherever it exists", (
   const ugAt = idlePath.indexOf('autoReadyAt("underground")');
   assert.ok(candyAt > 0 && ugAt > candyAt, "one-shot dailies must run before the repeating underground loop");
   // 一天只做一次：靠本地日期标记，而不是反复读按钮文字。
-  assert.ok(template.includes("settings.candyRunDay === ugParisDay()"));
+  // 糖果要看"真打完"（candyPlayedDay / candySkipDay）—— candyRunDay 只是"开过跑"，
+  // 中途停下还会出现「继续挑战」，拿它当完成会整天不再进页面（真机卡住就是这么来的）。
+  assert.ok(template.includes("settings.candyPlayedDay === day"));
   assert.ok(template.includes("settings.blocRunDay === ugParisDay()"));
 });
 
 // 两个活动页的「今天做过了」和「按钮还没渲染」在 DOM 上长得很像，都表现为「等不到按钮」。
 // 分不清就会把一次渲染抖动记成已完成，当天再也不跑 —— 这里钉住三种状态的识别方式。
 test("a missing button is only read as done when the game itself says so", () => {
+  // 状态判定搬到 candyPageState：四种按钮组合分开认（played / watching / resume / start）。
   const candy = template.slice(
+    template.indexOf("  function candyPageState("),
     template.indexOf("  async function candyAutoTick("),
-    template.indexOf("  // 宝可方块："),
   );
   // 糖果：今天跑完后游戏渲染的是不带 data-cr-go 的禁用按钮，里面带 data-cr-timer 倒计时。
   assert.ok(
