@@ -134,3 +134,48 @@ test("visibility never leans on offsetParent, because these layers are position:
   const source = template.slice(template.indexOf("  function fxVisible("), template.indexOf("  // 一个层里先点"));
   assert.ok(!source.includes("offsetParent"), "the real helper must not use offsetParent either");
 });
+
+// 真机反馈：宝可梦中心那条一直刷屏。查游戏包，战败分支里每次都会播一遍 heal-fx，
+// 联盟输一次还退回联盟开头 —— 队伍打不过就变成"战败→回血→从头"的循环，每轮留一条日志。
+// 过场照跳，日志不能重复。
+test("the same cutscene is only logged once per window, then turns into a warning", () => {
+  const start = template.indexOf("  const FX_LOG_WINDOW =");
+  const end = template.indexOf("  async function tapThroughFx()");
+  assert.ok(start > 0 && end > start, "fx log block not found");
+  const source = `
+    const logs = [];
+    const runtime = {};
+    const log = (message, level) => logs.push({ message, level });
+    ${template.slice(start, end)}
+    return { fxLogVerdict, noteFxSkipped, logs, runtime };
+  `;
+  const api = new Function(source)();
+  const now = Date.now();
+
+  // 纯判定：没见过 → 记；第二次 → 闭嘴；第三次 → 换提示；之后继续闭嘴。
+  assert.equal(api.fxLogVerdict(undefined, now), "log");
+  assert.equal(api.fxLogVerdict({ at: now, count: 1, warned: false }, now), "quiet");
+  assert.equal(api.fxLogVerdict({ at: now, count: 2, warned: false }, now), "warn");
+  assert.equal(api.fxLogVerdict({ at: now, count: 3, warned: true }, now), "quiet");
+  // 安静超过窗口 → 重新记一条。
+  assert.equal(api.fxLogVerdict({ at: now - 11 * 60 * 1000, count: 9, warned: true }, now), "log");
+  // 窗口内的重复仍然闭嘴（窗口是十分钟，不是"永远"也不是"零"）。
+  assert.equal(api.fxLogVerdict({ at: now - 5 * 60 * 1000, count: 3, warned: true }, now), "quiet");
+
+  // 点击路径必须走这个去重函数，不能自己再 log 一行。
+  const tap = template.slice(template.indexOf("  async function tapThroughFx("), template.indexOf("  // 结算 / 图鉴卡这类弹窗"));
+  assert.ok(tap.includes("if (done) noteFxSkipped(title);"), "the skip must go through the dedupe helper");
+  assert.ok(!tap.includes("跳过全屏结算"), "and must not log the line itself any more");
+
+  // 端到端：同一个标题点五次，只留两条日志（第一条 + 一条提示）。
+  for (let i = 0; i < 5; i += 1) api.noteFxSkipped("宝可梦联盟宝可梦中心");
+  assert.equal(api.logs.length, 2, "five skips must not produce five lines");
+  assert.ok(api.logs[0].message.includes("跳过全屏结算：宝可梦联盟宝可梦中心"));
+  assert.equal(api.logs[1].level, "error");
+  assert.ok(api.logs[1].message.includes("反复战败回血"), "the repeat turns into an actionable hint");
+  assert.equal(api.runtime.fxLog["宝可梦联盟宝可梦中心"].count, 5, "the count is still tracked");
+
+  // 不同的过场各记各的。
+  api.noteFxSkipped("孵化");
+  assert.ok(api.logs.some((item) => item.message.includes("跳过全屏结算：孵化")));
+});

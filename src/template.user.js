@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.13
+// @version      0.22.14
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.13";
+  const VERSION = "0.22.14";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -370,6 +370,8 @@
     fxAt: 0,
     fxHold: 0,
     fxWarned: "",
+    // 过场日志去重：title -> { at, count, warned }
+    fxLog: {},
     sideNote: "",
     deadEnd: "",
     teamSig: "",
@@ -6240,6 +6242,41 @@
     )) || null;
   }
 
+  // 同一个过场反复出现时怎么记日志。真机反馈：宝可梦中心那条一直刷屏 ——
+  // 查游戏包，`case"defeat"` 里每次战败都会 `await ut(t.center)` 播一遍 heal-fx，
+  // 而联盟输一次就「Retour au début de la Ligue」（退回联盟开头），
+  // 于是"战败 → 回血 → 从头 → 战败"的循环每轮都留一条日志。
+  // 过场本身该跳过（省时间），但日志不该重复：同一标题十分钟内只记一次，
+  // 第三次起换成一句有用的提示（说明队伍在反复战败）。
+  const FX_LOG_WINDOW = 10 * 60 * 1000;
+  const FX_REPEAT_WARN = 3;
+
+  function fxLogVerdict(seen, now, windowMs = FX_LOG_WINDOW) {
+    if (!seen || now - Number(seen.at || 0) > windowMs) return "log";
+    if (!seen.warned && (Number(seen.count) || 0) + 1 >= FX_REPEAT_WARN) return "warn";
+    return "quiet";
+  }
+
+  function noteFxSkipped(title) {
+    const key = title || "过场";
+    runtime.fxLog = runtime.fxLog || {};
+    const now = Date.now();
+    const seen = runtime.fxLog[key];
+    const verdict = fxLogVerdict(seen, now);
+    runtime.fxLog[key] = {
+      at: now,
+      count: verdict === "log" ? 1 : (Number(seen?.count) || 0) + 1,
+      warned: verdict === "warn" ? true : Boolean(seen?.warned),
+    };
+    if (verdict === "log") {
+      log(`跳过全屏结算${title ? `：${title}` : ""}`);
+      return;
+    }
+    if (verdict === "warn") {
+      log(`「${key}」十分钟内已经跳过 ${runtime.fxLog[key].count} 次 —— 多半是在反复战败回血，队伍先练上去`, "error");
+    }
+  }
+
   async function tapThroughFx() {
     if (!settings.autoTapFx || runtime.paused || runtime.busy) return false;
     for (const layer of document.querySelectorAll(FX_LAYERS)) {
@@ -6271,7 +6308,7 @@
         await pacedClick(tap, "点击继续");
         await sleep(360);
       });
-      if (done) log(`跳过全屏结算${title ? `：${title}` : ""}`);
+      if (done) noteFxSkipped(title);
       return done;
     }
     return false;
