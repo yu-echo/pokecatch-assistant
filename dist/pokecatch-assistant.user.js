@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.23
+// @version      0.22.24
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.23";
+  const VERSION = "0.22.24";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-04 深夜：官方把 app 重新打包了一次（6cf4932077 → d9070633e4）。
@@ -6592,15 +6592,31 @@
     return rect.width >= 4 && rect.height >= 4;
   }
 
-  // 一个层里先点「跳过」，再点「点击继续」，最后按文案找。
+  // 晶洞（GeodeFx，`.gd-fx`）画在一张 canvas 上，敲它靠的是 canvas 自己的
+  // `pointerdown`；「跳过」按钮要等**第一次敲完**才显形（游戏 `Y()` 里
+  // `.gd-hint.hidden=!0; .gd-skip.hidden=!1`）。也就是说第一下必须落在 canvas 上，
+  // 不敲就永远停在「点击晶洞把它敲开」—— 真机 2026-12-04 23:40 就卡在这儿，
+  // 面板一片正常、画面不动。
+  // 敲打只认次数（`g.taps++`），不看坐标，所以派发的 pointerdown 落在 (0,0) 也有效。
+  function fxRockTarget(layer) {
+    if (!layer.matches(".gd-fx")) return null;
+    const hint = layer.querySelector(".gd-hint");
+    if (!hint || hint.hidden) return null;
+    return fxVisible(layer.querySelector("canvas")) ? layer.querySelector("canvas") : null;
+  }
+
+  // 一个层里先点「跳过」，再敲晶洞，再点「点击继续」，最后按文案找。
   function fxTapTarget(layer) {
     const skips = [...layer.querySelectorAll(FX_SKIP)];
     const live = skips.find(fxVisible);
     if (live) return live;
+    const rock = fxRockTarget(layer);
+    if (rock) return rock;
     // 「跳过」比「点击继续」晚 0.4 秒淡入（.fx-skip 有 animation-delay）。
     // 这半秒里它还在但还看不见 —— 要等它，别抢在前面点「点击继续」把序列点乱。
     // 已经用掉的那个不算：游戏会把它 disabled，之后就该退回归「点击继续」。
-    if (skips.some((node) => !node.disabled && node.dataset.gone !== "1")) return null;
+    // `hidden` 的也不算：晶洞/升级动画一开始把「跳过」藏着，那不是在等淡入。
+    if (skips.some((node) => !node.disabled && !node.hidden && node.dataset.gone !== "1")) return null;
     const tap = [...layer.querySelectorAll(FX_TAP)].find(fxVisible);
     if (tap) return tap;
     // 文案兜底只扫叶子节点，而且先比文字再算样式 —— 一圈 getComputedStyle 很贵。

@@ -41,6 +41,14 @@ function fakeNode(spec = {}) {
     // 故意给 null：这些层全是 position:fixed，浏览器里 offsetParent 就是 null。
     offsetParent: null,
     getAttribute(name) { return name === "aria-hidden" ? (spec.aria || null) : null; },
+    // fxRockTarget 会用 matches(".gd-fx") 判断这一层是不是晶洞。
+    matches(selector) {
+      const classes = new Set((node.className || "").split(/\s+/).filter(Boolean));
+      return selector.split(",").some((part) => {
+        const sel = part.trim();
+        return sel.startsWith(".") ? classes.has(sel.slice(1)) : node.tagName === sel;
+      });
+    },
     getBoundingClientRect() {
       return { width: spec.w == null ? 120 : spec.w, height: spec.h == null ? 24 : spec.h };
     },

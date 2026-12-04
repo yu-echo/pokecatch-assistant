@@ -1,5 +1,75 @@
 # Changelog
 
+## 0.22.24 — 2026-12-04（私人构建）
+
+真机截图：画面中央一个晶洞，写着「点击晶洞把它敲开」，助手一动不动。
+左侧进度「第 4 步 / 共 28 步」—— 这一章刚团灭重开，晶洞还压在上面。
+
+### 晶洞不是按钮，是 canvas
+
+游戏包里的 `GeodeFx`（`.gd-fx`）：
+
+```html
+<div class="gd-fx"><div class="gd-stage">
+  <canvas></canvas>                                   ← 敲它
+  <div class="gd-hint">点击晶洞把它敲开</div>
+  <button class="gd-skip" hidden>Passer ⏭</button>     ← 一开始藏着
+  <button class="btn gold gd-ok" hidden>Super !</button>
+</div></div>
+```
+
+```js
+B.addEventListener("pointerdown", Y);            // B = canvas
+$e(".gd-skip").onclick = () => { …; de() };      // 跳过
+$e(".gd-ok").onclick  = () => { …; U() };        // 收下
+```
+
+`Y()` 里第一件事就是：
+
+```js
+g.phase = "hit", g.taps++,
+$e(".gd-hint").hidden = !0,      // 提示消失
+$e(".gd-skip").hidden = !1,      // ★ 跳过按钮这才显形
+```
+
+也就是说：**不先敲一下 canvas，整层里没有任何东西可点**。旧代码只会找按钮，
+`fxTapTarget()` 返回 `null`，`tapThroughFx()` 直接 `continue` 到下一层 —— 于是永远停在那儿。
+
+### 两个改动
+
+**1. 加一条晶洞路径**（`fxRockTarget`）：
+
+```js
+function fxRockTarget(layer) {
+  if (!layer.matches(".gd-fx")) return null;
+  const hint = layer.querySelector(".gd-hint");
+  if (!hint || hint.hidden) return null;          // 敲过了就交给按钮
+  return fxVisible(layer.querySelector("canvas")) ? layer.querySelector("canvas") : null;
+}
+```
+
+返回 canvas 之后，`tapThroughFx` 照常 `pacedClick` + `nudgePointer` ——
+游戏只听 `pointerdown`，而敲打只看次数（`g.taps++`）不看坐标，所以派发到 (0,0) 也有效。
+
+**2. `hidden` 的「跳过」不再被当成"正在淡入"**
+
+旧判据是 `!node.disabled && node.dataset.gone !== "1"` → `return null`（等它淡入）。
+但晶洞/升级动画一开始把「跳过」藏在 `hidden` 里，那不是"0.4 秒后要出现"，
+是在等玩家先敲。补一个 `!node.hidden` 就分开了。
+
+### 验证
+
+全量 **188 项全绿**（183 + 5）。新增 `tests/geode-fx.test.mjs`：
+
+- `.gd-fx` + hint 可见 → 返回 canvas，且必须**排在等淡入之前**；
+- hint 消失 → 交回给 `.gd-skip`；
+- `hidden` 的 skip 不拦 `.gd-ok`，但**未 hidden 且 opacity 低**的 skip 仍然要等；
+- `.rk-fx` 里也有 canvas，但它没有 `.gd-fx`，绝不能被当成晶洞。
+
+反向验证 5/5 全抓到（`.cache/mutate-02224.mjs`）：删掉晶洞分支、去掉 `!node.hidden`、
+去掉 `.gd-fx` 判断、去掉 `hint.hidden` 判断、把晶洞判断挪到可见 skip 之前 —— 每一种都变红。
+
+
 ## 0.22.23 — 2026-12-04（私人构建）
 
 排查通道。没有新功能，只有一层「随时能问它现在什么状态」的只读自检。
