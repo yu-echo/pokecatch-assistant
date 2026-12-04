@@ -1,5 +1,73 @@
 # Changelog
 
+## 0.22.23 — 2026-12-04（私人构建）
+
+排查通道。没有新功能，只有一层「随时能问它现在什么状态」的只读自检。
+
+### 为什么需要它
+
+远程排查一直是靠截图 + 日志片段猜。想在页面里直接跑一段代码看状态，
+试过三条路都不通（2026-12-04 实测）：
+
+- WorkBuddy 内置浏览器能力只有 `navigation / screenshot / cua / dom_cua`，**没有执行通道**；
+- `F12`、`Ctrl+Shift+J` 全被禁，DevTools 打不开；
+- 地址栏敲 `javascript:` 进不去（键盘事件被页面吃掉），也不支持装扩展。
+
+也就是说：**能点、能读 DOM、能截图，但不能执行代码**。那就不执行 ——
+把该看的字段全摊成一段文本，点一下按钮、读 DOM 就等于拿到了快照。
+
+### 诊断页新增「自检」
+
+```
+【页面】      构建号 / 当前页面 / 弹窗遮罩 / 全屏过场 / 是否离开战斗页
+【推图进度】  章节节点 / 地区 / 进度停了多久 / 是否判定卡住 / 上次切回战斗页 / 战败次数
+【任务】      模式 / 暂停 / 忙 / 尝试次数 / 目标 / 阵容状态 / 卡点提示
+【第五队】    每只的等级 / 本地区上限 / 还差几只没到顶
+【每日任务】  糖果 / 培育屋 / 方块 / 地下 / 团体战 五行，开关 + 完成 + 说明
+【地下通道】  游戏记的次数 vs 我们记的次数 / 还能派 / 待领 / 在跑的槽位
+【当日记账】  candy* / ugSent* / raidDoneDay / bloc* / 巴黎日
+【最近日志】  最后 6 条
+```
+
+后面跟着「复制结果」，直接贴到 Issue 里就行。
+
+### 只读是硬约束
+
+自检全程不碰页面、不改设置、不写存档。唯一会出问题的是地下计数校正 ——
+`ugAutoWork` 里每天允许校正一次、那一步会写 `settings.ugSentCount`。
+自检顺手把它用掉，就等于偷走了当天的校正额度，所以给整条链加了 `dryRun`：
+
+```js
+function ugAutoWork(save, { dryRun = false } = {}) {
+  …
+  if (!dryRun && bySelf === 0 && byGame > 0 && settings.ugSentFixDay !== ugParisDay()) { … }
+}
+function dailyChecklist(save, { dryRun = false } = {}) {
+  const work = ugAutoWork(save, { dryRun });
+}
+```
+
+自检走 `dryRun: true`，`tick` 和面板走的还是原来那条。
+
+### 验证
+
+全量 **183 项全绿**（178 + 5）。新增 `tests/self-check.test.mjs`：
+
+- 报告函数体内不许出现 `saveSettings(` / `pacedClick(` / `dispatchEvent(` / `notifyUser(` / `localStorage.setItem`；
+- 八个段落一个不能少，卡住判据（`adventureStalled`）、离页判据（`adventureAway`）、过场层必须在内；
+- `dryRun: true` 时 `ugSentCount` 不动、`ugSentFixDay` 不被占、不写盘、不记日志；默认调用照样校正；
+- `dailyChecklist` 必须把 `dryRun` 透传下去。
+
+反向验证 5/5 全抓到（`.cache/mutate-02223.mjs`）：去掉 `!dryRun`、把 `{ dryRun }` 改回 `{}`、
+自检改用实时清单、报告里塞一句 `saveSettings()`、删掉卡住判据 —— 每一种都让测试变红。
+
+### 关于旧的「战斗调试模式」
+
+保留，但它解决的是另一类问题：配队决策、节点推进、团灭原因（IndexedDB 里按章节存）。
+**默认关闭**，而且覆盖不到现在真正在出问题的三类 —— 过场卡死、页面漂移、每日任务记账。
+自检补的就是这一层：不用开开关、随时能看。
+
+
 ## 0.22.22 — 2026-12-04（私人构建）
 
 真机截图：第五队六只全是 **Lv.27**，日志却说「队里还有 **1 只**没到本地区上限 Lv.27」。

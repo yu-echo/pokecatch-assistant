@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.22
+// @version      0.22.23
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.22";
+  const VERSION = "0.22.23";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -151,6 +151,7 @@
       notifications: "通知", sound: "页面提示音", desktop: "桌面通知", diagnostic: "诊断", noError: "无异常", copyDiagnostic: "复制诊断", logs: "日志", diagnosticMore: "通知 / 调试 / 诊断 / 项目链接",
       projectLinks: "项目与反馈", author: "作者", githubProject: "查看 GitHub", reportIssue: "反馈问题", issueNote: "遇到问题时，建议先复制上方诊断信息，再到 GitHub 提交 Issue。",
       debugMode: "战斗调试模式", debugModeNote: "默认关闭。开启后按一次完整章节挑战记录配队决策、节点、敌我状态、伤害与结果；只存于浏览器 IndexedDB，不写入游戏存档。", debugLimit: "最多保留", debugRuns: "最近挑战", debugExport: "导出 JSON", debugClear: "清空记录", debugEmpty: "暂无调试记录", debugEnabled: "调试记录已开启", debugDisabled: "调试记录已关闭",
+      selfCheck: "自检", selfCheckNote: "只读，不碰页面也不改设置。把页面、进度、任务、队伍、每日任务、地下和当日记账一次摊开，卡住时贴给别人就能定位。", selfCheckRun: "跑一次自检", selfCheckCopy: "复制结果", selfCheckEmpty: "还没跑过。",
       statusTitle: "当前任务状态", task: "任务", target: "目标", place: "位置", attempts: "尝试", buffs: "增益", fifthTeam: "第五队", idle: "空闲", notGenerated: "未生成",
       notAppeared: "未出现", caught: "已捕获", appearing: "出现中", minutes: "分", moveUp: "上移", moveDown: "下移",
       targetPrompt: "输入编号或名称后，这里会显示对应的宝可梦。", unknownPokemon: "无对应宝可梦", available: "可加入",
@@ -259,6 +260,7 @@
       notifications: "Notifications", sound: "Page sound", desktop: "Desktop notifications", diagnostic: "Diagnostics", noError: "No errors", copyDiagnostic: "Copy diagnostics", logs: "Logs", diagnosticMore: "Notifications / debug / diagnostics / links",
       projectLinks: "Project & feedback", author: "Author", githubProject: "View GitHub", reportIssue: "Report an issue", issueNote: "When reporting a problem, copy the diagnostics above first and include them in the GitHub issue.",
       debugMode: "Battle debug mode", debugModeNote: "Off by default. Records team decisions, nodes, combat state, damage and outcomes for one complete chapter attempt. Data stays in browser IndexedDB and never enters the game save.", debugLimit: "Keep at most", debugRuns: "Recent attempts", debugExport: "Export JSON", debugClear: "Clear records", debugEmpty: "No debug records yet", debugEnabled: "Debug recording enabled", debugDisabled: "Debug recording disabled",
+      selfCheck: "Self-check", selfCheckNote: "Read-only: it never touches the page and never changes a setting. Dumps the screen, progress, task, team, dailies, Underground and today's bookkeeping in one block, so a stuck run can be diagnosed from a paste.", selfCheckRun: "Run self-check", selfCheckCopy: "Copy result", selfCheckEmpty: "Not run yet.",
       statusTitle: "Current task", task: "Mode", target: "Target", place: "Location", attempts: "Attempts", buffs: "Buffs", fifthTeam: "Team 5", idle: "Idle", notGenerated: "Not generated",
       notAppeared: "Not active", caught: "Caught", appearing: "Active", minutes: "min", moveUp: "Move up", moveDown: "Move down",
       targetPrompt: "Enter a Pokédex number or name to preview the target.", unknownPokemon: "No matching Pokémon", available: "Available",
@@ -405,6 +407,8 @@
     debugRecent: [],
     debugObserver: null,
     debugFlushTimer: null,
+    // 自检结果：按钮点完留一份，复制和复查都用它，不用再算一遍。
+    selfCheck: "",
   };
 
   let settings = loadSettings();
@@ -796,6 +800,149 @@
     });
     runtime.debugRecent = [];
     await refreshDebugRecent();
+  }
+
+  // ── 自检 ────────────────────────────────────────────────────────────────
+  // 助手有时候跑在没有控制台的环境里（WorkBuddy 内置浏览器禁了 DevTools、
+  // 也装不了扩展，2026-12-04 实测），远程排查就缺一条「在页面里执行一段代码」
+  // 的通道。这里把该看的运行状态摊成一段纯文本：点一下按钮，读 DOM 就等于
+  // 拿到了快照。全程只读 —— 不点页面、不改设置、不写存档，
+  // 免得诊断动作本身变成一次故障源。
+  const SELF_CHECK_LOG_LINES = 6;
+
+  function selfCheckScreens() {
+    const ids = [...document.querySelectorAll("[id^='screen-']")]
+      .filter((node) => node.classList.contains("active"))
+      .map((node) => node.id.replace(/^screen-/, ""));
+    return ids.length ? ids.join(" + ") : "（无）";
+  }
+
+  function selfCheckOverlay() {
+    const hit = [".oc-modal", "#evt-pick.open", "#modal-root.open", ".dexcard-modal", ".tip-host.open", ".ug-veil-in", ".rk-modal"]
+      .filter((selector) => document.querySelector(selector));
+    return hit.length ? hit.join(" ") : "无";
+  }
+
+  function selfCheckFx() {
+    const layers = [...document.querySelectorAll(FX_LAYERS)];
+    if (!layers.length) return "无";
+    return layers.map((layer) => {
+      const kind = [...layer.classList].filter((name) => name.endsWith("-fx")).join(".") || "layer";
+      const title = layer.querySelector(".rc-title, .hx-title, .gd-title")?.textContent?.trim().slice(0, 12);
+      const skip = [...layer.querySelectorAll(FX_SKIP)].some(fxVisible);
+      const tap = [...layer.querySelectorAll(FX_TAP)].some(fxVisible);
+      return `${kind}${title ? `「${title}」` : ""}${skip ? " 可跳过" : ""}${tap ? " 可继续" : ""}`;
+    }).join(" / ");
+  }
+
+  function selfCheckReport() {
+    const lines = [];
+    const put = (label, value) => lines.push(`${label}：${value}`);
+    const section = (name) => lines.push("", `【${name}】`);
+    const ago = (at) => {
+      if (!at) return "从未";
+      const ms = Date.now() - Number(at);
+      return ms < 60_000 ? `${Math.round(ms / 1000)} 秒前` : `${Math.round(ms / 60_000)} 分钟前`;
+    };
+
+    put("自检时间", new Date().toLocaleString());
+    put("助手版本", VERSION);
+
+    section("页面");
+    put("构建号", `${gameBuild()}${validateCompatibility().verified ? "（已验证）" : "（未验证）"}`);
+    put("当前页面", selfCheckScreens());
+    put("弹窗 / 遮罩", selfCheckOverlay());
+    put("全屏过场", selfCheckFx());
+    put("离开战斗页", adventureAway() ? "是" : "否");
+
+    section("推图进度");
+    let save = null;
+    try {
+      save = readSave();
+    } catch (error) {
+      put("存档", `读不到 —— ${error.message}`);
+    }
+    if (save) {
+      const adv = save.adv || {};
+      put("章节 / 节点", `${adv.chapter} / ${adv.node ?? 0}${adv.league ? " · 联盟" : ""}${adv.tower ? " · 对战塔" : ""}`);
+      put("地区", String(currentRegion(save)));
+      put("进度停在", ago(runtime.advAt));
+      put("判定卡住", adventureStalled(save) ? "是（超过 4 分钟没动）" : "否");
+      put("上次切回战斗页", ago(runtime.lastScreenAt));
+      put("战败次数", String(adv.deaths ?? 0));
+    }
+
+    section("任务");
+    put("模式", `${runtime.mode}${runtime.paused ? " · 暂停" : ""}${runtime.busy ? " · 忙" : ""}`);
+    put("尝试次数", String(runtime.attempts || 0));
+    put("目标", runtime.target ? `#${runtime.target}` : "未定");
+    put("阵容状态", runtime.teamStatus || "未生成");
+    put("卡点提示", runtime.deadEnd || "无");
+    put("当前提示", runtime.autoSkip || runtime.sideNote || "无");
+
+    if (save) {
+      section("第五队");
+      const teamMons = (save.teamSets?.list?.[4] || [])
+        .map((uid) => (save.mons || []).find((mon) => String(mon.uid) === String(uid)))
+        .filter(Boolean);
+      const cap = regionLevelCap(save);
+      put("成员", teamMons.length
+        ? teamMons.map((mon) => `Lv.${Number(mon.level)}${mon.shiny ? "★" : ""}`).join(" ")
+        : "（空）");
+      put("本地区上限", `Lv.${cap} · 还差 ${teamMons.filter((mon) => Number(mon.level) < cap).length} 只没到顶`);
+
+      section("每日任务");
+      for (const row of dailyChecklist(save, { dryRun: true })) {
+        put(row.label, `${row.on ? (row.done ? "已完成" : "待办") : "未开启"} — ${row.text}`);
+      }
+
+      section("地下通道");
+      try {
+        const work = ugAutoWork(save, { dryRun: true });
+        if (!work) {
+          put("状态", "未解锁");
+        } else {
+          const state = ugState(save);
+          const budget = ugPerDay(state);
+          put("游戏记的次数", `${ugSentToday(state)} / ${budget}`);
+          put("我们记的次数", `${ugSelfSent()} / ${budget}`);
+          put("还能派", String(work.left));
+          put("已结束待领", String(work.ready));
+          put("在跑的槽位", `${work.running} / ${ugSlotCap(state)}`);
+        }
+      } catch (error) {
+        put("状态", `算不出来 —— ${error.message}`);
+      }
+    }
+
+    section("当日记账");
+    put("糖果", `played=${settings.candyPlayedDay || "-"} run=${settings.candyRunDay || "-"} skip=${settings.candySkipDay || "-"}`);
+    put("地下", `day=${settings.ugSentDay || "-"} count=${settings.ugSentCount || 0} fix=${settings.ugSentFixDay || "-"}`);
+    put("团体战", `done=${settings.raidDoneDay || "-"}`);
+    put("方块", `run=${settings.blocRunDay || "-"} locked=${settings.blocLockedDay || "-"}`);
+    put("巴黎日", ugParisDay());
+
+    section("最近日志");
+    const recent = runtime.logs.slice(0, SELF_CHECK_LOG_LINES);
+    if (!recent.length) lines.push("（空）");
+    for (const item of recent) {
+      lines.push(`${new Date(item.at).toLocaleTimeString()} ${item.level === "error" ? "×" : "·"} ${item.message}`);
+    }
+
+    return lines.join("\n");
+  }
+
+  function renderSelfCheck() {
+    const root = document.querySelector("#pca-selfcheck");
+    let report = "";
+    try {
+      report = selfCheckReport();
+    } catch (error) {
+      report = `自检失败：${error.message}`;
+    }
+    runtime.selfCheck = report;
+    if (root) root.textContent = report;
+    return report;
   }
 
   function observeDebugBattle() {
@@ -6819,7 +6966,9 @@
   // 每一行同时也挂着这一项的总开关：勾/取消就地生效，不用再跳到别的页签去找。
   // setting = 控制这一项的设置键；on 可以另给（地下通道要等解锁）——
   // 那时开关仍然可点，只是这一行显示成"未解锁 / 未开启"。
-  function dailyChecklist(save) {
+  // dryRun：自检只想知道"现在什么状态"，不许顺手改任何记账 ——
+  // 不然一次自检就会把「今天的地下计数校正」用掉，诊断动作本身成了副作用。
+  function dailyChecklist(save, { dryRun = false } = {}) {
     const day = ugParisDay();
     const rows = [];
     const add = (key, label, setting, done, doneText, todoText, onOverride = null) => {
@@ -6849,7 +6998,7 @@
     let ugUnlocked = false;
     let ugLeft = 0;
     try {
-      const work = ugAutoWork(save);
+      const work = ugAutoWork(save, { dryRun });
       if (work) {
         ugUnlocked = true;
         ugLeft = work.left;
@@ -7161,7 +7310,7 @@
     saveSettings();
   }
 
-  function ugAutoWork(save) {
+  function ugAutoWork(save, { dryRun = false } = {}) {
     const state = ugState(save);
     if (!state) return null;
     const badges = Array.isArray(save?.adv?.badges) ? save.adv.badges : [];
@@ -7178,7 +7327,7 @@
     // 正是 0.22.11 修掉的"页面每 15 秒来回弹"。
     const byGame = Math.max(0, budget - ugSentToday(state));
     let bySelf = Math.max(0, budget - ugSelfSent());
-    if (bySelf === 0 && byGame > 0 && settings.ugSentFixDay !== ugParisDay()) {
+    if (!dryRun && bySelf === 0 && byGame > 0 && settings.ugSentFixDay !== ugParisDay()) {
       settings.ugSentFixDay = ugParisDay();
       settings.ugSentCount = Math.max(0, budget - byGame);
       saveSettings();
@@ -7698,7 +7847,7 @@
       .pca-btn{border:1px solid #cfd6e4;background:#ffffff;color:#1f2430;border-radius:8px;padding:6px 9px;cursor:pointer}.pca-btn:hover{background:#eef3ff}.pca-btn.primary{background:#3b6fe0;border-color:#2f5fd0;color:#fff}.pca-btn.danger{background:#e0574a;border-color:#c94a3c;color:#fff}.pca-btn:disabled{opacity:.5;cursor:not-allowed}
       .pca-card{background:#ffffff;border:1px solid #e3e8f0;border-radius:10px;padding:8px 9px;margin:8px 0}.pca-card h4{margin:0 0 6px;font-size:13px;color:#4a5468}.pca-kv{display:grid;grid-template-columns:72px 1fr;gap:4px 8px}.pca-kv span:nth-child(odd){color:#6b7488}.pca-status.run{color:#1a9d54}.pca-status.pause{color:#b07d00}.pca-status.err{color:#d9483b}
       .pca-berries{display:grid;grid-template-columns:1fr 54px;gap:4px 6px}.pca-berry{display:flex;gap:6px;align-items:center}.pca-berries input[type=number]{width:54px;background:#ffffff;color:#1f2430;border:1px solid #cfd6e4;border-radius:6px;padding:3px}
-      .pca-select{background:#ffffff;color:#1f2430;border:1px solid #cfd6e4;border-radius:7px;padding:5px}.pca-log{max-height:300px;min-height:200px;overflow:auto;white-space:pre-wrap;color:#59617a;font-size:11px;line-height:1.55}.pca-log .error{color:#d9483b}.pca-note{color:#7a8399;font-size:11px}.pca-team{white-space:normal;color:#2b3242}
+      .pca-select{background:#ffffff;color:#1f2430;border:1px solid #cfd6e4;border-radius:7px;padding:5px}.pca-log{max-height:300px;min-height:200px;overflow:auto;white-space:pre-wrap;color:#59617a;font-size:11px;line-height:1.55}.pca-log .error{color:#d9483b}.pca-note{color:#7a8399;font-size:11px}.pca-selfcheck{max-height:min(46vh,360px);overflow:auto;margin:6px 0 0;padding:7px 8px;background:#fbfcfe;border:1px solid #eef1f6;border-radius:7px;color:#4b5468;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.pca-team{white-space:normal;color:#2b3242}
       .pca-lang{max-width:92px;font-size:11px;padding:3px}
       .pca-priority-item{display:grid;grid-template-columns:1fr auto 30px 30px;gap:5px;align-items:center;margin:5px 0}.pca-priority-item span{color:#7a8399;font-size:11px;text-align:right}.pca-priority-item .pca-btn{padding:3px 0}
       .pca-targets{display:grid;gap:4px;margin-top:6px}.pca-target{display:flex;justify-content:space-between;gap:8px;border:1px solid #dfe4ee;border-radius:6px;padding:4px 6px;background:#f7f9fc}.pca-target small{color:#6b7488;text-align:right}.pca-target.valid{border-color:#2f8f57}.pca-target.warn{border-color:#b07d00}.pca-target.invalid{border-color:#d9483b;color:#c0392b}
@@ -7855,6 +8004,7 @@
               <div class="pca-row"><button class="pca-btn" data-act="debug-export">${t("debugExport")}</button><button class="pca-btn danger" data-act="debug-clear">${t("debugClear")}</button></div>
             </div>
             <div class="pca-card"><h4>${t("diagnostic")}</h4><div id="pca-error" class="pca-note">${t("noError")}</div><div class="pca-row"><button class="pca-btn" data-act="copydiag">${t("copyDiagnostic")}</button></div></div>
+            <div class="pca-card"><h4>${t("selfCheck")}</h4><div class="pca-note">${t("selfCheckNote")}</div><div class="pca-row"><button class="pca-btn primary" data-act="selfcheck">${t("selfCheckRun")}</button><button class="pca-btn" data-act="selfcheck-copy">${t("selfCheckCopy")}</button></div><pre id="pca-selfcheck" class="pca-selfcheck">${t("selfCheckEmpty")}</pre></div>
             <div class="pca-card"><h4>${t("projectLinks")}</h4><div class="pca-note">${t("author")}: <b>stdAri</b></div><div class="pca-row"><a class="pca-btn pca-link-btn" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer">${t("githubProject")}</a><a class="pca-btn primary pca-link-btn" href="${ISSUES_URL}" target="_blank" rel="noopener noreferrer">${t("reportIssue")}</a></div><div class="pca-note">${t("issueNote")}</div></div>
           </details>
         </div>
@@ -7905,6 +8055,15 @@
       else if (action === "roam-up") moveRoamingPriority(Number(event.target.closest("[data-roamer]")?.dataset.roamer), -1);
       else if (action === "roam-down") moveRoamingPriority(Number(event.target.closest("[data-roamer]")?.dataset.roamer), 1);
       else if (action === "copydiag") navigator.clipboard.writeText(JSON.stringify(runtime.error || { status: t("noError"), build: gameBuild() }, null, 2));
+      else if (action === "selfcheck") {
+        renderSelfCheck();
+        log("自检完成，结果在诊断页下方");
+      } else if (action === "selfcheck-copy") {
+        const text = runtime.selfCheck || renderSelfCheck();
+        navigator.clipboard.writeText(text)
+          .then(() => log("自检结果已复制"))
+          .catch((error) => log(`复制自检结果失败：${error.message}`, "error"));
+      }
       else if (action === "debug-export") exportDebugRuns().catch((error) => log(`调试记录导出失败：${error.message}`, "error"));
       else if (action === "debug-clear") clearDebugRuns().catch((error) => log(`调试记录清空失败：${error.message}`, "error"));
     });

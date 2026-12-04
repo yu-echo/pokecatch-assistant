@@ -101,7 +101,7 @@ test("a stale record is called out instead of pretending the team changed", () =
 // 地下通道：用户原话"不要一直去看，等结束了再去，除非一小时都没结束再主动去看"。
 // 原来 buy 为真就每轮切一次页面（碎片不够买不成会一直切），这是他看到的现象。
 test("the underground is only opened when there is something to do", () => {
-  const work = block("  function ugAutoWork(save) {", "  async function ugDispatchBay");
+  const work = block("  function ugAutoWork(save, { dryRun = false } = {}) {", "  async function ugDispatchBay");
   assert.ok(work.includes("running: slots.length"), "the decision needs to know how many runs are in flight");
   assert.ok(work.includes("ugWatchDecision"), "opening the page goes through one decision function");
   assert.ok(work.includes("const UG_QUIET_MS = 60 * 60 * 1000;"), "one hour of quiet before looking again");

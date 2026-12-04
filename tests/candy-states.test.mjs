@@ -60,7 +60,7 @@ test("the candy tick keeps resuming instead of calling it a day", () => {
 });
 
 test("the daily checklist reads candy completion from the save", () => {
-  const checklist = block("  function dailyChecklist(save) {", "  // 糖果工厂唯一的「推荐」来源");
+  const checklist = block("  function dailyChecklist(save, { dryRun = false } = {}) {", "  // 糖果工厂唯一的「推荐」来源");
   assert.ok(checklist.includes("candyDoneToday(save)"), "完成判据必须来自存档，而不是我们去看过页面");
   assert.ok(checklist.includes("settings.candyPlayedDay === day || settings.candySkipDay === day"), "老的两条判据保留");
   assert.ok(checklist.includes('t("dailyCandyRunning")'), "an unfinished run shows as in progress");

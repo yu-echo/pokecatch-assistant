@@ -10,7 +10,7 @@ const template = fs.readFileSync(path.join(root, "src/template.user.js"), "utf8"
 // 活动页收成一张卡：清单五行（含团体战），每行自带开关；说明折在同一张卡里。
 // 原来糖果/方块是两张独立卡片，团体战开关还留在推图页 —— 同一件事要翻三个页签。
 test("the daily checklist carries every daily switch, including the raid", () => {
-  const start = template.indexOf("  function dailyChecklist(save) {");
+  const start = template.indexOf("  function dailyChecklist(save, { dryRun = false } = {}) {");
   assert.ok(start > 0, "dailyChecklist not found");
   const block = template.slice(start, template.indexOf("  function candyCandidates("));
 
