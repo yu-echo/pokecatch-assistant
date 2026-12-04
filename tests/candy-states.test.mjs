@@ -59,15 +59,47 @@ test("the candy tick keeps resuming instead of calling it a day", () => {
   assert.ok(limitIndex > 0 && clickIndex > limitIndex, "the cap is checked before the click");
 });
 
-test("the daily checklist reports candy as running, not done", () => {
+test("the daily checklist reads candy completion from the save", () => {
   const checklist = block("  function dailyChecklist(save) {", "  // 糖果工厂唯一的「推荐」来源");
-  assert.ok(checklist.includes("settings.candyPlayedDay === day || settings.candySkipDay === day"), "done means actually finished");
+  assert.ok(checklist.includes("candyDoneToday(save)"), "完成判据必须来自存档，而不是我们去看过页面");
+  assert.ok(checklist.includes("settings.candyPlayedDay === day || settings.candySkipDay === day"), "老的两条判据保留");
   assert.ok(checklist.includes('t("dailyCandyRunning")'), "an unfinished run shows as in progress");
   assert.ok(checklist.includes('t("dailyCandySkipped")'), "and a skipped day says so");
+  // 进行中 = 存档里真有 run，而不是"我们今天开过跑"。
+  assert.ok(checklist.includes("save?.candy?.run ? t(\"dailyCandyRunning\")"), "running comes from the save");
   // 进行中 / 跳过 / 待办 三种文案都要有中文和英文。
   for (const key of ["dailyCandyRunning", "dailyCandySkipped"]) {
     assert.equal(template.split(`${key}:`).length - 1, 2, `${key} needs both zh and en`);
   }
+});
+
+// 真机 2026-12-04 12:56：游戏上写着「今天的挑战已完成 20/25 · 18 小时 03 分后可开始新挑战」，
+// 面板却还说「糖果工厂 进行中，会接着点继续挑战」。
+// 根因：推图期间糖果是让路的（0.22.8），我们根本没去看过糖果页，`candyPlayedDay` 记不上。
+// 存档里其实一直有答案：游戏 `E().played` 记的是开跑那天的日期键，`run` 为空 = 这趟结束了。
+test("candy completion is read from the save, not from having visited the page", () => {
+  const source = block("  function candyDoneToday(save) {", "  // 糖果工厂：一天一趟");
+  const api = new Function(`
+    const ugParisDay = () => "2026-12-04";
+    ${source}
+    return candyDoneToday;
+  `)();
+
+  // 今天开跑、跑完了 → 已完成
+  assert.equal(api({ candy: { played: "2026-12-04", run: null } }), true);
+  // 今天开跑、还在跑 → 没完成（这时候要接着点「继续挑战」）
+  assert.equal(api({ candy: { played: "2026-12-04", run: { floor: 47 } } }), false);
+  // 昨天开跑 → 今天还没做
+  assert.equal(api({ candy: { played: "2026-12-03", run: null } }), false);
+  // 从没跑过 / 存档里没有 candy
+  assert.equal(api({ candy: { played: null, run: null } }), false);
+  assert.equal(api({}), false);
+  assert.equal(api(null), false);
+
+  // 自动任务也要用同一条判据：推图期间不去糖果页，也能知道今天做完了。
+  const tick = block("  async function candyAutoTick() {", "  // 宝可方块：有首领时游戏自己的「优化」按钮就在面板里");
+  assert.ok(tick.includes("if (candyDoneToday(save)) {"), "the tick must skip the page when the save says done");
+  assert.ok(tick.includes("settings.candyPlayedDay = day;"), "and backfill the record so the checklist agrees");
 });
 
 test("three unrecognised states in a row give up for the day", async () => {

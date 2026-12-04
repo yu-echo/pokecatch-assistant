@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.22.19 — 2026-12-04（私人构建）
+
+面板说「糖果工厂 进行中，会接着点继续挑战」，游戏上写着「今天的挑战已完成 20/25 · 18 小时 03 分后可开始新挑战」。
+两个说法只有一个是对的 —— 游戏那个。
+
+### 一、根因：完成状态靠「我们去看过没有」记账
+
+0.22.12 起，糖果的完成判定有两道：`candyPlayedDay === day`（看到倒计时就记）和 `candyRunDay === day`。
+两者都是**我们自己的记账**，前提是「今天真的走到糖果页看过」。
+
+但 0.22.8 定过一条让路规则：**推图期间糖果整个不调度**。于是只要今天一直在推图，
+`candyPlayedDay` 就永远记不上；面板只能退回到「存档里 `candy.run` 还在 → 进行中」。
+
+问题在 `run` 的语义 —— 它不代表「正在跑」，只代表「有一趟没结算」。
+
+### 二、存档里一直有答案
+
+游戏侧（`E()` 写入 / `finish()` 收尾）：
+
+```js
+S.candy = { v, played: "YYYY-MM-DD", best, total: {}, run: {…}|null, last: {…} }
+```
+
+- `played` = **开跑那天的日期键**，用 `Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" })`
+  算出来 —— 和我们自己的 `ugParisDay()` 是同一套（这也是为什么换日点一直是巴黎零点）；
+- `finish()` 里 `E().run = null`，**结算即清空**。
+
+所以 `played === 今天 && !run` 就是「今天这趟跑完了」，不需要看页面，也不需要我们自己记账。
+
+新增：
+
+```js
+function candyDoneToday(save) {
+  const candy = save?.candy;
+  if (!candy || candy.run) return false;
+  return String(candy.played || "") === ugParisDay();
+}
+```
+
+### 三、改了三处
+
+| 位置 | 改动 |
+| --- | --- |
+| `candyAutoTick()` | 开头先用 `candyDoneToday(save)` 判；成立就直接 `autoSkip`，并**回填** `candyPlayedDay`/`candyRunDay`，让清单和面板同源 |
+| `dailyChecklist()` | 完成 = `candyDoneToday(save)` ∨ 旧的两条判据；文案改成看 `save.candy.run` 分「进行中 / 待办」 |
+| `runtime.autoFails.candy` | 回填后计数归零，明天从干净状态开始 |
+
+顺带修正一处措辞：清单原来把「今天没跑过」和「跑到一半」都写成一句，现在分开 ——
+只有存档里真有 `run` 才说「进行中，会接着点继续挑战」。
+
+### 验证
+
+`tests/candy-states.test.mjs` 6 项全绿，其中新增一项对 `candyDoneToday` 做真值表：
+
+| 存档 | 期望 |
+| --- | --- |
+| `{played:"今天", run:null}` | 已完成 |
+| `{played:"今天", run:{floor:47}}` | 未完成（该点继续挑战） |
+| `{played:"昨天", run:null}` | 未完成 |
+| `{played:null, run:null}` / `{}` / `null` | 未完成 |
+
+外加断言 `candyAutoTick` 必须用这条判据、必须回填 `candyPlayedDay` —— 防止退回「看页面记账」。
+
+反向验证（`.cache/mutate-02219.mjs`，4 条变异全红）：`candyDoneToday` 不看 `run`、不比对日期、
+`candyAutoTick` 不用它、清单退回只用 `candyRunDay`。
+
 ## 0.22.18 — 2026-12-04（私人构建）
 
 跟进游戏包 `6cf4932077`（lang `41c9f7ee07`、css `332186ee71`）。

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.18
+// @version      0.22.19
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.18";
+  const VERSION = "0.22.19";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -6702,14 +6702,14 @@
     add("pension", t("dailyPension"), "autoPension", readyEggs === 0,
       t("dailyPensionOk"), t("dailyPensionLeft").replace("{n}", readyEggs));
 
-    // 糖果：一天一趟，中途停下要接着点「继续挑战」。所以"完成"只能看是否真打完
-    // （看到过倒计时）或今天已放弃 —— 不能拿 candyRunDay（只是"开过跑"）冒充。
-    const candyDone = settings.candyPlayedDay === day || settings.candySkipDay === day;
+    // 糖果：一天一趟，中途停下要接着点「继续挑战」。
+    // 完成判据看存档（`candy.played` = 开跑那天、`run` 为空），不再依赖"我们有没有去看过页面"。
+    const candyDone = candyDoneToday(save) || settings.candyPlayedDay === day || settings.candySkipDay === day;
     add("candy", t("dailyCandy"), "autoCandy", candyDone,
       t("dailyCandyOk"),
       settings.candySkipDay === day
         ? t("dailyCandySkipped")
-        : (settings.candyRunDay === day ? t("dailyCandyRunning") : t("dailyCandyTodo")));
+        : (save?.candy?.run ? t("dailyCandyRunning") : t("dailyCandyTodo")));
 
     // 方块要打通合众才会出现在团体战首页；解锁前那条线整天不出现，清单里如实标「未解锁」。
     add("bloc", t("dailyBloc"), "autoBloc", settings.blocRunDay === day,
@@ -6794,12 +6794,36 @@
     return "unknown";
   }
 
+  // 「今天打完了没」存档里就有答案，不用去看页面。
+  // 游戏 `E()` 把 `played` 记成**开跑那天**的日期键（`Intl` Europe/Paris，和 ugParisDay 同一套），
+  // `run` 为空 = 这趟已经结束（`finish()` 里 `E().run = null`）。所以
+  // `played === 今天 && !run` 就是"今天的挑战已完成"。
+  // 为什么不能靠看页面：推图期间糖果是让路的（0.22.8），我们根本不会去糖果页，
+  // 于是 `candyPlayedDay` 永远记不上，清单就一直撒谎说"进行中，会接着点继续挑战"
+  // （真机 2026-12-04 12:56：游戏上写着"今天的挑战已完成 20/25"，面板还说进行中）。
+  function candyDoneToday(save) {
+    const candy = save?.candy;
+    if (!candy || candy.run) return false;
+    return String(candy.played || "") === ugParisDay();
+  }
+
   // 糖果工厂：一天一趟，中途可以「继续挑战」。开跑、接着跑、跑完、认不出 —— 四件事分开办。
   async function candyAutoTick() {
     if (!settings.autoCandy) return false;
-    if (readSave()?.adv?.battle || readSave()?.adv?.pending) return false;
+    const save = readSave();
+    if (save?.adv?.battle || save?.adv?.pending) return false;
 
     const day = ugParisDay();
+    // 存档说今天已经打完：连页面都不用去，顺手把记账补上。
+    if (candyDoneToday(save)) {
+      if (settings.candyPlayedDay !== day) {
+        settings.candyPlayedDay = day;
+        settings.candyRunDay = day;
+        saveSettings();
+        autoNote("candy", "今日挑战已完成");
+      }
+      return autoSkip(t("autoSkipCandy"));
+    }
     // 确认打完（看到过倒计时）或今天已经放弃：不碰这个页面。
     if (settings.candyPlayedDay === day || settings.candySkipDay === day) return autoSkip(t("autoSkipCandy"));
 
