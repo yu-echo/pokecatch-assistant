@@ -98,3 +98,28 @@ test("the daily checklist passes dryRun through to the underground probe", () =>
   // 自检自己必须走 dryRun 那条路。
   assert.ok(template.includes("dailyChecklist(save, { dryRun: true })"), "the self-check asks for a dry checklist");
 });
+
+// adv.deaths 不是数字，是按章节编号索引的计数表（2026-12-05 实测：
+// {0:6, 1:13, …, 68:40}）。直接 String() 会打印 [object Object]。
+test("the defeat counter reads the per-chapter table, not a bare number", () => {
+  const factory = new Function(
+    `${block("  function selfCheckDeaths(adv) {", "  function selfCheckReport() {")}
+     return selfCheckDeaths;`,
+  );
+  const selfCheckDeaths = factory();
+
+  const table = { 0: 6, 3: 14, 68: 40, 69: 2 };
+  assert.equal(selfCheckDeaths({ chapter: 68, deaths: table }), "本章 40 · 累计 62");
+  assert.equal(selfCheckDeaths({ chapter: 5, deaths: table }), "本章 0 · 累计 62", "a chapter with no entry reads as zero");
+  assert.equal(selfCheckDeaths({ chapter: 68 }), "0", "a save with no table still reports something");
+  assert.equal(selfCheckDeaths({ chapter: 3, deaths: 7 }), "7", "a plain number is passed through");
+  assert.ok(!String(selfCheckDeaths({ chapter: 68, deaths: table })).includes("[object"), "never print [object Object]");
+});
+
+// 上面那条只管函数本身。报告里还得**真的调用它** —— 否则函数写得再对，
+// 报告仍可能绕过它去 String(adv.deaths)，照样打印 [object Object]。
+test("the report actually calls the defeat formatter", () => {
+  const report = block("  function selfCheckReport() {", "  function renderSelfCheck() {");
+  assert.ok(report.includes('put("战败次数", selfCheckDeaths(adv))'), "the report must route through selfCheckDeaths");
+  assert.ok(!report.includes("String(adv.deaths"), "the report must not stringify the raw table");
+});

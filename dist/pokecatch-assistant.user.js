@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.25
+// @version      0.22.26
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.25";
+  const VERSION = "0.22.26";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-04 深夜：官方把 app 重新打包了一次（6cf4932077 → d9070633e4）。
@@ -839,6 +839,16 @@
     }).join(" / ");
   }
 
+  function selfCheckDeaths(adv) {
+    const table = adv?.deaths;
+    if (table == null) return "0";
+    if (typeof table === "number") return String(table);
+    if (typeof table !== "object") return String(table);
+    const here = Number(table[adv?.chapter] ?? 0) || 0;
+    const total = Object.values(table).reduce((sum, value) => sum + (Number(value) || 0), 0);
+    return `本章 ${here} · 累计 ${total}`;
+  }
+
   function selfCheckReport() {
     const lines = [];
     const put = (label, value) => lines.push(`${label}：${value}`);
@@ -873,7 +883,7 @@
       put("进度停在", ago(runtime.advAt));
       put("判定卡住", adventureStalled(save) ? "是（超过 4 分钟没动）" : "否");
       put("上次切回战斗页", ago(runtime.lastScreenAt));
-      put("战败次数", String(adv.deaths ?? 0));
+      put("战败次数", selfCheckDeaths(adv));
     }
 
     section("任务");
