@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.24
+// @version      0.22.25
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.24";
+  const VERSION = "0.22.25";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-04 深夜：官方把 app 重新打包了一次（6cf4932077 → d9070633e4）。
@@ -5396,6 +5396,25 @@
         return;
       }
       runtime.sideNote = "";
+      // 存档说有战斗/进度等着继续，人却停在团体战、队伍、图鉴这些页面 —— 先切回去。
+      // 排在下面那个早退之前：早退只看存档，会把它当成"正在打"，一卡就是一辈子。
+      if (strandedBattle(current)) {
+        const tab = document.querySelector(ADVENTURE_TAB);
+        if (tab) {
+          let back = false;
+          try {
+            back = await exclusive("回到战斗界面", async () => {
+              await pacedClick(tab, "战斗界面");
+              await waitFor(() => document.querySelector("#screen-adventure.active"), { label: "战斗界面", timeout: 4_000 });
+            });
+          } catch (error) {
+            log(`切回战斗界面失败：${error.message}`, "error");
+          }
+          if (back) log("存档说还有进度等着继续，页面却停在别处 —— 已切回战斗界面");
+          renderStatus();
+          return;
+        }
+      }
       if (current.adv.battle || current.adv.pending || current.adv.zone?.riddle || current.adv.zone?.elite) {
         renderStatus();
         return;
@@ -6490,6 +6509,18 @@
     if (gameOverlayOpen() || dangerModal()) return false;
     const tab = document.querySelector(ADVENTURE_TAB);
     return Boolean(tab) && !tab.classList.contains("active");
+  }
+
+  // 存档说「还有一场战斗 / 一段进度等着继续」，人却不在冒险页 —— 这不是"可能停错了"，
+  // 是确定停错了：游戏只在冒险页推进，而 tick 又因为"存档说在战斗"每轮早退，
+  // 两边一起死等。真机 2026-12-05 00:00：每日团体战检查完没切回来，日志八分钟
+  // 一个字没动、进度卡在 4/28，面板却一直写着"推图"。
+  // 所以这条不走 `adventureStalled` 的四分钟 —— 没有 `#arena` 就说明根本没在打。
+  function strandedBattle(save) {
+    if (!save?.adv?.battle && !save?.adv?.pending) return false;
+    if (document.querySelector("#screen-adventure.active, #screen-map.active")) return false;
+    if (document.querySelector("#arena")) return false;
+    return adventureAway();
   }
 
   // 真机 2026-12-04 23:00：这套检查每十秒就跑一次、每次都记一条日志，把日志刷满了。

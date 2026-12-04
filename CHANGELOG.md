@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.22.25 — 2026-12-05（私人构建）
+
+真机 00:00 现场：面板写着「任务 推图」，进度卡在 **4/28**，日志最后一条是 23:57:28，
+**八分钟一个字没动**。页面停在团体战首页，底部两个按钮「重新开始 / 继续」谁都没人点。
+
+### 存档说「在战斗」，人却不在战斗页
+
+`tick()` 里有一条早退：
+
+```js
+if (current.adv.battle || current.adv.pending || current.adv.zone?.riddle || current.adv.zone?.elite) {
+  renderStatus();
+  return;                 // ← 每轮都从这里出去
+}
+```
+
+它只看**存档**。而 `adv.pending` 在「章节打了一半、等玩家点继续」时会一直是真 ——
+偏偏这个状态要**在冒险页上点「继续」才会消失**。于是：
+
+1. `prioritizeDailyRaid` 检查完每日团体战，把页面留在团体战首页；
+2. 存档里 `adv.pending` 还挂着（推图有未完成进度）；
+3. 每轮 tick 都在上面那条早退 —— 不切页、不推进、不写日志；
+4. 而 `backToAdventure` 排在它**后面**，永远轮不到。
+
+两边一起死等：游戏不在冒险页就不推进，助手因为「存档说在战斗」就不切页。
+
+### 加一条救援分支
+
+```js
+// 存档说还有战斗/进度等着继续，人却停在团体战、队伍、图鉴这些页面 ——
+// 这不是"可能停错了"，是确定停错了。
+function strandedBattle(save) {
+  if (!save?.adv?.battle && !save?.adv?.pending) return false;
+  if (document.querySelector("#screen-adventure.active, #screen-map.active")) return false;
+  if (document.querySelector("#arena")) return false;   // 有战斗界面 = 真在打，别抢
+  return adventureAway();
+}
+```
+
+`#arena` 是关键判据：它只在真正开打时存在。没有它就不是「正在战斗」，
+而是打完没清干净、或者被别的任务打断后停错了页面。
+
+救援排在早退**之前**，并且**不等 `adventureStalled` 的四分钟** ——
+那是给「可能停错」用的缓冲，这里已经确定停错。切页仍然拿锁、仍然等
+`#screen-adventure.active` 真的出现，只记一条日志。
+
+### 验证
+
+全量 **190 项全绿**（188 + 2）。`tests/evolve-stuck.test.mjs` 增加两条：
+
+- `adv.pending` / `adv.battle` + 不在冒险页 + 无 `#arena` → 必须认出来；
+  回到冒险页、有 `#arena`、有弹窗、存档不欠战斗 → 一律不许动；
+- 救援分支必须排在 `if (current.adv.battle || current.adv.pending …)` 之前，
+  否则等于没写；且必须拿锁 + 等页面。
+
+反向验证 4/4 全抓到（`.cache/mutate-02225.mjs`）：救援永不触发、去掉 `#arena` 判据、
+去掉「不在冒险页」判据、忽略 `adv.pending` —— 每一种都变红。
+
+
 ## 0.22.24 — 2026-12-04（私人构建）
 
 真机截图：画面中央一个晶洞，写着「点击晶洞把它敲开」，助手一动不动。

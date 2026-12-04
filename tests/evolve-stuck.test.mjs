@@ -67,7 +67,7 @@ test("a busy tick still clears the cutscene that is blocking it", () => {
 // 于是「游戏不动、助手也不动」互相等。
 function adventureHarness({
   adventure = false, map = false, overlay = false, danger = false, tab = true,
-  lastScreenAt = 0, stalled = false, lastNoteAt = 0,
+  lastScreenAt = 0, stalled = false, lastNoteAt = 0, arena = false,
 } = {}) {
   const source = block("  const ADVENTURE_TAB =", "  function findScreenButton(");
   const runtime = { lastScreenAt, screenNoteAt: lastNoteAt };
@@ -82,6 +82,7 @@ function adventureHarness({
           return state.adventure || state.map ? {} : null;
         }
         if (selector === state.tabSelector) return state.tab ? { classList: { contains: () => false } } : null;
+        if (selector === "#arena") return state.arena ? {} : null;
         return null;
       },
     };
@@ -92,8 +93,8 @@ function adventureHarness({
     const waitFor = async () => { calls.waited = true; return true; };
     const log = (message) => calls.logs.push(message);
     ${source}
-    return { adventureAway, adventureStalled, backToAdventure, ADVENTURE_TAB, ADVENTURE_IDLE_MS, ADVENTURE_CHECK_MS };
-  `)(runtime, { adventure, map, overlay, danger, tab, tabSelector: '#tabs [data-screen="adventure"]' }, calls);
+    return { adventureAway, adventureStalled, backToAdventure, strandedBattle, ADVENTURE_TAB, ADVENTURE_IDLE_MS, ADVENTURE_CHECK_MS };
+  `)(runtime, { adventure, map, overlay, danger, tab, arena, tabSelector: '#tabs [data-screen="adventure"]' }, calls);
   if (stalled) {
     // 先让它记住当前进度的 key，再把"多久没变"回拨到阈值以外。
     api.adventureStalled(SAVE);
@@ -180,4 +181,39 @@ test("the push tick runs only after the battle screen is back", () => {
     tick.indexOf("await backToAdventure(current)") < tick.indexOf('if (runtime.mode === "push") await pushTick(current);'),
     "and before pushTick",
   );
+});
+
+// 真机 2026-12-05 00:00：每日团体战检查完不切回来，存档里还留着 adv.pending，
+// 于是 tick 每轮都在「存档说在战斗」那里早退 —— 面板写着「推图」，
+// 进度卡在 4/28，日志八分钟一个字没动。这不是「可能停错」，是确定停错。
+test("a save that still owes a battle does not excuse standing on another screen", () => {
+  const pending = { adv: { chapter: 3, node: 4, pending: true } };
+  const battle = { adv: { chapter: 3, node: 4, battle: { kind: "wild" } } };
+
+  // 存档欠着一场、人却在团体战页、页面上也没有战斗界面 → 就是它。
+  assert.equal(adventureHarness().strandedBattle(pending), true);
+  assert.equal(adventureHarness().strandedBattle(battle), true);
+
+  // 已经回到冒险页：什么都不用做。
+  assert.equal(adventureHarness({ adventure: true }).strandedBattle(pending), false);
+  // 页面上真有战斗界面：那就是在打，别抢。
+  assert.equal(adventureHarness({ arena: true }).strandedBattle(pending), false);
+  // 有弹窗 / 危险框：由别的分支负责。
+  assert.equal(adventureHarness({ overlay: true }).strandedBattle(pending), false);
+  assert.equal(adventureHarness({ danger: true }).strandedBattle(pending), false);
+  // 存档本身不欠战斗：交给四分钟那套慢慢判断。
+  assert.equal(adventureHarness().strandedBattle(SAVE), false);
+});
+
+test("the stranded rescue runs before the battle early return swallows the tick", () => {
+  const tick = template.slice(template.indexOf("  async function tick()"));
+  const rescue = tick.indexOf("if (strandedBattle(current)) {");
+  const earlyReturn = tick.indexOf("if (current.adv.battle || current.adv.pending");
+  assert.ok(rescue > 0, "the rescue branch must exist in tick");
+  assert.ok(earlyReturn > 0, "the early return is still there");
+  assert.ok(rescue < earlyReturn, "the rescue must come first, otherwise it never runs");
+  // 救援只切页，不越权：仍然要拿锁、等页面真的变成冒险页。
+  const branch = tick.slice(rescue, earlyReturn);
+  assert.ok(branch.includes('exclusive("回到战斗界面"'), "the page switch takes the lock");
+  assert.ok(branch.includes('waitFor(() => document.querySelector("#screen-adventure.active")'), "and waits for the screen");
 });
