@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.16
+// @version      0.22.17
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.16";
+  const VERSION = "0.22.17";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -367,6 +367,10 @@
     launchTries: 0,
     resumeTried: false,
     resumeOffered: false,
+    // 礼物选择界面：{ sig, at } —— 提示过就等，超时才替他选。
+    giftChoice: null,
+    // 树果格子缺失的记账，别每 5 秒报一次。
+    berryMissing: {},
     fxStep: "",
     fxAt: 0,
     fxHold: 0,
@@ -5014,6 +5018,23 @@
     return choices;
   }
 
+  // 树果格子查不到时的记账：同一颗树果 10 分钟只记一次。
+  // 真机 2026-12-03 的刷屏（12:14:21–12:15:43 每 5 秒一条「已启用兰萨果，但页面没有对应按钮」）
+  // 根因是 #bag-panel 只在冒险页才渲染（游戏 `Ln()` 里 `ia() && …`），
+  // 助手当时停在地下通道/团体战，格子当然找不到 —— 这不是异常，不该报警。
+  const BERRY_MISSING_WINDOW = 10 * 60_000;
+
+  function noteBerryMissing(key) {
+    runtime.berryMissing = runtime.berryMissing || {};
+    const now = Date.now();
+    const seen = runtime.berryMissing[key];
+    if (seen && now - seen.at < BERRY_MISSING_WINDOW) return;
+    runtime.berryMissing[key] = { at: now };
+    // 面板里连别的格子都没有 = 根本没渲染（不在冒险页），安静跳过。
+    if (!document.querySelector("#bag-panel .bag-cell")) return;
+    log(`${berryLabel(BERRIES[key])}：背包里有货，但页面没渲染出这个格子，先不用它`, "error");
+  }
+
   async function manageBerries(save) {
     if (Date.now() - runtime.lastBerryCheckAt < 5_000) return;
     runtime.lastBerryCheckAt = Date.now();
@@ -5024,7 +5045,7 @@
         { label: `${berryLabel(choice.info)}按钮`, timeout: 2_000 },
       ).catch(() => null);
       if (!button) {
-        log(`${language() === "en" ? "Enabled" : "已启用"}${language() === "en" ? ` ${berryLabel(choice.info)}, but its page button is unavailable` : `${berryLabel(choice.info)}，但页面没有对应按钮`}`, "error");
+        noteBerryMissing(choice.key);
         continue;
       }
       if (button.disabled || button.getAttribute("aria-disabled") === "true") continue;
@@ -5078,6 +5099,11 @@
       }
       // 全屏结算层压在所有东西上面，底下的自动任务点不到也看不见。
       // 排在 readSave 之前：这层还在的时候，后面那些按存档推演的动作全是白跑。
+      // 礼物选择要单独走（选球 + 等 pointerdown），排在通用过场之前。
+      if (await giftChoiceTick()) {
+        renderStatus();
+        return;
+      }
       if (await tapThroughFx()) {
         renderStatus();
         return;
@@ -6331,6 +6357,9 @@
     if (!settings.autoTapFx || runtime.paused || runtime.busy) return false;
     for (const layer of document.querySelectorAll(FX_LAYERS)) {
       if (!fxVisible(layer)) continue;
+      // 礼物界面（`.hatch-fx.gift`）长得像过场，其实是**要选一只**：
+      // 游戏在等 `.gift-ball` 的 onclick，点「继续」永远不会动。交给 giftChoiceTick。
+      if (layer.classList.contains("gift") && layer.querySelector(".gift-ball")) continue;
       const tap = fxTapTarget(layer);
       if (!tap) continue;
       const title = (layer.querySelector(".rc-title, .hx-title, .hm-title")?.textContent || "").trim();
@@ -6362,6 +6391,94 @@
       return done;
     }
     return false;
+  }
+
+  // ── 礼物 / 选择界面 ─────────────────────────────────────────────────
+  // 每个地区开头的「博士送来的礼物」是**真的要选一只**（游戏数据里
+  // `kind:"gift", gift:{choices:[…]}`，关都 [1,4,7]、城都 [152,155,158]、
+  // 丰缘 [252,255,258]、神奥 [387,390,393]、合众 [495,498,501]）。
+  // 它长成 `.hatch-fx.gift`，和过场一模一样，所以以前被当成过场去点「继续」——
+  // 而游戏在等的是 `.gift-ball` 的 onclick（`Lo.onclick=()=>Rn(Lo)`），
+  // 点「继续」永远不会动，于是同一屏反复"跳过"、章节卡死。
+  // 用户要求：有选择时先提示他，超时没选就替他选第一个。
+  const GIFT_PICK_WAIT = 60_000;
+
+  function giftScreen() {
+    const layer = document.querySelector(".hatch-fx.gift");
+    if (!layer || !fxVisible(layer)) return null;
+    const balls = [...layer.querySelectorAll(".gift-ball")];
+    if (!balls.length) return null;
+    return { layer, balls, go: layer.querySelector(".gift-go") };
+  }
+
+  // 最后一下游戏等的是 **pointerdown**（`v.addEventListener("pointerdown", …)`），
+  // element 的 click 方法只派发 click 事件、不含 pointerdown —— 这是这一屏"点了没反应"的第二个原因。
+  function giftTapReady(layer) {
+    const tap = layer.querySelector(".gift-tap");
+    return Boolean(tap) && Number(getComputedStyle(tap).opacity) >= 0.5;
+  }
+
+  async function finishGift(gift, ball) {
+    if (!giftTapReady(gift.layer)) {
+      if (ball && !ball.classList.contains("on")) {
+        await pacedClick(ball, "选择宝可梦");
+        await waitFor(() => ball.classList.contains("on"), { label: "选中宝可梦", timeout: 3_000 });
+      }
+      const go = await waitFor(() => {
+        const button = gift.layer.querySelector(".gift-go");
+        return button && !button.disabled ? button : null;
+      }, { label: "确认按钮", timeout: 3_000 });
+      await pacedClick(go, "确认选择");
+      await waitFor(() => giftTapReady(gift.layer), { label: "礼物结算", timeout: 5_000 });
+    }
+    if (gift.layer.isConnected) {
+      gift.layer.dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true, cancelable: true, isPrimary: true, pointerId: 1,
+      }));
+      await sleep(420);
+    }
+  }
+
+  async function giftChoiceTick() {
+    if (!settings.autoTapFx || runtime.paused || runtime.busy) return false;
+    const gift = giftScreen();
+    if (!gift) {
+      runtime.giftChoice = null;
+      return false;
+    }
+    const ids = gift.balls.map((ball) => String(ball.dataset.id));
+    const sig = ids.join(",");
+    const chosen = gift.balls.find((ball) => ball.classList.contains("on"));
+    // 用户自己点过了（或者已经到「点击继续」那一步）：直接往下走，不再提示。
+    if (chosen || giftTapReady(gift.layer)) {
+      runtime.giftChoice = { sig, at: Date.now() };
+      await exclusive("确认礼物", () => finishGift(gift, chosen || null));
+      return true;
+    }
+    const state = runtime.giftChoice;
+    const fresh = !state || state.sig !== sig;
+    if (fresh) {
+      runtime.giftChoice = { sig, at: Date.now() };
+      // 只有一个选项不叫选择：直接拿走，别打扰用户。
+      if (ids.length > 1) {
+        const names = ids.map((id) => species(Number(id))?.n || id);
+        const wait = Math.round(GIFT_PICK_WAIT / 1_000);
+        log(`游戏让你选：${names.join(" / ")}。${wait} 秒内你可以自己在游戏里点，不选我替你选「${names[0]}」`);
+        notifyUser("需要你选一只", `${names.join(" / ")} —— ${wait} 秒内自己点，不选我替你选「${names[0]}」`);
+        return true;
+      }
+    } else if (ids.length > 1 && Date.now() - state.at < GIFT_PICK_WAIT) {
+      return true;
+    }
+    // 球还在掉下来（没有 .ready）时点不动（Rn 里第一句就 return），下一轮再来。
+    const pick = gift.balls.find((ball) => ball.classList.contains("ready"));
+    if (!pick) return true;
+    if (ids.length > 1) {
+      const name = species(Number(pick.dataset.id))?.n || pick.dataset.id;
+      log(`超时没等到你的选择，替你选了「${name}」`);
+    }
+    await exclusive("选择礼物", () => finishGift(gift, pick));
+    return true;
   }
 
   // 结算 / 图鉴卡这类弹窗：只点弹窗自己身上的关闭按钮。
