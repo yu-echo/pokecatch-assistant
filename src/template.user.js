@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.20
+// @version      0.22.21
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.20";
+  const VERSION = "0.22.21";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -4544,7 +4544,11 @@
     const before = Number(previous) || 0;
     const now = Number(current) || 0;
     if (!before || !now || now <= before) return "";
-    return `队伍练了 +${now - before} 级（全队合计 Lv.${now}），这一章还没过 —— 接着打还会继续涨经验`;
+    const delta = now - before;
+    // 一队六只、一次 tick 最多各涨一级 —— 涨得比这多只能是换队或者重算，
+    // 不是"练级"。真机 23:00:40 报过「+54 级」，就是队伍从平均 17 换成平均 26 的差值。
+    if (delta > 6) return "";
+    return `队伍练了 +${delta} 级（全队合计 Lv.${now}），这一章还没过 —— 接着打还会继续涨经验`;
   }
 
   // 「打不过 ≠ 白打」的判据：队里还有没顶到地区上限的，就还有经验可吃。
@@ -4604,12 +4608,17 @@
     // 游戏里每击倒一只敌人都给全队经验（见 Hn：XP_WINS_PER_LEVEL=15，
     // 训练家/道馆 ×1.5，联盟 ×2.0~2.4），所以"打不过还硬打"本身就是在练级。
     const teamLevel = teamLevelTotal(save);
+    // 成员换了就不是"练级"：队伍从平均 17 换成平均 26，差值会被算成「练了 +54 级」，
+    // 纯误导（真机 2026-12-04 23:00:40）。只有同一套人、纯粹涨级才报。
+    const teamMembers = fifth.map(String).join(",");
     if (runtime.teamSig !== teamSig) {
       const wasFailing = String(runtime.teamStatus || "").startsWith("未应用");
+      const sameTeam = runtime.teamMembers === teamMembers;
       // 升级了就报一句，让"卡住"看起来像"在练级"，而不是死机。
-      const note = wasFailing ? teamLevelNote(runtime.teamLevel, teamLevel) : "";
+      const note = wasFailing && sameTeam ? teamLevelNote(runtime.teamLevel, teamLevel) : "";
       if (note) log(note);
       runtime.teamSig = teamSig;
+      runtime.teamMembers = teamMembers;
       runtime.teamLevel = teamLevel;
       // 上一轮没过时才重算：过了就不该再动（"模拟通过才换队"）。
       // 一分钟节流：整章模拟跑在后台 worker，升一级就跑一遍会把 CPU 和日志拖垮。
@@ -5228,8 +5237,8 @@
         return;
       }
       // 推进之前先确认自己在战斗页 —— 停在队伍/图鉴页时游戏根本不走，
-      // 助手又以为"没变化"，两边一起等。
-      if (await backToAdventure()) {
+      // 助手又以为"没变化"，两边一起等。只在"进度四分钟没动"时才怀疑，平时不碰。
+      if (await backToAdventure(current)) {
         renderStatus();
         return;
       }
@@ -6319,18 +6328,49 @@
     return Boolean(tab) && !tab.classList.contains("active");
   }
 
-  async function backToAdventure() {
+  // 真机 2026-12-04 23:00：这套检查每十秒就跑一次、每次都记一条日志，把日志刷满了。
+  // 用户的要求很明确：**平时别管，只有"很久没动"才怀疑停错了页面**。
+  // 所以判据换成"推图进度停住了多久"，而不是"现在在不在冒险页"。
+  const ADVENTURE_IDLE_MS = 4 * 60 * 1000;
+  const ADVENTURE_CHECK_MS = 5 * 60 * 1000;
+
+  // 推图进度（章节 + 节点 + 联盟/塔）多久没变了。
+  // 只记变化，不变就攒时间 —— 所以"每 5 秒切一次页配队"不会把它算成卡住。
+  function adventureStalled(save) {
+    const key = [
+      save?.adv?.chapter,
+      save?.adv?.node,
+      save?.adv?.league ? "L" : "",
+      save?.adv?.tower ? "T" : "",
+      save?.adv?.zone?.id || "",
+    ].join("|");
+    const now = Date.now();
+    if (runtime.advKey !== key) {
+      runtime.advKey = key;
+      runtime.advAt = now;
+      return false;
+    }
+    return now - Number(runtime.advAt || now) >= ADVENTURE_IDLE_MS;
+  }
+
+  async function backToAdventure(save) {
     if (!adventureAway()) return false;
-    // 节流：别的任务刚切过页时别立刻抢回来，给它 6 秒把自己的事做完。
-    if (Date.now() - Number(runtime.lastScreenAt || 0) < 6_000) return false;
-    runtime.lastScreenAt = Date.now();
+    // 进度还在走就说明游戏没问题 —— 停在队伍页只是我们自己刚切过去，别抢。
+    if (!adventureStalled(save)) return false;
+    // 切页本身也别太勤：五分钟一次，且同一个"卡住"十分钟只喊一条。
+    const now = Date.now();
+    if (now - Number(runtime.lastScreenAt || 0) < ADVENTURE_CHECK_MS) return false;
     const tab = document.querySelector(ADVENTURE_TAB);
     if (!tab) return false;
+    runtime.lastScreenAt = now;
     const done = await exclusive("回到战斗界面", async () => {
       await pacedClick(tab, "战斗界面");
       await waitFor(() => document.querySelector("#screen-adventure.active"), { label: "战斗界面", timeout: 5_000 });
     });
-    if (done) log("回到战斗界面：停在别的页面时游戏不会推进");
+    if (done && now - Number(runtime.screenNoteAt || 0) > 10 * 60_000) {
+      runtime.screenNoteAt = now;
+      log("回到战斗界面：推图进度四分钟没动，多半是停在别的页面了");
+    }
     return done;
   }
 

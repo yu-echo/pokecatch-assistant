@@ -66,10 +66,11 @@ test("a busy tick still clears the cutscene that is blocking it", () => {
 // 根因：换伙伴 / 配队都会把页面切走，走完没人切回来 —— 游戏只在冒险页推进战斗，
 // 于是「游戏不动、助手也不动」互相等。
 function adventureHarness({
-  adventure = false, map = false, overlay = false, danger = false, tab = true, lastScreenAt = 0,
+  adventure = false, map = false, overlay = false, danger = false, tab = true,
+  lastScreenAt = 0, stalled = false, lastNoteAt = 0,
 } = {}) {
   const source = block("  const ADVENTURE_TAB =", "  function findScreenButton(");
-  const runtime = { lastScreenAt };
+  const runtime = { lastScreenAt, screenNoteAt: lastNoteAt };
   const calls = { logs: [] };
   const api = new Function(`
     const runtime = arguments[0];
@@ -91,10 +92,17 @@ function adventureHarness({
     const waitFor = async () => { calls.waited = true; return true; };
     const log = (message) => calls.logs.push(message);
     ${source}
-    return { adventureAway, backToAdventure, ADVENTURE_TAB };
+    return { adventureAway, adventureStalled, backToAdventure, ADVENTURE_TAB, ADVENTURE_IDLE_MS, ADVENTURE_CHECK_MS };
   `)(runtime, { adventure, map, overlay, danger, tab, tabSelector: '#tabs [data-screen="adventure"]' }, calls);
+  if (stalled) {
+    // 先让它记住当前进度的 key，再把"多久没变"回拨到阈值以外。
+    api.adventureStalled(SAVE);
+    runtime.advAt = Date.now() - (api.ADVENTURE_IDLE_MS + 30_000);
+  }
   return { ...api, calls, runtime };
 }
+
+const SAVE = { adv: { chapter: 3, node: 16 } };
 
 test("standing on another screen is treated as being away from the battle", () => {
   // 已经在冒险页 / 地图页：不用管。
@@ -111,37 +119,65 @@ test("standing on another screen is treated as being away from the battle", () =
   assert.equal(adventureHarness().ADVENTURE_TAB, '#tabs [data-screen="adventure"]');
 });
 
+// 真机 2026-12-04 23:00：这套检查每十几秒跑一次、每次都记一条，日志被刷满。
+// 用户要求「每五分钟检查一次就好，或者检测到我很久没动再检测」——
+// 判据换成"推图进度停住了多久"，而不是"现在在不在冒险页"（游戏在别的页面也能推进战斗）。
+test("progress that is still moving is never treated as a stall", () => {
+  const moving = adventureHarness();
+  // 第一次看到这个进度：只记下起点，不算卡住。
+  assert.equal(moving.adventureStalled(SAVE), false);
+  assert.equal(moving.runtime.advKey, "3|16|||");
+  // 进度变了就重新计时。
+  moving.runtime.advAt = Date.now() - 10 * 60_000;
+  assert.equal(moving.adventureStalled({ adv: { chapter: 3, node: 17 } }), false, "a new step resets the clock");
+  // 同一个进度放满四分钟：这才叫停住。
+  moving.runtime.advAt = Date.now() - (moving.ADVENTURE_IDLE_MS + 1_000);
+  assert.equal(moving.adventureStalled({ adv: { chapter: 3, node: 17 } }), true);
+  assert.equal(moving.ADVENTURE_CHECK_MS, 5 * 60_000, "切页本身五分钟一次");
+});
+
 test("going back takes the lock, waits for the screen, and says so once", async () => {
-  const harness = adventureHarness();
-  assert.equal(await harness.backToAdventure(), true);
+  const harness = adventureHarness({ stalled: true });
+  assert.equal(await harness.backToAdventure(SAVE), true);
   assert.equal(harness.calls.locked, "回到战斗界面", "it must hold the lock like every other page switch");
   assert.equal(harness.calls.clicked, "战斗界面");
   assert.equal(harness.calls.waited, true, "and wait for #screen-adventure to actually become active");
   assert.equal(harness.calls.logs.length, 1, "one line is enough");
-  assert.match(harness.calls.logs[0], /停在别的页面时游戏不会推进/);
+  assert.match(harness.calls.logs[0], /推图进度四分钟没动/);
 
   // 已经在冒险页时什么都不做。
-  const home = adventureHarness({ adventure: true });
-  assert.equal(await home.backToAdventure(), false);
+  const home = adventureHarness({ adventure: true, stalled: true });
+  assert.equal(await home.backToAdventure(SAVE), false);
   assert.equal(home.calls.clicked, undefined);
 });
 
-test("going back does not fight whatever just switched the page", async () => {
-  // 别的任务刚切过页：给 6 秒把自己的事做完，别当场拽回来。
-  const fresh = adventureHarness({ lastScreenAt: Date.now() });
-  assert.equal(await fresh.backToAdventure(), false, "a fresh switch is left alone");
+test("going back stays quiet while progress moves, and does not repeat itself", async () => {
+  // 进度还在走：停在队伍页只是我们自己刚切过去，别拽。
+  const moving = adventureHarness();
+  assert.equal(await moving.backToAdventure(SAVE), false, "moving progress is left alone");
+  assert.equal(moving.calls.clicked, undefined);
+
+  // 刚切过一次：五分钟内不再切。
+  const fresh = adventureHarness({ stalled: true, lastScreenAt: Date.now() });
+  assert.equal(await fresh.backToAdventure(SAVE), false, "a fresh switch is left alone");
   assert.equal(fresh.calls.clicked, undefined);
 
-  const stale = adventureHarness({ lastScreenAt: Date.now() - 7_000 });
-  assert.equal(await stale.backToAdventure(), true, "after the grace period it takes the page back");
+  // 超过五分钟才再切一次。
+  const stale = adventureHarness({ stalled: true, lastScreenAt: Date.now() - 6 * 60_000 });
+  assert.equal(await stale.backToAdventure(SAVE), true, "after five minutes it takes the page back");
+
+  // 日志十分钟一条，别把诊断页刷满。
+  const chatty = adventureHarness({ stalled: true, lastNoteAt: Date.now() - 60_000 });
+  assert.equal(await chatty.backToAdventure(SAVE), true);
+  assert.deepEqual(chatty.calls.logs, [], "the same stall is only announced once per window");
 });
 
 test("the push tick runs only after the battle screen is back", () => {
   const tail = block("      // 推进之前先确认自己在战斗页", '      if (runtime.mode === "push") await pushTick(current);');
-  assert.ok(tail.includes("if (await backToAdventure()) {"), "the tick must check the screen before pushing");
+  assert.ok(tail.includes("if (await backToAdventure(current)) {"), "the tick must check the screen before pushing");
   const tick = template.slice(template.indexOf("  async function tick()"));
   assert.ok(
-    tick.indexOf("await backToAdventure()") < tick.indexOf('if (runtime.mode === "push") await pushTick(current);'),
+    tick.indexOf("await backToAdventure(current)") < tick.indexOf('if (runtime.mode === "push") await pushTick(current);'),
     "and before pushTick",
   );
 });

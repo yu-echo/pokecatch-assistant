@@ -68,8 +68,16 @@ test("the dead-end log says the team is still growing, not that it is stuck", ()
   // 只有全员顶到上限才算真卡住（红字），还有人在长个儿就按普通信息记。
   assert.ok(tick.includes('below ? "info" : "error"'), "a growing team is not an error");
   // 升级那一刻要主动报一句，别让人对着静止的日志以为死了。
-  assert.ok(tick.includes("const note = wasFailing ? teamLevelNote(runtime.teamLevel, teamLevel) : \"\";"), "level-ups are announced while failing");
+  // 但只有**同一套人**、纯粹涨级才报：换队会把等级差算成「练了 +54 级」（真机 2026-12-04 23:00）。
+  assert.ok(tick.includes("const sameTeam = runtime.teamMembers === teamMembers;"), "a swapped team is not levelling");
+  assert.ok(
+    tick.includes("const note = wasFailing && sameTeam ? teamLevelNote(runtime.teamLevel, teamLevel) : \"\";"),
+    "level-ups are announced while failing, and only for the same roster",
+  );
   assert.ok(tick.includes("if (note) log(note);"), "and actually logged");
+  // 单次涨超过 6 级（一队六只各涨一级的上限）只能是换队或重算，不报。
+  const note = block("  function teamLevelNote(previous, current) {", "  // 「打不过 ≠ 白打」的判据");
+  assert.ok(note.includes("if (delta > 6) return \"\";"), "a jump bigger than a full team's level-up is not levelling");
 });
 
 // 这些数字是游戏包里的常量，改动前先确认游戏真的变了。
