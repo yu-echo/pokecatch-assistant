@@ -605,7 +605,12 @@ test("a lineup that failed validation never replaces the player's team", () => {
 
   // 不换队，但要说清楚差在哪 —— 面板安静才是真机的原始投诉。
   assert.ok(pushBlock.includes("队伍不动"), "the log must say the team is left alone");
-  assert.ok(pushBlock.includes("teamBelowCap(save, planMons)"), "the advice must be honest about the region cap");
+  // 「还有没有成长空间」必须看真正上场的第五队。真机 2026-12-04 23:17：第五队六只全 Lv.27
+  // （上限也是 27），日志却说「还有 1 只没到 Lv.27」—— planMons 是模拟阵容，混着没上场的个体。
+  assert.ok(pushBlock.includes("const teamMons = (save.teamSets?.list?.[4] || [])"), "the cap check reads the real fifth team");
+  assert.ok(pushBlock.includes("teamBelowCap(save, teamMons.length ? teamMons : planMons)"), "and falls back to the plan only when the team is empty");
+  // 全队顶上限 = 再打 0 经验，等下去不会有变化，必须喊人。
+  assert.ok(pushBlock.includes('notifyUser("全队顶到上限了"'), "a fully capped team needs a notification");
 });
 
 // 上游 buddyLevelCap 把地区写死成 "kanto"：章节是全局连续编号的（kanto 0-13、

@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.22.22 — 2026-12-04（私人构建）
+
+真机截图：第五队六只全是 **Lv.27**，日志却说「队里还有 **1 只**没到本地区上限 Lv.27」。
+
+### 判据用错了对象
+
+```js
+const { cap, below } = teamBelowCap(save, planMons);   // planMons = 模拟阵容
+```
+
+`planMons` 是**整章模拟用的候选阵容**，不是真正上场的第五队 —— 里面可能混着没上场、
+或者等级不一样的个体。而 `below` 这个数直接决定「是在练级还是真卡住」：
+
+- 算成 1 → 一直安慰「接着打还会继续涨经验」，实际全队已顶上限、再打是 0 经验；
+- 算成 0 → 红字报警 + 通知。
+
+改成读第五队：
+
+```js
+const teamMons = (save.teamSets?.list?.[4] || [])
+  .map((uid) => (save.mons || []).find((mon) => String(mon.uid) === String(uid)))
+  .filter(Boolean);
+const { cap, below } = teamBelowCap(save, teamMons.length ? teamMons : planMons);
+```
+
+第五队为空时才退回模拟阵容（那种情况下 `planMons` 也是空的，会走「候选池没有能出战的」分支）。
+
+### 顶到上限还打不过，得喊人
+
+以前这种情况只记一条红字，然后助手什么都不做 —— 玩家看到的是「面板一片红但没动静」。
+现在补一条桌面通知：全队都到上限了、再打 0 经验、得换属性/换阵容或者先推别的章节。
+`runtime.deadEnd` 保证同一条死胡同只喊一次。
+
+### 验证
+
+全量 **178 项全绿**。`tests/daily-auto.test.mjs` 增加三条断言：
+上限判断必须读 `teamSets.list[4]`、空队才退回模拟阵容、全队顶上限必须 `notifyUser`。
+
+反向验证（`.cache/mutate-02222.mjs`，2 条变异全红）：退回用 `planMons`、去掉通知。
+
 ## 0.22.21 — 2026-12-04（私人构建）
 
 0.22.20 装上之后的实机日志，两个毛病：

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.21
+// @version      0.22.22
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.21";
+  const VERSION = "0.22.22";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -4646,7 +4646,15 @@
           const gap = sim
             ? `走完 ${sim.completed}/${sim.total} 个节点，打完剩 ${Math.round(sim.remainingHp * 100)}% 血`
             : "整章校验没过";
-          const { cap, below } = teamBelowCap(save, planMons);
+          // 「还有没有成长空间」看的是**真正上场的第五队**，不是模拟用的那套候选。
+          // 真机 2026-12-04 23:17：第五队六只全是 Lv.27（本地区上限也是 27），
+          // 日志却说「队里还有 1 只没到 Lv.27」—— 因为 planMons 是模拟阵容，
+          // 里面混着没上场、或者等级不一样的个体。这个数直接决定"是在练级还是真卡住"，
+          // 报错了就会一直安慰玩家"接着打还会涨"，而实际是 0 经验。
+          const teamMons = (save.teamSets?.list?.[4] || [])
+            .map((uid) => (save.mons || []).find((mon) => String(mon.uid) === String(uid)))
+            .filter(Boolean);
+          const { cap, below } = teamBelowCap(save, teamMons.length ? teamMons : planMons);
           // 关键事实：打不过不等于白打。游戏每击倒一只敌人都给全队经验，联盟 ×2.0~2.4。
           // 所以这里的建议不能是"别打了"，而要说清"在练级、还会涨"。
           const league = Boolean(chapter(frontier)?.league);
@@ -4661,6 +4669,11 @@
           const retired = pushBestRecord(frontier) ? "；上次通过过的那套现在也过不了" : "";
           // 全队顶到上限才算真卡住（红字）；还有人在长个儿，那就是在练级，别报警。
           log(`${name}：没有能通过整章校验的阵容（${gap}${retired}）。队伍不动 —— ${advice}；等级或成员一变会自动重新模拟，通过了才换队`, below ? "info" : "error");
+          // 顶到上限还打不过 = 等下去也不会有变化（再打是 0 经验），必须喊人。
+          // deadEnd 保证同一条死胡同只喊一次，不会刷通知。
+          if (!below) {
+            notifyUser("全队顶到上限了", `${name} 的阵容打不过，全队都到了 Lv.${cap}，再打是 0 经验。得换属性/换阵容，或者先去推别的章节。`);
+          }
         }
       }
     } else {
