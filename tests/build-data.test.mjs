@@ -50,7 +50,9 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  assert.equal(data.appBuild, "6cf4932077");
+  // d9070633e4 是 6cf4932077 重新打包的产物：长度一致、关键符号出现次数一致，
+  // 只有混淆器随机种子不同。所以下面这些数据断言一条都不用改。
+  assert.equal(data.appBuild, "d9070633e4");
   assert.equal(data.langBuild, "41c9f7ee07");
   assert.equal(Object.keys(data.species).length, 727);
   assert.equal(data.species[4].n, "小火龙");
@@ -98,7 +100,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   };
   const { validateCompatibility } = sourceFunctions(["gameBuild", "validateCompatibility"], {
     DATA: data,
-    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
+    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
     document,
   });
   assert.deepEqual(
@@ -113,7 +115,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);

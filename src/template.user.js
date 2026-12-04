@@ -23,7 +23,11 @@
   const VERSION = "0.22.23";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
+  // 2026-12-04 深夜：官方把 app 重新打包了一次（6cf4932077 → d9070633e4）。
+  // 逐字比对过 —— 长度、30 个关键选择器/字段的出现次数全部相同，只有混淆器的
+  // 随机种子不同（变量名映射 + 移位参数），功能没变。旧包留在列表里，
+  // 免得 CDN 还发着旧文件时被误判成「未验证」。
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova"];
