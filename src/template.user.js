@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.17
+// @version      0.22.18
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,10 +20,10 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.17";
+  const VERSION = "0.22.18";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova"];
@@ -371,6 +371,8 @@
     giftChoice: null,
     // 树果格子缺失的记账，别每 5 秒报一次。
     berryMissing: {},
+    // 丢档 / 花宝石的确认框：只喊一次，别刷屏。
+    dangerModal: "",
     fxStep: "",
     fxAt: 0,
     fxHold: 0,
@@ -5087,6 +5089,14 @@
       return;
     }
     try {
+      // 丢档 / 花宝石这种确认框，一个手指头都不许碰 —— 排在所有自动动作最前面
+      // （连标题页、欢迎回来都排在后面），占住这一 tick，等用户自己选。
+      const danger = dangerModal();
+      if (danger) {
+        warnDangerModal(danger);
+        renderStatus();
+        return;
+      }
       // 标题页 / 「欢迎回来」这两种状态都还没有可用的存档，readSave 会直接抛错，
       // 所以必须排在最前面处理掉。
       if (await recoverFromTitleScreen()) {
@@ -6239,9 +6249,39 @@
     return Boolean(id && document.getElementById(id)?.classList.contains("active"));
   }
 
+  // 有几个弹窗**绝对不能替用户点**：点错就是丢档 / 花掉宝石。
+  // 它们和普通的确认框长得一样（`.dc-actions .btn` 一排按钮），
+  // 所以只靠"关掉弹窗"的通用逻辑迟早会踩上去 —— 这里单独点名，一律不动，只喊人。
+  //   1) 存档冲突（0.22.18 新构建 `6cf4932077` 重写的界面）：
+  //      「Deux parties trouvées / 发现两份存档」，标题下还写着
+  //      「L'autre partie sera remplacée. Tu perdras :」——选错就覆盖掉一份存档。
+  //   2) 提升等级（`Monter en rang`）：要花宝石，选错就是花掉。
+  const DANGER_MODALS = [
+    { selector: ".cl-modal", why: "游戏发现两份存档，要你选保留哪一份（选错会覆盖另一份）" },
+    { selector: ".rk-modal", why: "游戏在确认「提升等级」，会花掉宝石" },
+  ];
+
+  function dangerModal() {
+    for (const item of DANGER_MODALS) {
+      const node = document.querySelector(item.selector);
+      if (node) return { ...item, node };
+    }
+    return null;
+  }
+
+  // 只喊一次，别每 900 毫秒喊一遍。
+  function warnDangerModal(found) {
+    const sig = `${found.selector}:${(found.node.textContent || "").trim().slice(0, 40)}`;
+    if (runtime.dangerModal === sig) return true;
+    runtime.dangerModal = sig;
+    log(`停手：${found.why}。这一步我不替你点，请在游戏里自己选`, "error");
+    notifyUser("需要你决定", `${found.why}。助手已停手，等你自己选。`);
+    return true;
+  }
+
   function gameOverlayOpen() {
     return Boolean(document.querySelector(
-      ".oc-modal, #evt-pick.open, #modal-root.open, .dexcard-modal, .tip-host.open, .ug-veil-in",
+      ".oc-modal, #evt-pick.open, #modal-root.open, .dexcard-modal, .tip-host.open, .ug-veil-in, .rk-modal",
     ));
   }
 
@@ -6483,6 +6523,8 @@
 
   // 结算 / 图鉴卡这类弹窗：只点弹窗自己身上的关闭按钮。
   async function dismissGameModal(timeout = 4_000) {
+    // 丢档 / 花宝石的确认框一律不碰（见 DANGER_MODALS）。
+    if (dangerModal()) return false;
     const modal = document.querySelector(".oc-modal, .dexcard-modal, #modal-root.open");
     if (!modal) return false;
     const closer = modal.querySelector(".dc-x, .btn.gold, .dc-actions .btn, button");

@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.22.18 — 2026-12-04（私人构建）
+
+跟进游戏包 `6cf4932077`（lang `41c9f7ee07`、css `332186ee71`）。
+
+### 一、数据零变化，只换基线
+
+用现有提取器重建 DATA 后与 `f382fb907a` 逐字段比对：**除 `appBuild`/`langBuild` 外完全一致**
+（727 物种 / 84 章节 / 战斗常量 / 特殊区域 / 道路掉落 / 地下参数全等）。
+`data-*` 钩子无增无减；新增的 class 只有两组，都在新界面上（`cl-*`、`rk-*`）。
+所以这次只更新基线，不做任何无依据的兼容改动。
+
+### 二、新构建重写了「两份存档」界面 —— 这条必须挡住
+
+旧版是「在线 / 本设备」二选一；新版变成对比两份存档后确认：
+
+```
+Deux parties trouvées            发现两份存档
+Ton compte a deux parties différentes.
+Garde celle où tu as le plus joué.
+  ┌ local        游玩时长 / 徽章 / 图鉴
+  └ autre appareil …
+[Garder cette partie]            ← 确认后：
+L'autre partie sera remplacée. Tu perdras : …   另一份被覆盖
+```
+
+它和普通确认框长得一样（`.dexcard-modal` + `.dc-actions .btn`），而我们的
+`dismissGameModal()` 正是「在弹窗里找第一个 button 点掉」—— 一旦撞上就是**覆盖存档**。
+同批新增的 `.rk-modal`（`Monter en rang`，花宝石提升等级）同理。
+
+新增守卫 `DANGER_MODALS`：
+
+- `.cl-modal`（存档冲突）、`.rk-modal`（提升等级）→ **一个都不点**；
+- 排在 `tick()` 最前面，连标题页 / 欢迎回来都排在它后面；命中就占住这一 tick；
+- 只喊一次：`停手：游戏发现两份存档，要你选保留哪一份（选错会覆盖另一份）。这一步我不替你点` + 桌面通知；
+- 兜底：`dismissGameModal()` 见到这类弹窗直接返回 false；`.rk-modal` 也计入 `gameOverlayOpen()`，
+  地下通道 / 培育屋不会隔着它乱点。
+
+### 验证
+
+- 169 项测试全绿（新增 `tests/danger-modal.test.mjs` 6 条）。
+- 反向验证 6 条变异全抓到（不认两种弹窗、tick 不先拦、不限频、通用关弹窗照样点、遮罩判定漏掉）。
+- 选择器契约：游戏侧 46 个关键钩子（`#candy-root` / `data-cr-go` / `gift-ball` / `bag-cell` …）逐条在新包里复核，**0 缺失**。
+
 ## 0.22.17 — 2026-12-04（私人构建）
 
 真机两条：**兰萨果刷屏**、**礼物选择界面卡死**。

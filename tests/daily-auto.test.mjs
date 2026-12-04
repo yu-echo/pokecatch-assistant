@@ -220,7 +220,7 @@ test("automation wires into the main loop and stays off by default", () => {
   assert.ok(autoBlock.includes('autoRun("pension", t("autoPension")'));
 });
 
-// 这些选择器是对着游戏包 app.f382fb907a.js 逐个核过的，改这里等于改游戏契约。
+// 这些选择器是对着游戏包 app.6cf4932077.js 逐个核过的，改这里等于改游戏契约。
 // 写死一份，免得以后"顺手重构"把 class 名 / 事件绑法换掉，实机静默失效。
 test("automation selectors still mirror the game's own markup", () => {
   const contracts = [

@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/stdAri/pokecatch-assistant/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/stdAri/pokecatch-assistant/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="CHANGELOG.md"><img alt="Version 0.22.14" src="https://img.shields.io/badge/version-0.22.17-blue"></a>
+  <a href="CHANGELOG.md"><img alt="Version 0.22.18" src="https://img.shields.io/badge/version-0.22.18-blue"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Tampermonkey userscript" src="https://img.shields.io/badge/Tampermonkey-userscript-00485b?logo=tampermonkey">
   <img alt="Simplified Chinese and English" src="https://img.shields.io/badge/UI-简体中文%20%7C%20English-7c3aed">
@@ -30,7 +30,7 @@
 
 > [!NOTE]
 > **本仓库是私人构建（yu-echo/pokecatch-assistant）**，非上游官方发布。相对上游 0.17.4 的差异只有四条：
-> 资源基线跟到线上当前构建 `app.355cbfe644`；构建脚本按属性名匹配、不再绑定混淆命名空间；
+> 资源基线跟到线上当前构建 `app.6cf4932077`；构建脚本按属性名匹配、不再绑定混淆命名空间；
 > 去掉 `@updateURL`/`@downloadURL`（私人仓库无法匿名拉取，避免被上游版本覆盖）；`@match` 增加 `pokecatch-online.app`。
 > 代码里没有任何保活/心跳/联网逻辑，原作者与许可（MIT）见 `LICENSE` 与上游仓库。
 
@@ -123,11 +123,11 @@
 curl -s https://pokecatch-online.pages.dev/boot.js | grep -o "app\.[a-z0-9]*\.js\|lang-zh-Hans\.[a-z0-9]*\.js"
 
 # 2. 下载（换成上一步得到的文件名）
-curl -O https://pokecatch-online.pages.dev/bundle/app.355cbfe644.js
-curl -O https://pokecatch-online.pages.dev/bundle/lang-zh-Hans.be0c65fd1e.js
+curl -O https://pokecatch-online.pages.dev/bundle/app.6cf4932077.js
+curl -O https://pokecatch-online.pages.dev/bundle/lang-zh-Hans.41c9f7ee07.js
 
 # 3. 重建 + 自检
-node scripts/build.mjs app.355cbfe644.js lang-zh-Hans.be0c65fd1e.js
+node scripts/build.mjs app.6cf4932077.js lang-zh-Hans.41c9f7ee07.js
 npm test && npm run check
 ```
 

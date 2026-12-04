@@ -74,7 +74,7 @@ test("the dead-end log says the team is still growing, not that it is stuck", ()
 
 // 这些数字是游戏包里的常量，改动前先确认游戏真的变了。
 test("exp constants in the game bundle match what the assistant claims", () => {
-  const bundle = fs.readFileSync(path.join(root, ".cache", "app.f382fb907a.js"), "utf8");
+  const bundle = fs.readFileSync(path.join(root, ".cache", "app.6cf4932077.js"), "utf8");
   assert.ok(bundle.includes("XP_WINS_PER_LEVEL:15"), "15 KOs per level");
   assert.ok(bundle.includes("XP_ACTIVE_BONUS:1.1"), "the mon that lands the hit gets +10%");
   // 联盟训练家的经验倍率：关都 2.4 / 城都 2.2 / 其余 2.0 —— 都高于普通训练家的 1.5。
