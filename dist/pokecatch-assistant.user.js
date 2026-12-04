@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.19
+// @version      0.22.20
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.19";
+  const VERSION = "0.22.20";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
@@ -81,6 +81,8 @@
       autoSkipPension: "没有要孵的蛋，也不用喂果",
       pensionWaiting: "最快一颗还要 {n} 分钟到点",
       autoSkipUnderground: "今天次数用完了，或槽位都在跑",
+      ugGaveUpToday: "今天已经放弃过了（连续 3 次没认出页面状态）；把「自动地下通道」取消再勾上可以再试",
+      ugWaitNext: "{n} 秒后再看",
       ugTitle: "地下通道情报", ugLocked: "地下通道在拿到「森林徽章」后开放，先推剧情。",
       ugToday: "今日剩余", ugSlots: "槽位占用", ugBest: "最深层数", ugGeodes: "晶洞存量",
       ugRunning: "远征进度", ugNoRunning: "当前没有正在进行的远征。", ugDone: "已结束，等待领取", ugLeft: "剩余", ugFloor: "第",
@@ -187,6 +189,8 @@
       autoSkipPension: "No egg ready and no berry worth feeding",
       pensionWaiting: "next egg ready in {n} min",
       autoSkipUnderground: "No runs left today, or every bay is busy",
+      ugGaveUpToday: "Gave up for today after 3 unrecognised pages; untick and retick \"auto Underground\" to try again",
+      ugWaitNext: "next check in {n}s",
       ugTitle: "Underground intel", ugLocked: "The Underground opens with the Forest badge. Continue the story first.",
       ugToday: "Runs left", ugSlots: "Slots used", ugBest: "Deepest floor", ugGeodes: "Geodes",
       ugRunning: "Active runs", ugNoRunning: "No expedition is running.", ugDone: "Finished, waiting to claim", ugLeft: "left", ugFloor: "Floor",
@@ -310,6 +314,8 @@
     ugSlotBoughtDay: "",
     ugSentDay: "",
     ugSentCount: 0,
+    // 今天有没有校正过"我们记的次数 vs 游戏剩的次数"。一天只校正一次，见 ugAutoWork。
+    ugSentFixDay: "",
     autoPension: false,
     penAutoHatch: true,
     penAutoShinyBerry: true,
@@ -5084,6 +5090,14 @@
   async function tick() {
     runtime.tickId = (runtime.tickId || 0) + 1;
     if (runtime.busy) {
+      // 全屏过场压在所有东西上面 —— 忙着也要先点掉。
+      // 真机 2026-12-04：进化层弹出时正在换伙伴，那一步去等「宝可梦详情」，
+      // 隔着遮罩必然 15 秒超时；超时后再来一次、再超时，日志一片空白，
+      // 看起来就是"助手死了"。这里先处理过场，把路让开。
+      if (await tapThroughFx({ force: true })) {
+        renderStatus();
+        return;
+      }
       try { await captureDebugState(readSave()); } catch (error) { log(`调试状态采集失败：${error.message}`, "error"); }
       renderStatus();
       return;
@@ -5210,6 +5224,12 @@
       }
       runtime.sideNote = "";
       if (current.adv.battle || current.adv.pending || current.adv.zone?.riddle || current.adv.zone?.elite) {
+        renderStatus();
+        return;
+      }
+      // 推进之前先确认自己在战斗页 —— 停在队伍/图鉴页时游戏根本不走，
+      // 助手又以为"没变化"，两边一起等。
+      if (await backToAdventure()) {
         renderStatus();
         return;
       }
@@ -6285,6 +6305,35 @@
     ));
   }
 
+  // 游戏**只在冒险页推进战斗**。换伙伴、配队、看详情、翻图鉴都会把页面切走，
+  // 走完之后如果没人切回来，就成了「游戏不动、助手也不动」的双向卡死 ——
+  // 真机 2026-12-04：面板一切正常，画面停在队伍页，玩家得手动点一下「战斗」才动。
+  // 所以每个空闲 tick 都确认一次自己在战斗页（地图页也算：那是推图路径上的正常页面）。
+  const ADVENTURE_TAB = '#tabs [data-screen="adventure"]';
+
+  function adventureAway() {
+    if (document.querySelector("#screen-adventure.active, #screen-map.active")) return false;
+    // 标题页 / 弹窗 / 过场层由别的分支负责，这里只管"停在了别的普通页面"。
+    if (gameOverlayOpen() || dangerModal()) return false;
+    const tab = document.querySelector(ADVENTURE_TAB);
+    return Boolean(tab) && !tab.classList.contains("active");
+  }
+
+  async function backToAdventure() {
+    if (!adventureAway()) return false;
+    // 节流：别的任务刚切过页时别立刻抢回来，给它 6 秒把自己的事做完。
+    if (Date.now() - Number(runtime.lastScreenAt || 0) < 6_000) return false;
+    runtime.lastScreenAt = Date.now();
+    const tab = document.querySelector(ADVENTURE_TAB);
+    if (!tab) return false;
+    const done = await exclusive("回到战斗界面", async () => {
+      await pacedClick(tab, "战斗界面");
+      await waitFor(() => document.querySelector("#screen-adventure.active"), { label: "战斗界面", timeout: 5_000 });
+    });
+    if (done) log("回到战斗界面：停在别的页面时游戏不会推进");
+    return done;
+  }
+
   function findScreenButton(key) {
     const screen = GAME_SCREENS[key];
     if (!screen) return null;
@@ -6393,8 +6442,27 @@
     }
   }
 
-  async function tapThroughFx() {
-    if (!settings.autoTapFx || runtime.paused || runtime.busy) return false;
+  // 过场推进有两种方式，别混：
+  //   「跳过」(Passer ⏭) 挂的是 onclick —— 点一下就把整段动画快进掉；
+  //   其它一切（孵化 / 徽章 / 进化 / 实验室链接）收尾都走 `skip.tap(V.el)`，
+  //   也就是**等容器上的 pointerdown**。
+  // 真机 2026-12-04：进化界面卡死。进化序列最后一句 `R.skip.hide()` 把「跳过」藏了，
+  // 只剩「点击继续」，而 element 的 click 方法只派发 click、不含 pointerdown ——
+  // 点多少下都不动，整个推图停在那儿（面板一片正常，画面定格在「恭喜进化」）。
+  // 所以点完「继续」再补一次 pointerdown（冒泡到层容器）。
+  function nudgePointer(node) {
+    if (!node || !node.isConnected) return false;
+    node.dispatchEvent(new PointerEvent("pointerdown", {
+      bubbles: true, cancelable: true, isPrimary: true, pointerId: 1,
+    }));
+    return true;
+  }
+
+  async function tapThroughFx({ force = false } = {}) {
+    if (!settings.autoTapFx || runtime.paused) return false;
+    // 忙的时候默认不插手；但过场层压在最上面时「忙」本身就是被它挡出来的 ——
+    // tick 会用 force 再叫一次，见那里的注释。
+    if (runtime.busy && !force) return false;
     for (const layer of document.querySelectorAll(FX_LAYERS)) {
       if (!fxVisible(layer)) continue;
       // 礼物界面（`.hatch-fx.gift`）长得像过场，其实是**要选一只**：
@@ -6423,10 +6491,19 @@
         runtime.fxWarned = "";
       }
       runtime.fxAt = Date.now();
-      const done = await exclusive("跳过结算动画", async () => {
+      const act = async () => {
         await pacedClick(tap, "点击继续");
+        // 「跳过」自己有 onclick，click 就够了；其余都靠 pointerdown。
+        if (!tap.matches(FX_SKIP)) nudgePointer(tap);
         await sleep(360);
-      });
+      };
+      let done;
+      if (runtime.busy) {
+        // 已经在别的动作里：不抢锁，直接点。挡路的是这层过场，点掉它才算帮忙。
+        try { await act(); done = true; } catch (error) { diagnostic("跳过结算动画", error); done = false; }
+      } else {
+        done = await exclusive("跳过结算动画", act);
+      }
       if (done) noteFxSkipped(title);
       return done;
     }
@@ -7040,7 +7117,22 @@
     const ready = slots.filter((slot) => ugSlotProgress(slot).done).length;
     const budget = ugPerDay(state);
     // 两个数取小：游戏那边还剩几次、我们自己还肯派几趟。
-    const left = Math.max(0, Math.min(budget - ugSentToday(state), budget - ugSelfSent()));
+    // 但两边会打架：游戏在团灭时会**退还**次数（sent 减 1），我们的计数只增不减，
+    // 于是虚高到满额就整天一趟都不派 —— 真机 2026-12-04：面板写着「今日剩余 7/8 ·
+    // 槽位 0/1」，助手完全不动，因为 ugSentCount 早就记到 8。
+    // 所以每天允许校正一次：游戏说还有、我们自己记满了，就以游戏为准。
+    // 只校正一次是必须的 —— 否则游戏侧压根不记账时会变成"派满 8 次→校正→再派 8 次"，
+    // 正是 0.22.11 修掉的"页面每 15 秒来回弹"。
+    const byGame = Math.max(0, budget - ugSentToday(state));
+    let bySelf = Math.max(0, budget - ugSelfSent());
+    if (bySelf === 0 && byGame > 0 && settings.ugSentFixDay !== ugParisDay()) {
+      settings.ugSentFixDay = ugParisDay();
+      settings.ugSentCount = Math.max(0, budget - byGame);
+      saveSettings();
+      bySelf = byGame;
+      log(`地下通道：我们记的次数和游戏对不上（游戏还剩 ${byGame} 趟），按游戏的重算一次`);
+    }
+    const left = Math.max(0, Math.min(byGame, bySelf));
     const freeBays = Math.max(0, ugSlotCap(state) - slots.length);
     const busy = slots.length > 0;
     // 次数还有、槽位却全占着 —— 买一个空位才派得出去。
@@ -7427,6 +7519,17 @@
       if (ugWork && settings.ugSkipDay !== ugParisDay() && Date.now() >= autoReadyAt("underground") && (ugWork.ready || ugWork.dispatch || ugWork.buy)) {
         const done = await autoRun("underground", t("autoUnderground"), () => undergroundAutoTick(readSave()), { ok: 90_000, giveUpDay: "ugSkipDay" });
         if (done) return true;
+      }
+      // 地下为什么没动，得写在面板上。原来这里一句都不说，提示还停在上一次的值 ——
+      // 真机 2026-12-04：面板写着「今天次数用完了」，游戏上明明还剩 7 趟。
+      if (ugWork) {
+        if (settings.ugSkipDay === ugParisDay()) {
+          autoNote("underground", t("ugGaveUpToday"));
+        } else if (Date.now() < autoReadyAt("underground")) {
+          autoNote("underground", t("ugWaitNext").replace("{n}", Math.ceil((autoReadyAt("underground") - Date.now()) / 1_000)));
+        } else if (!(ugWork.ready || ugWork.dispatch || ugWork.buy)) {
+          autoNote("underground", t("autoSkipUnderground"));
+        }
       }
       return autoSkip(t("autoSkipBusy"));
     }

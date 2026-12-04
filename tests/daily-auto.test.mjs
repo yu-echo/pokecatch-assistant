@@ -32,6 +32,7 @@ function loadAutoMath(settings) {
     const language = () => "zh";
     const t = (key) => key;
     const log = () => {};
+    const saveSettings = () => {};
     const jitter = async () => {};
     const sleep = async () => {};
     const pacedClick = async () => true;
@@ -40,7 +41,7 @@ function loadAutoMath(settings) {
     ${template.slice(eggStart, eggEnd)}
     ${template.slice(ugStart, ugEnd)}
     ${template.slice(autoStart, autoEnd)}
-    return { ugAutoFloor, ugAutoWork, pensionAutoPlan, pensionBerryPick, ugStartFloors, pensionForecast, ugParisDay, ugSlotBuyLeft };
+    return { ugAutoFloor, ugAutoWork, pensionAutoPlan, pensionBerryPick, ugStartFloors, pensionForecast, ugParisDay, ugSlotBuyLeft, settings };
   `;
   return new Function(source)();
 }
@@ -285,13 +286,40 @@ test("our own dispatch counter stops the refund loop from farming all day", () =
   const three = loadAutoMath({ ...baseSettings, ugSentDay: day, ugSentCount: 3 });
   assert.equal(three.ugAutoWork(save).left, 5);
 
-  const spent = loadAutoMath({ ...baseSettings, ugSentDay: day, ugSentCount: 8 });
+  // 自己记满 8 趟：不再派。
+  const spent = loadAutoMath({ ...baseSettings, ugSentDay: day, ugSentCount: 8, ugSentFixDay: day });
   assert.equal(spent.ugAutoWork(save).left, 0, "自己记满 8 趟就不再派");
   assert.equal(spent.ugAutoWork(save).dispatch, false);
 
   // 昨天的计数不算今天
   const stale = loadAutoMath({ ...baseSettings, ugSentDay: "2000-01-01", ugSentCount: 99 });
   assert.equal(stale.ugAutoWork(save).left, 8);
+});
+
+// 真机 2026-12-04：面板写着「今日剩余 7/8 · 槽位 0/1」，助手一趟都没派。
+// 根因：游戏团灭时会退还次数（sent 减 1），我们的 ugSentCount 只增不减，
+// 虚高到 8 就整天不动。每天允许校正一次，以游戏为准。
+test("a counter that drifted above what the game says is corrected once a day", () => {
+  const day = loadAutoMath({ ...baseSettings }).ugParisDay();
+  // 游戏侧 sent=1 → 还剩 7；我们自己记满 8。
+  const save = saveWith({ under: { day, sent: 1, slots: [], extra: 0, best: 0 } });
+
+  const drifted = loadAutoMath({ ...baseSettings, ugSentDay: day, ugSentCount: 8 });
+  assert.equal(drifted.ugAutoWork(save).left, 7, "以游戏为准，还能派 7 趟");
+  assert.equal(drifted.ugAutoWork(save).dispatch, true);
+  assert.equal(drifted.settings.ugSentCount, 1, "把计数校正回游戏侧已用掉的一次");
+  assert.equal(drifted.settings.ugSentFixDay, day, "记下今天已经校正过");
+
+  // 校正只有一次：同一天再记满就真的不派了 —— 否则游戏侧压根不记账时会无限派。
+  const again = loadAutoMath({ ...baseSettings, ugSentDay: day, ugSentCount: 8, ugSentFixDay: day });
+  assert.equal(again.ugAutoWork(save).left, 0, "校正过就不再校正");
+  assert.equal(again.settings.ugSentCount, 8, "计数不被改写");
+
+  // 游戏侧本来就没剩，不触发校正。
+  const empty = saveWith({ under: { day, sent: 8, slots: [], extra: 0, best: 0 } });
+  const full = loadAutoMath({ ...baseSettings, ugSentDay: day, ugSentCount: 8 });
+  assert.equal(full.ugAutoWork(empty).left, 0);
+  assert.equal(full.settings.ugSentFixDay, undefined, "没得派就不该动设置");
 });
 
 test("the manager gives each feature its own cooldown so neither starves the other", () => {
@@ -476,12 +504,14 @@ test("full-screen cutscenes are clicked through, and never judged by offsetParen
     template.indexOf("      const changed = buildChanged();", tickStart),
   );
   assert.ok(tickHead.includes("if (await tapThroughFx())"), "tick must handle cutscenes");
+  // 主路径上标题页先处理；忙碌分支里那个 force 版本是另一回事（它跑不到标题页那一步，
+  // 因为 busy 时 tick 早就 return 了），不能拿它当"过场排在标题页前面"的证据。
   assert.ok(
-    tickHead.indexOf("recoverFromTitleScreen") < tickHead.indexOf("tapThroughFx"),
+    tickHead.indexOf("recoverFromTitleScreen") < tickHead.indexOf("if (await tapThroughFx())"),
     "the title screen has to be dealt with first",
   );
   assert.ok(
-    tickHead.indexOf("tapThroughFx") < tickHead.indexOf("const save = readSave();"),
+    tickHead.indexOf("if (await tapThroughFx())") < tickHead.indexOf("const save = readSave();"),
     "cutscenes must be cleared before the save is read",
   );
 

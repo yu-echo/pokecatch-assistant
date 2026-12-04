@@ -142,7 +142,7 @@ test("a single-option gift is taken straight away, without a pointless prompt", 
 });
 
 test("the generic cut-scene tapper leaves gift choices alone", () => {
-  const tapThrough = block("  async function tapThroughFx() {", "  // ── 礼物 / 选择界面");
+  const tapThrough = block("  async function tapThroughFx(", "  // ── 礼物 / 选择界面");
   assert.ok(tapThrough.includes('layer.classList.contains("gift") && layer.querySelector(".gift-ball")'),
     "礼物层不能走过场那条路，否则又是点「继续」点不动");
   const tick = block("      // 全屏结算层压在所有东西上面", "      if (runtime.manualFixedTeam || nativeFixedEditor())");

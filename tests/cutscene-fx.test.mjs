@@ -12,7 +12,7 @@ const template = fs.readFileSync(path.join(root, "src/template.user.js"), "utf8"
 // 或者动画还没淡入就去点。用一棵假 DOM 把真实会遇到的几种状态都过一遍。
 function loadFxPicker() {
   const start = template.indexOf("  const FX_LAYERS =");
-  const end = template.indexOf("  async function tapThroughFx()");
+  const end = template.indexOf("  async function tapThroughFx(");
   assert.ok(start > 0 && end > start, "FX block not found");
   const source = `
     const getComputedStyle = (node) => ({
@@ -140,7 +140,7 @@ test("visibility never leans on offsetParent, because these layers are position:
 // 过场照跳，日志不能重复。
 test("the same cutscene is only logged once per window, then turns into a warning", () => {
   const start = template.indexOf("  const FX_LOG_WINDOW =");
-  const end = template.indexOf("  async function tapThroughFx()");
+  const end = template.indexOf("  async function tapThroughFx(");
   assert.ok(start > 0 && end > start, "fx log block not found");
   const source = `
     const logs = [];
