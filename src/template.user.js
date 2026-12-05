@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.34
+// @version      0.22.35
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.34";
+  const VERSION = "0.22.35";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -122,9 +122,10 @@
       ugAutoFloor: "起点层", ugAutoFloorMax: "最高解锁", ugAutoGeodes: "顺带把晶洞全开",
       ugAutoBuySlot: "碎片够就买一个远征槽位",
       autoUndergroundNote: "用游戏自带的「优化」选三只，跑完自动领取，再接着派下一趟；团灭那一趟游戏会退还次数。只在你不打战斗时动手，每 15 秒最多一次。",
-      autoPension: "培育屋自动", autoPensionOn: "自动孵化 / 喂果",
+      autoPension: "培育屋自动", autoPensionOn: "自动喂果 / 催蛋",
       penAutoHatch: "孵化已就绪的蛋", penAutoShiny: "该用靛莓果时喂 1 颗",
       penAutoBerry: "自动喂普通果加速", penBerryReserve: "普通果保留",
+      penHatchNote: "孵化单独生效：蛋到点就会孵，不用先打开「培育屋自动」。",
       autoPensionNote: "靛莓果只在「不吃果是普通、吃一颗就变闪」的那一颗上喂，每颗库存都花在能翻盘的位置。",
       autoSkipBusy: "推图 / 收集任务在跑，先让路",
       autoSkipBattle: "战斗进行中，等这一场打完",
@@ -192,9 +193,10 @@
       guideMissing: "缺 {list}",
       guideLineupHead: "六只：",
       guideStandSuffix: "（替补 {mon}，练到 {need} 进化）",
+      guideEvoSuffix: "（替补 {mon}，已是进化型）",
       guideMissingSuffix: "（缺）",
       guideNoNeed: "需道具进化",
-      guideStandInReady: "正主缺 {n} 只，先用前置形态顶上",
+      guideStandInReady: "正主缺 {n} 只，先用同族的顶上",
       autoBuddyTitle: "自动伙伴练级", autoBuddy: "自动选择并轮换伙伴宝可梦",
       autoBuddyScope: "伙伴候选范围", autoBuddyScopeAll: "队伍内外全部", autoBuddyScopeTeam: "仅队伍内", autoBuddyScopeBox: "仅队伍外（电脑中）",
       autoBuddyNote: "从所选范围中选择综合能力最高、且未达到该地区徽章等级上限的宝可梦；达到上限或100级后自动选择下一只。战斗和事件进行中不会切换。",
@@ -244,9 +246,10 @@
       ugAutoFloor: "Start floor", ugAutoFloorMax: "Deepest unlocked", ugAutoGeodes: "Crack every geode too",
       ugAutoBuySlot: "Buy one extra bay when shards allow",
       autoUndergroundNote: "Picks the trio with the game's own Optimise, collects finished runs and sends the next one. A wiped run is refunded by the game. Only acts while you are out of battle, at most once per 15 s.",
-      autoPension: "Day Care auto", autoPensionOn: "Hatch and feed automatically",
+      autoPension: "Day Care auto", autoPensionOn: "Feed berries / speed up eggs",
       penAutoHatch: "Hatch ready eggs", penAutoShiny: "Feed a Belue Berry when it flips the result",
       penAutoBerry: "Feed normal berries", penBerryReserve: "Keep in stock",
+      penHatchNote: "Hatching is independent: a ready egg hatches without the Day Care master switch.",
       autoPensionNote: "A Belue Berry is only fed when it turns a normal egg shiny, so each one is spent where it changes the outcome.",
       autoSkipBusy: "Story / collect task is running, staying out of the way",
       autoSkipBattle: "Battle in progress, waiting for it to end",
@@ -314,9 +317,10 @@
       guideMissing: "missing {list}",
       guideLineupHead: "six: ",
       guideStandSuffix: " (stand-in {mon}, evolves at {need})",
+      guideEvoSuffix: " (stand-in {mon}, already evolved)",
       guideMissingSuffix: " (missing)",
       guideNoNeed: "item evo",
-      guideStandInReady: "{n} missing, filled with pre-evolutions",
+      guideStandInReady: "{n} missing, filled with same-family stand-ins",
       autoBuddyTitle: "Automatic Buddy training", autoBuddy: "Automatically choose and rotate the Buddy",
       autoBuddyScope: "Buddy candidate range", autoBuddyScopeAll: "Team and PC", autoBuddyScopeTeam: "Team only", autoBuddyScopeBox: "PC only (outside team)",
       autoBuddyNote: "Chooses the highest combined-stat Pokemon in the selected range that is below its regional badge level cap, then rotates at the cap or level 100. It never switches during battles or events.",
@@ -7280,7 +7284,8 @@
     const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
     const readyEggs = eggs.filter((egg) => Number(egg?.hatchAt) && Number(egg.hatchAt) <= Date.now()).length;
     add("pension", t("dailyPension"), "autoPension", readyEggs === 0,
-      t("dailyPensionOk"), t("dailyPensionLeft").replace("{n}", readyEggs));
+      t("dailyPensionOk"), t("dailyPensionLeft").replace("{n}", readyEggs),
+      settings.autoPension || settings.penAutoHatch);
 
     // 糖果：一天一趟，中途停下要接着点「继续挑战」。
     // 完成判据看存档（`candy.played` = 开跑那天、`run` 为空），不再依赖"我们有没有去看过页面"。
@@ -7844,10 +7849,14 @@
 
     return {
       ready,
+      // 孵化跟总开关**解耦**：蛋到点是必然要发生的事，拖着的唯一后果就是孵化栏被占住、
+      // 新的蛋产不下来。真机 2026-12-05：用户两颗蛋里有一颗过期 14 分钟没人孵，
+      // 因为「培育屋自动」默认是关的 —— 没人会想到「孵一颗已经好了的蛋」还要先开个总开关。
+      // 所以只有「喂果 / 催蛋」这些会花资源的动作才受 autoPension 约束。
       hatch: settings.penAutoHatch && ready.length > 0,
-      shinyBerry: settings.penAutoShinyBerry && shinyBerry,
+      shinyBerry: Boolean(settings.autoPension) && settings.penAutoShinyBerry && shinyBerry,
       // 孵化满栏 + 有空位时不必催蛋
-      berry: settings.penAutoBerry && incubator.length < capacity,
+      berry: Boolean(settings.autoPension) && settings.penAutoBerry && incubator.length < capacity,
       capacity,
     };
   }
@@ -7887,7 +7896,8 @@
   }
 
   async function pensionAutoTick(save) {
-    if (!settings.autoPension) return false;
+    // 只要「孵化到点的蛋」或总开关任一开着就进；具体做哪几件事由 pensionAutoPlan 决定。
+    if (!settings.autoPension && !settings.penAutoHatch) return false;
     if (!save?.pension) return false;
     const plan = pensionAutoPlan(save);
     if (!plan.hatch && !plan.shinyBerry && !plan.berry) return false;
@@ -8015,10 +8025,13 @@
 
   async function manageDailyAuto(save) {
     const pensionOn = Boolean(settings.autoPension && save?.pension);
+    // 孵化单独算一条：即使「培育屋自动」关着，到点的蛋也要孵（见 pensionAutoPlan 里的注释）。
+    const hatchOn = Boolean(settings.penAutoHatch && save?.pension);
+    const pensionAny = pensionOn || hatchOn;
     const ugWork = settings.autoUnderground ? ugAutoWork(save) : null;
     const candyOn = Boolean(settings.autoCandy);
     const blocOn = Boolean(settings.autoBloc);
-    if (!pensionOn && !ugWork && !candyOn && !blocOn) return autoSkip("");
+    if (!pensionAny && !ugWork && !candyOn && !blocOn) return autoSkip("");
 
     // 推图 / 收集 / 神兽在跑的时候，一般不抢屏幕。但有两类必须放行：
     //  - 培育屋：蛋到点就占着孵化栏，越晚孵越亏，而且它只是点两下再切回来；
@@ -8034,12 +8047,12 @@
       // 切页面本身不打断战斗：同一时段停在培育屋页 12 秒，章节节点照样 11 → 0 → 1。
       // 真正要避让的只有 `adv.pending`（碑文这类当场要做选择的）和盖在页面上的弹窗。
       if (save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
-      if (pensionOn && Date.now() >= autoReadyAt("pension")) {
+      if (pensionAny && Date.now() >= autoReadyAt("pension")) {
         const plan = pensionAutoPlan(save);
         if (plan.hatch) {
           const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()), { ok: 60_000 });
           if (done) return true;
-        } else {
+        } else if (pensionOn) {
           notePensionWait(save);
         }
       }
@@ -8067,12 +8080,12 @@
     // ① 培育屋先走：蛋到点了是最有时效的一件事。
     // 主动切页面只为了「蛋到点」和「靛莓果能翻盘」这两种有硬收益的事；
     // 单纯喂普通果不主动切页（进去时顺手喂），否则会变成每分把钟就往培育屋跑一趟。
-    if (pensionOn && now >= autoReadyAt("pension")) {
+    if (pensionAny && now >= autoReadyAt("pension")) {
       const plan = pensionAutoPlan(save);
-      if (plan.hatch || plan.shinyBerry) {
+      if (plan.hatch || (pensionOn && plan.shinyBerry)) {
         const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()), { ok: 60_000 });
         if (done) return true;
-      } else {
+      } else if (pensionOn) {
         runtime.autoSkip = "";
         // 卡片上直接写「还有几分钟到点」，这样不用点进培育屋确认。
         notePensionWait(save, now);
@@ -8285,6 +8298,7 @@
             <label class="pca-row"><input type="checkbox" data-setting="penAutoBerry" ${settings.penAutoBerry ? "checked" : ""}>${t("penAutoBerry")}</label>
             <div class="pca-row"><label>${t("penBerryReserve")}</label><input class="pca-input" type="number" min="0" max="999" value="${Number(settings.penBerryReserve) || 0}" data-number-setting="penBerryReserve"></div>
             <div class="pca-note" data-auto-hint="pension"></div>
+            <div class="pca-note">${t("penHatchNote")}</div>
             <div class="pca-note">${t("autoPensionNote")}</div>
           </div>
           <div id="pca-pension-body"></div>
@@ -8695,13 +8709,46 @@
     return out;
   }
 
+  // 反过来：这条线的**进化形态**也算「有」。攻略是按章节等级给的未进化小怪，
+  // 而玩家手里养熟的那只往往已经是进化型（2026-12-05 用户：「缺的这个应该是我抓到的
+  // 进化版本」；真机上 ch68 那行要哈约克(507)/咕咕鸽(520)/炒炒猪(499)，手里是三只进化型
+  // 长毛狗(508)/高傲雉鸡(521)/炎武王(500)，只往前找前置就全被判成缺）。
+  // 进化型同等级下种族值更高，顶上不会更差，所以直接算「有」。
+  function guideDescendantOptions(id) {
+    const out = [];
+    const seen = new Set([Number(id)]);
+    let frontier = [Number(id)];
+    for (let depth = 0; depth < 2; depth += 1) {
+      const next = [];
+      for (const current of frontier) {
+        for (const step of DATA.evolutions?.[current] || []) {
+          const to = Number(step?.to);
+          if (!to || seen.has(to)) continue;
+          seen.add(to);
+          next.push(to);
+          out.push({ id: to, depth });
+        }
+      }
+      frontier = next;
+    }
+    return out;
+  }
+
   function guideStandIn(pool, used, identities, id) {
     for (const option of guideAncestorOptions(id)) {
       const candidates = pool
         .filter((mon) => Number(mon.id) === option.id && !used.has(String(mon.uid)))
         .filter((mon) => !identities.has(teamIdentity(mon)))
         .sort((a, b) => (b.level - a.level) || (combinedStatValue(b) - combinedStatValue(a)));
-      if (candidates.length) return { mon: candidates[0], from: option.id, need: option.need };
+      if (candidates.length) return { mon: candidates[0], from: option.id, need: option.need, direction: "pre" };
+    }
+    // 前置都没有，就看进化型：越靠前（depth 小）越好，因为它离正主最近、招式也最像。
+    for (const option of guideDescendantOptions(id)) {
+      const candidates = pool
+        .filter((mon) => Number(mon.id) === option.id && !used.has(String(mon.uid)))
+        .filter((mon) => !identities.has(teamIdentity(mon)))
+        .sort((a, b) => (b.level - a.level) || (combinedStatValue(b) - combinedStatValue(a)));
+      if (candidates.length) return { mon: candidates[0], from: option.id, need: null, direction: "evo" };
     }
     return null;
   }
@@ -8740,8 +8787,8 @@
         used.add(String(stand.mon.uid));
         identities.add(teamIdentity(stand.mon));
         mons.push(stand.mon);
-        standIns.push({ name, id, mon: stand.mon, from: stand.from, need: stand.need });
-        entries.push({ name, id, kind: "standIn", mon: stand.mon, from: stand.from, need: stand.need });
+        standIns.push({ name, id, mon: stand.mon, from: stand.from, need: stand.need, direction: stand.direction });
+        entries.push({ name, id, kind: "standIn", mon: stand.mon, from: stand.from, need: stand.need, direction: stand.direction });
         continue;
       }
       missing.push({ name, id });
@@ -8853,8 +8900,11 @@
           id: mon.id,
           name: species(mon.id)?.n || String(mon.id),
           // 替补要写清楚练到几级能变成正主，否则用户看到队里有只「不该出现的小怪」会以为算错了。
+          // 进化型顶替则要说「已经是进化型」，不能写成「练到某级进化」—— 它不会再进化了。
           reason: stand
-            ? `${base} · 替补（练到 ${stand.need == null ? "道具进化" : `Lv.${stand.need}`} 进化成 ${stand.name}(${stand.id})）`
+            ? (stand.direction === "evo"
+              ? `${base} · 替补（已是进化型，同族顶上）`
+              : `${base} · 替补（练到 ${stand.need == null ? "道具进化" : `Lv.${stand.need}`} 进化成 ${stand.name}(${stand.id})）`)
             : base,
         };
       }),
@@ -8872,6 +8922,9 @@
       if (entry.kind === "owned") return label;
       if (entry.kind === "missing") return `${label}${t("guideMissingSuffix")}`;
       const from = species(entry.from)?.n || String(entry.from);
+      if (entry.direction === "evo") {
+        return `${label}${t("guideEvoSuffix").replace("{mon}", `${from} Lv.${entry.mon.level}`)}`;
+      }
       const need = entry.need == null ? t("guideNoNeed") : `Lv.${entry.need}`;
       const blocked = entry.need != null && entry.need > cap && entry.mon.level < entry.need
         ? `，本地区上限 Lv.${cap}`
@@ -8923,10 +8976,11 @@
     // 放在 applyRecommendedTeam 之后追加，因为它自己会把 teamStatus 写成「已应用：…」。
     const standText = (summary.resolved.standIns || []).map((item) => {
       const from = species(item.from)?.n || String(item.from);
+      if (item.direction === "evo") return `${item.name}(${item.id})←${from} Lv.${item.mon.level}（已是进化型）`;
       return `${item.name}(${item.id})←${from} Lv.${item.mon.level}${item.need == null ? "" : `（练到 ${item.need}）`}`;
     });
     if (standText.length) {
-      log(`攻略阵容：${standText.length} 只没有正主，先用前置形态顶上 —— ${standText.join("；")}`);
+      log(`攻略阵容：${standText.length} 只没有正主，先用同族的顶上 —— ${standText.join("；")}`);
       runtime.teamStatus = `${runtime.teamStatus} · ${t("guideStandInReady").replace("{n}", String(standText.length))} ${standText.join("、")}`;
       renderStatus();
     }

@@ -1,5 +1,118 @@
 # Changelog
 
+## 0.22.35 — 2026-12-05（私人构建）
+
+用户 13:5x：
+
+> 我想看看这个配队怎么识别不了，现在服务器只有离线模式，孵蛋一直卡，
+
+> 是这个目标没有，我要打这个看攻略
+
+### 一、配队识别不了：养熟的那只已经是进化型
+
+ch68 火主那行要的是 `地幔岩 / 酷豹 / 铁骨土人 / 哈约克 / 咕咕鸽 / 炒炒猪`，
+用户手里是 `庞岩怪 / 酷豹 / 修建老匠 / 长毛狗 / 高傲雉鸡 / 炎武王` —— **全是攻略那只的进化型**。
+
+0.22.32 的 `guideStandIn` 只往前找**前置形态**（"你抓的是小的，练上去就有"），
+往后一步都没看。于是三格全被判成「缺」，`summary.ok` 直接 false，阵容根本不上阵 ——
+面板上就一句「攻略阵容缺 3 只」，而队伍其实打得过。
+
+补 `guideDescendantOptions(id)`：沿 `DATA.evolutions` 往下走两层，先取离正主最近的那一层。
+顺序上**前置优先于进化型**：前置能被练成正主，进化型只是同族凑数，两样都有时先走能练的那条。
+
+措辞也分开写，不能再说「练到 Lv.N 进化」—— 已经进化到头了，那句话会让人白练：
+
+| 方向 | 面板写法 | plan.reason |
+| --- | --- | --- |
+| `pre` | `（替补 石丸子 Lv.22，练到 Lv.25 进化）` | `替补（练到 Lv.25 进化成 地幔岩(525)）` |
+| `evo` | `（替补 炎武王 Lv.43，已是进化型）` | `替补（已是进化型，同族顶上）` |
+
+真存档复算（`node .cache/preview-guide.mjs 68`）：
+
+```
+改前  ok=false  缺 哈约克(507)、咕咕鸽(520)、炒炒猪(499)
+改后  ok=true   正主 4 · 替补 2 · 缺 0
+      六只：地幔岩(525)（替补 石丸子 Lv.22，练到 Lv.25 进化） · 酷豹(510) · 铁骨土人(533)
+          · 哈约克(507) · 咕咕鸽(520) · 炒炒猪(499)（替补 炎武王 Lv.43，已是进化型）
+```
+
+### 二、孵蛋一直卡：孵化被绑在「培育屋自动」这个总开关后面
+
+存档里两颗蛋，一颗 `hatchAt` 已经过期 **14 分钟**，页面上的 `#screen-pension .pen-egg.ready`
+按钮好端端地亮着、`disabled:false` —— 就是没人去点。
+
+根因：`manageDailyAuto` 的第一道门是 `pensionOn = settings.autoPension && save.pension`，
+而 `autoPension` **默认 false**。于是 `pensionAutoPlan` 算得再对也轮不到执行。
+「蛋到点要孵」是必然要发生的事，却要求用户先在一个叫「培育屋自动」的开关上打勾 —— 没人是这么理解的。
+
+改成孵化独立生效：
+
+```js
+const hatchOn  = Boolean(settings.penAutoHatch && save?.pension);  // 只管孵已经到点的蛋
+const pensionOn = Boolean(settings.autoPension && save?.pension);  // 管喂果 / 催蛋
+const pensionAny = pensionOn || hatchOn;
+```
+
+`pensionAutoPlan` 里把**会花资源**的两项（靛莓果 / 普通果催蛋）重新挂回总开关，
+`hatch` 保持只受 `penAutoHatch` 控制。面板文案改成：
+
+- 总开关 → 「自动喂果 / 催蛋」
+- 子项 → 「孵化已就绪的蛋」
+- 加一行说明：「孵化单独生效：蛋到点就会孵，不用先打开「培育屋自动」。」
+
+每日清单里那一行也改成 `onOverride = autoPension || penAutoHatch`，
+否则总开关关着时它会一直显示「关」，即使孵化照跑。
+
+### 三、世界首领 / 起始之间：查清了，但不改代码
+
+用户截图里那张卡是 `世界首领阿尔宙斯 Lv.100`，存档 `adv.zone = {id:493, foe:493, level:100, back:68}`。
+把 `app.fa3dcbd8be.js`（又一个新构建）里 `WORLDBOSS` 那块读了一遍：
+
+```
+WORLDBOSS: SHIELD_DAYS 3 / CAPTURE_H 24 / PER_DAY 3 / TEAM 6 / BARS 4 /
+           RUN_S 60 / MIN_HP 5e5 / BOOST [[.5,2],[.8,1.5]] / CATCH .01
+```
+
+- **削血阶段（shield）是纯服务器事件**：选 1~6 只 → 客户端本地模拟 60 秒算出 `dmg` →
+  `Cloud.wb.attack({n, day, uids, dmg})` 上报，服务器汇总全场伤害。离线模式下这条 RPC 必然失败
+  （`Ia.attack` 里 `!Q?.user` → `{error:"not_signed_in"}`，然后统一成 `error:"network"`），
+  UI 报「Pas de connexion」。**所以这一半离线真打不了**，不是助手的问题。
+- **捕获阶段（capture）是纯本地的**：boss 倒下后开 24 小时窗口，`起始之间`（zone 493）作为
+  传奇遭遇开放，就是普通 6 打 1 的竞技场战斗。存档 `wb.fight.fallAt = 1796432057684`
+  = 2026-12-05 00:54Z，窗口到 12-06 00:54Z —— **现在正在窗口内**，能打。
+- 捕获率写死在 `CATCH: .01`（`l.zone && LegendZones.get(l.zone)?.wb ? {prob: CATCH}`），
+  **每颗球 1%**，`save.legTries[493]` 记尝试次数。
+- `起始之间` **不在 `DATA.specialZones` 里**（那是 49 个常驻特殊区域），它只在事件期间存在，
+  没有章节锚点也没有解锁条件。所以助手认不出它、也不会替它配队 —— 这次**不硬塞**，
+  要的话应该单开一个「世界首领」目标，而不是往 specialZones 里塞一条假数据。
+
+按助手自己的伤害公式（`battleStats` + `deterministicDamage`）对 `阿尔宙斯 Lv.100 / 一般系 / HP 7745`
+算了一遍 Lv100 的输出排行（`.cache/arceus.mjs`），格斗招式吃 ×2：
+
+```
+请假王(289) 287 · 赫拉克罗斯(214) 272 · 路卡利欧(448) 241 · 烈焰猴(392) 228
+豪力(67) 220 · 卡比兽(143) 160(HP 1182，能多撑两回合) · 隆隆岩(76) 180(自爆)
+```
+
+用户当时上阵的六只是 `暴鲤龙 93 / 罗丝雷朵 136 / 烈咬陆鲨 141 / 象牙猪 118 / 自爆磁怪 106 / 烈焰猴 228`，
+前五只对一般系全是 ×1，等于把一半输出浪费掉了。
+
+### 测试
+
+```
+$ node --test tests/*.test.mjs
+# tests 240
+# pass 240
+# fail 0
+```
+
+新增 4 条：
+
+- `guide-standin.test.mjs`：进化型顶替算「有」/ 前置优先于进化型 / 面板措辞写成「已是进化型」/
+  `direction` 落到 `standIns`
+- `daily-auto.test.mjs`：`autoPension:false` 时 `hatch` 仍为 true，但 `shinyBerry`/`berry` 为 false；
+  主循环的门必须是 `pensionOn || hatchOn`
+
 ## 0.22.34 — 2026-12-05（私人构建）
 
 用户 11:29：

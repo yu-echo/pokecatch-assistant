@@ -49,6 +49,7 @@ function loadAutoMath(settings) {
 const baseSettings = {
   ugAutoFloor: 0,
   ugAutoBuySlot: true,
+  autoPension: true,
   penAutoHatch: true,
   penAutoShinyBerry: true,
   penAutoBerry: false,
@@ -149,6 +150,26 @@ test("pension plan hatches ready eggs and respects the switches", () => {
   const notYet = saveWith();
   notYet.pension.eggs = [{ id: 25, hatchAt: now + 60_000 }];
   assert.equal(api.pensionAutoPlan(notYet, now).hatch, false);
+});
+
+test("hatching does not need the Day Care master switch", () => {
+  // 真机 2026-12-05：孵化栏里有一颗蛋过期 14 分钟没人孵 —— 因为「培育屋自动」默认关着，
+  // 而孵化被写在了这个总开关后面。蛋到点是必然要发生的事，拖着的唯一后果是孵化栏被占住。
+  const api = loadAutoMath({ ...baseSettings, autoPension: false, penAutoHatch: true });
+  const now = Date.now();
+  const save = saveWith();
+  save.pension.eggs = [{ id: 25, hatchAt: now - 1000 }];
+  const plan = api.pensionAutoPlan(save, now);
+  assert.equal(plan.hatch, true, "a ready egg must hatch even with the master switch off");
+  // 但会花资源的动作仍然要总开关开着才允许
+  assert.equal(plan.shinyBerry, false, "no berry spending without the master switch");
+  assert.equal(plan.berry, false, "no egg-speed berries without the master switch");
+  // 主循环也得按同一条口径放行，否则 plan 是对的、却根本轮不到执行
+  const auto = template.slice(template.indexOf("async function manageDailyAuto(save) {"), template.indexOf("function renderDailyList()"));
+  assert.ok(auto.includes("const hatchOn = Boolean(settings.penAutoHatch"), "the loop must treat hatching as its own switch");
+  assert.ok(auto.includes("const pensionAny = pensionOn || hatchOn"), "both switches must feed the same gate");
+  assert.ok(auto.includes("if (pensionAny &&"), "the gate must accept either switch, not just the master one");
+  assert.ok(!auto.includes("if (pensionOn && Date.now() >= autoReadyAt"), "the master switch alone must not gate hatching");
 });
 
 test("pension plan never feeds a shiny berry when the egg is already shiny", () => {

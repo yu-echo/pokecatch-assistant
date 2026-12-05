@@ -80,7 +80,7 @@ function harness(overrides = {}) {
     guideTeamPlan: null,
   };
   sandbox.globalThis = sandbox;
-  const api = vm.runInNewContext(`${pieces}\n;({ resolveGuideTeam, guideSummary, guideAncestorOptions, guideLineupText, guideRowFor })`, sandbox);
+  const api = vm.runInNewContext(`${pieces}\n;({ resolveGuideTeam, guideSummary, guideAncestorOptions, guideDescendantOptions, guideLineupText, guideRowFor })`, sandbox);
   return api;
 }
 
@@ -189,6 +189,63 @@ test("nothing owned and no pre-evolution left: the slot is reported as missing",
   assert.equal(resolved.standIns.length, 0);
   assert.equal(resolved.missing.length, 1);
   assert.equal(resolved.missing[0].id, 567);
+});
+
+// 0.22.35：反过来 —— 手里养熟的是**进化型**也算有。
+// 真机 2026-12-05 用户截图「这个配队怎么识别不了」：ch68 火主那行要炒炒猪(499)，
+// 手里只有 Lv.43 炎武王(500)，旧逻辑只往前找前置 → 整格判成缺 → 阵容凑不齐直接不上阵。
+const row68 = harness().guideRowFor("unova|火主", 68);
+
+test("an evolved form already owned fills the slot instead of being reported missing", () => {
+  assert.ok(row68, "unova · 火主 must cover ch68");
+  assert.ok(row68.t.includes("炒炒猪"), "ch68 fire route must ask for 炒炒猪");
+  const idOf = (name) => Number(Object.keys(data.species).find((key) => data.species[key].n === name));
+  const pig = idOf("炒炒猪");
+  const emboar = idOf("炎武王");
+  const { resolveGuideTeam } = harness();
+  // 其余五格齐全，只把炒炒猪换成它的进化型。
+  const team = row68.t
+    .filter((name) => name !== "炒炒猪")
+    .map((name, index) => mon(idOf(name), 40, { uid: `r68-${index}` }));
+  const evolved = mon(emboar, 43, { uid: "emboar" });
+  const resolved = resolveGuideTeam({ mons: [...team, evolved] }, row68);
+  assert.equal(resolved.missing.length, 0, "an evolved form means the slot is filled, not missing");
+  assert.equal(resolved.standIns.length, 1);
+  const stand = resolved.standIns[0];
+  assert.equal(stand.id, pig);
+  assert.equal(stand.from, emboar);
+  assert.equal(stand.need, null, "an evolved form never evolves again, so there is no threshold");
+  assert.equal(stand.direction, "evo", "the direction must be recorded so the wording can differ");
+  assert.equal(stand.mon.uid, "emboar");
+  assert.ok(resolved.mons.includes(evolved), "the evolved stand-in must be fielded, not just reported");
+});
+
+test("a pre-evolution is still preferred over an evolved form when both are owned", () => {
+  // 前置形态能练成正主，进化型顶上去只是「同族凑数」。两样都有时先走能被练成的那条。
+  const idOf = (name) => Number(Object.keys(data.species).find((key) => data.species[key].n === name));
+  const { resolveGuideTeam, guideDescendantOptions } = harness();
+  assert.ok(guideDescendantOptions(499).some((option) => option.id === 500), "499 must lead to 500");
+  const team = row68.t
+    .filter((name) => name !== "炒炒猪")
+    .map((name, index) => mon(idOf(name), 40, { uid: `r68b-${index}` }));
+  const save = { mons: [...team, mon(idOf("暖暖猪"), 18, { uid: "tepig" }), mon(idOf("炎武王"), 43, { uid: "emboar" })] };
+  const resolved = resolveGuideTeam(save, row68);
+  assert.equal(resolved.standIns.length, 1);
+  assert.equal(resolved.standIns[0].from, idOf("暖暖猪"), "the pre-evolution must win when it is available");
+  assert.equal(resolved.standIns[0].direction, "pre");
+});
+
+test("the panel line words an evolved stand-in as \"already evolved\"", () => {
+  // 进化型顶替不能写成「练到 Lv.N 进化」—— 它不会再进化，那句话会让人白练。
+  const api = harness();
+  const idOf = (name) => Number(Object.keys(data.species).find((key) => data.species[key].n === name));
+  const team = row68.t
+    .filter((name) => name !== "炒炒猪")
+    .map((name, index) => mon(idOf(name), 40, { uid: `r68c-${index}` }));
+  const summary = api.guideSummary({ adv: { chapter: 68, unlocked: 68 }, mons: [...team, mon(idOf("炎武王"), 43, { uid: "emboar" })] }, 68);
+  assert.ok(summary.text.includes("已是进化型"), "an evolved stand-in must say so");
+  assert.ok(!/炒炒猪\(\d+\)（替补 .*练到 .*进化）/.test(summary.text), "it must not promise a level-up evolution");
+  for (const name of row68.t) assert.ok(summary.text.includes(name), `${name} must still appear in the panel line`);
 });
 
 test("the panel line lists all six slots, marking stand-ins and gaps", () => {
