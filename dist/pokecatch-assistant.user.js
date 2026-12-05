@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.35
+// @version      0.22.36
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.35";
+  const VERSION = "0.22.36";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -118,6 +118,7 @@
       dailyUgOk: "次数用完、槽位也空了", dailyUgLeft: "还能派 {n} 趟", dailyPensionLeft: "还有 {n} 颗蛋到点",
       dailyOff: "未开启", dailyUgLocked: "还没解锁", dailyCandyTodo: "今天还没跑", dailyBlocTodo: "今天还没打",
       dailyCandyRunning: "进行中，会接着点继续挑战", dailyCandySkipped: "连续没认出状态，今天跳过",
+      dailyCandyWaitingBusy: "等推图 / 收集停下来就跑",
       autoUnderground: "自动远征", autoUndergroundOn: "每天自动派出并领取",
       ugAutoFloor: "起点层", ugAutoFloorMax: "最高解锁", ugAutoGeodes: "顺带把晶洞全开",
       ugAutoBuySlot: "碎片够就买一个远征槽位",
@@ -244,6 +245,7 @@
       dailyUgOk: "no runs left, no bays busy", dailyUgLeft: "{n} runs left", dailyPensionLeft: "{n} eggs ready",
       dailyOff: "off", dailyUgLocked: "locked", dailyCandyTodo: "not run yet", dailyBlocTodo: "not fought yet",
       dailyCandyRunning: "in progress, will keep resuming", dailyCandySkipped: "unrecognised, skipped today",
+      dailyCandyWaitingBusy: "runs once push/collect stops",
       autoUnderground: "Auto expeditions", autoUndergroundOn: "Send and collect every day",
       ugAutoFloor: "Start floor", ugAutoFloorMax: "Deepest unlocked", ugAutoGeodes: "Crack every geode too",
       ugAutoBuySlot: "Buy one extra bay when shards allow",
@@ -3175,21 +3177,55 @@
     return generatedWeatherForRoute(item, route, timestamp, phase);
   }
 
-  function habitatWeights(habitat, phase, weather) {
+  // 季节：游戏把当前季节直接写在 `#arena[data-season]` 上（spring / summer / autumn / winter），
+  // 每 3 天换一季，和昼夜、天气一样是**独立的一层**。
+  // 助手以前完全没读这一层 —— 真机 2026-12-05 22:5x 的「一直在抓虫宝包」就是它：
+  // 矢车森林的 `spring` 桶里有 虫宝包(540) / 宝包茧(541) / 百足蜈蚣(543) / 车轮球(544) 四只，
+  // 而游戏对「出现过在某个季节桶里」的种是**硬排除**的（bundle `Xe()` 里
+  // `Ps[id]=[季节…] → Ja[id]=那个列表 → 当前季节不在列表 → Rt.add(id) → Be[id]=0`）。
+  // 现在秋天，这四只一只都不出，但 `base` 里它们还有 10.3% —— 只看 base 就会当成能抓，
+  // 于是收集目标锁死在虫宝包上，整晚「重玩本章」空转。
+  const SEASON_KEYS = ["spring", "summer", "autumn", "winter"];
+
+  function currentSeason() {
+    if (typeof document === "undefined") return null;
+    try {
+      const value = document.querySelector("#arena")?.dataset?.season;
+      if (SEASON_KEYS.includes(value)) return value;
+    } catch { /* 拿不到就当未知，未知时不做季节排除 */ }
+    return null;
+  }
+
+  function habitatWeights(habitat, phase, weather, season = currentSeason()) {
     const weights = {};
-    for (const table of [habitat?.base, habitat?.[phase], habitat?.[weather]]) {
+    for (const table of [habitat?.base, habitat?.[phase], habitat?.[weather], season ? habitat?.[season] : null]) {
       if (!table || typeof table !== "object") continue;
       for (const [id, weight] of Object.entries(table)) {
         if (Number(weight) > 0) weights[id] = Number(weight);
         else delete weights[id];
       }
     }
+    // 季节限定：只要某种出现在任何一个季节桶里，当前季节不在那份列表里就清零。
+    // 认不出季节时不动 —— 宁可多抓，也不要凭空的把目标砍掉。
+    if (!habitat || !season) return weights;
+    const locked = new Map();
+    for (const key of SEASON_KEYS) {
+      for (const [id, weight] of Object.entries(habitat[key] || {})) {
+        if (!(Number(weight) > 0)) continue;
+        const list = locked.get(id) || [];
+        if (!list.includes(key)) list.push(key);
+        locked.set(id, list);
+      }
+    }
+    for (const [id, list] of locked) {
+      if (!list.includes(season)) delete weights[id];
+    }
     return weights;
   }
 
-  function routeWeights(route, phase, weather) {
+  function routeWeights(route, phase, weather, season = currentSeason()) {
     const habitat = habitatForRoute(route);
-    const weights = habitatWeights(habitat, phase, weather);
+    const weights = habitatWeights(habitat, phase, weather, season);
     if (!habitat) {
       for (const id of route.species || []) weights[id] = Math.max(weights[id] || 0, 1);
       for (const area of route.areas || []) {
@@ -4697,7 +4733,7 @@
     const teamLevels = REGION_ORDER
       .map((region) => `${region}:${collectionTeamLevelForRegion(save, region).toFixed(2)}`)
       .join(",");
-    return [Math.floor(now / DATA.weather.slotMs), daytimePhaseAt(now), caught, settings.regionScope,
+    return [Math.floor(now / DATA.weather.slotMs), daytimePhaseAt(now), currentSeason(), caught, settings.regionScope,
       settings.customRegions.join(","), settings.manualTargets.join(","), roamWeather, unlocks, teamLevels, nativeCounters.join(":")].join(";");
   }
 
@@ -5604,12 +5640,20 @@
       // 联盟 / 对战塔是游戏自己的 Aventure 在推，助手只在外面等。
       // 这段可能一静十几分钟 —— 不说一声，面板上看着就像卡死了。
       // 顺便报真实章节名：联盟期间「目标/位置」恒显示联盟入口那一章，看不出打到第几个。
+      //
+      // 糖果挑战也走这同一套 `adv.tower`，只是 `kind: "candy"`（真机 2026-12-05
+      // `adv.tower = {back: 68, kind: "candy"}`）。原来一律按「对战塔 + 当前章节」写，
+      // 于是用户看到的是「在对战塔里…当前 甲虫徽章」—— 明明在跑糖果，日志却在说别的章节，
+      // 这也是「为啥糖果没跑」里最容易被误读的一条。按 kind 分开说，并报真实层数。
       if (current.adv.league || current.adv.tower) {
+        const candyTower = current.adv.tower?.kind === "candy";
         const inside = chapter(Number(current.adv.chapter))?.name || `章节${current.adv.chapter}`;
-        const where = current.adv.league ? "联盟" : "对战塔";
+        const where = current.adv.league ? "联盟" : (candyTower ? "糖果挑战" : "对战塔");
         if (runtime.sideNote !== inside) {
           runtime.sideNote = inside;
-          log(`在${where}里由游戏自动推进（当前 ${inside}），助手先不插手；打完后自动接着推`);
+          log(candyTower
+            ? `在糖果挑战里由游戏自动推进（第 ${Math.max(1, Number(current.candy?.run?.floor) || 1)} 层），助手先不插手；跑完自动接着推图 / 收集`
+            : `在${where}里由游戏自动推进（当前 ${inside}），助手先不插手；打完后自动接着推`);
         }
         renderStatus();
         return;
@@ -7296,12 +7340,18 @@
 
     // 糖果：一天一趟，中途停下要接着点「继续挑战」。
     // 完成判据看存档（`candy.played` = 开跑那天、`run` 为空），不再依赖"我们有没有去看过页面"。
+    // 推图 / 收集在跑时糖果是**让路**的（见 manageDailyAuto 的 busyMode 分支）——
+    // 真机 2026-12-05：用户问「为啥糖果没跑」，面板却只写「今天还没跑」，谁也不解释原因。
+    // 这里把让路这件事直接写在那一行上，别让人对着「还没跑」干等。
     const candyDone = candyDoneToday(save) || settings.candyPlayedDay === day || settings.candySkipDay === day;
+    const candyBusy = runtime.mode !== "idle";
     add("candy", t("dailyCandy"), "autoCandy", candyDone,
       t("dailyCandyOk"),
       settings.candySkipDay === day
         ? t("dailyCandySkipped")
-        : (save?.candy?.run ? t("dailyCandyRunning") : t("dailyCandyTodo")));
+        : (save?.candy?.run
+          ? t("dailyCandyRunning")
+          : (candyBusy ? t("dailyCandyWaitingBusy") : t("dailyCandyTodo"))));
 
     // 方块要打通合众才会出现在团体战首页；解锁前那条线整天不出现，清单里如实标「未解锁」。
     add("bloc", t("dailyBloc"), "autoBloc", settings.blocRunDay === day,

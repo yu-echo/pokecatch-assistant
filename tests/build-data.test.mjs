@@ -14,6 +14,11 @@ const textStart = source.indexOf("const TEXT = ") + "const TEXT = ".length;
 const textEnd = source.lastIndexOf(";", source.indexOf("const DEFAULT_SETTINGS", textStart));
 const uiText = vm.runInThisContext(`(${source.slice(textStart, textEnd)})`);
 
+// habitatWeights / routeWeights 现在会读当前季节（`#arena[data-season]`）。
+// 单测里没有 DOM，统一按「季节未知」处理 —— 未知就不做季节排除，旧断言全部保持原样。
+// 需要验证季节行为的用例自己在 context 里覆盖成 "autumn" / "spring"。
+globalThis.currentSeason = () => null;
+
 function sourceFunctionText(name) {
   const signature = `function ${name}(`;
   const functionStart = source.indexOf(signature);
@@ -43,7 +48,9 @@ function sourceFunction(name) {
 }
 
 function sourceFunctions(names, context = {}) {
-  const sandbox = { ...context, result: null };
+  // habitatWeights / routeWeights 现在会读当前季节（`#arena[data-season]`）。
+  // 单测里没有 DOM，统一按「季节未知」处理 —— 未知就不做季节排除，下面那些 bucket 断言保持原样。
+  const sandbox = { currentSeason: () => null, SEASON_KEYS: ["spring", "summer", "autumn", "winter"], ...context, result: null };
   vm.createContext(sandbox);
   vm.runInContext(`${names.map(sourceFunctionText).join("\n")}\nresult = { ${names.join(", ")} };`, sandbox);
   return sandbox.result;
@@ -76,11 +83,11 @@ test("generated data matches the inspected game build", () => {
   );
 });
 
-test("userscript and development metadata share version 0.22.35", () => {
-  assert.equal(packageJson.version, "0.22.35");
-  assert.ok(source.includes("// @version      0.22.35"));
-  assert.ok(source.includes('const VERSION = "0.22.35"'));
-  assert.ok(viteConfig.includes('version: "0.22.35"'));
+test("userscript and development metadata share version 0.22.36", () => {
+  assert.equal(packageJson.version, "0.22.36");
+  assert.ok(source.includes("// @version      0.22.36"));
+  assert.ok(source.includes('const VERSION = "0.22.36"'));
+  assert.ok(viteConfig.includes('version: "0.22.36"'));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
@@ -88,7 +95,7 @@ test("userscript and development metadata share version 0.22.35", () => {
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.22.35-blue"));
+  assert.ok(readme.includes("version-0.22.36-blue"));
   assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
   assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
   assert.ok(changelog.includes("## 0.17.4"));
@@ -334,6 +341,49 @@ test("quest-only habitat entries do not become ordinary wild encounters", () => 
       for (const id of questOnly) assert.equal(table[id], undefined);
     }
   }
+});
+
+test("season-locked species vanish outside their season", () => {
+  const key = "Forêt d'Empoigne|bw:pinwheel-forest-outside+bw:pinwheel-forest-inside";
+  const habitat = data.habitats[key];
+  const spring = sourceFunctions(["habitatWeights"], { DATA: data, currentSeason: () => "spring" }).habitatWeights(habitat, "day", null);
+  const autumn = sourceFunctions(["habitatWeights"], { DATA: data, currentSeason: () => "autumn" }).habitatWeights(habitat, "day", null);
+  const unknown = sourceFunctions(["habitatWeights"], { DATA: data }).habitatWeights(habitat, "day", null);
+
+  // 季节桶是加权表，不是白名单：季内的 15.5 要覆盖 base 的 10.3。
+  assert.equal(spring[540], 15.5);
+  assert.equal(spring[541], 15.5);
+  assert.equal(spring[543], 7.8);
+  assert.equal(spring[544], 7.8);
+
+  // 秋天：这四只只在 spring 出没，游戏侧硬排除，助手也必须清零 —— 这就是「没出没时段还在抓」的真因。
+  for (const id of [540, 541, 543, 544]) {
+    assert.equal(autumn[id], undefined, `#${id} 只在春天出没，秋天必须消失`);
+  }
+  // 不受季节影响的种照旧。
+  assert.equal(autumn[519], 10.3);
+  assert.equal(autumn[550], 12.4);
+  // 昼夜桶里的 0 值仍然要清零，别被季节层又救回来。
+  assert.equal(autumn[546], undefined);
+  assert.equal(spring[546], undefined);
+  assert.equal(spring[495], 3.4);
+
+  // 认不出季节就不做排除（宁可多抓，也别凭空的把目标砍掉），旧行为原样保留。
+  assert.equal(unknown[540], 10.3);
+  assert.equal(unknown[544], 5.2);
+
+  // 季节一换队列就得重算，否则会一直沿着旧目标跑。
+  assert.ok(sourceFunctionText("collectionQueueSignature").includes("currentSeason()"));
+});
+
+test("currentSeason only trusts the season the game puts on #arena", () => {
+  const read = (node) => sourceFunctions(["currentSeason"], { document: { querySelector: () => node } }).currentSeason();
+  assert.equal(read({ dataset: { season: "autumn" } }), "autumn");
+  assert.equal(read({ dataset: { season: "winter" } }), "winter");
+  assert.equal(read({ dataset: { season: "monsoon" } }), null);
+  assert.equal(read({ dataset: {} }), null);
+  // 页面还没渲染出 #arena 时不能猜。
+  assert.equal(read(null), null);
 });
 
 test("Rotom static plans honor ownership, daytime, and route weather", () => {

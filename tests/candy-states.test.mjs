@@ -66,9 +66,13 @@ test("the daily checklist reads candy completion from the save", () => {
   assert.ok(checklist.includes('t("dailyCandyRunning")'), "an unfinished run shows as in progress");
   assert.ok(checklist.includes('t("dailyCandySkipped")'), "and a skipped day says so");
   // 进行中 = 存档里真有 run，而不是"我们今天开过跑"。
-  assert.ok(checklist.includes("save?.candy?.run ? t(\"dailyCandyRunning\")"), "running comes from the save");
-  // 进行中 / 跳过 / 待办 三种文案都要有中文和英文。
-  for (const key of ["dailyCandyRunning", "dailyCandySkipped"]) {
+  assert.ok(checklist.includes('save?.candy?.run\n          ? t("dailyCandyRunning")'), "running comes from the save");
+  // 推图 / 收集在跑时糖果是让路的：那一行必须自己说出原因，
+  // 不能只写「今天还没跑」让人干等（真机 2026-12-05 用户就是被这句骗了）。
+  assert.ok(checklist.includes('const candyBusy = runtime.mode !== "idle";'), "the checklist knows when auto tasks are busy");
+  assert.ok(checklist.includes('candyBusy ? t("dailyCandyWaitingBusy")'), "and says why candy is waiting");
+  // 进行中 / 跳过 / 让路中 / 待办 四种文案都要有中文和英文。
+  for (const key of ["dailyCandyRunning", "dailyCandySkipped", "dailyCandyWaitingBusy"]) {
     assert.equal(template.split(`${key}:`).length - 1, 2, `${key} needs both zh and en`);
   }
 });

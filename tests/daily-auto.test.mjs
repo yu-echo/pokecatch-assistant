@@ -572,8 +572,12 @@ test("stepping aside inside a league says so once, and names the real chapter", 
   assert.ok(start > 0, "league note block not found");
   const block = template.slice(start, template.indexOf("      if (runtime.mode === \"push\") await pushTick(current);"));
 
-  assert.ok(block.includes('current.adv.league ? "联盟" : "对战塔"'), "must tell league apart from the tower");
+  assert.ok(block.includes('current.adv.league ? "联盟" : (candyTower ? "糖果挑战" : "对战塔")'), "must tell league / candy / tower apart");
   assert.ok(block.includes("chapter(Number(current.adv.chapter))?.name"), "must name the real chapter, not the league entrance");
+  // 糖果挑战也挂在 adv.tower 上（kind: "candy"），不能一律当成对战塔：
+  // 真机 2026-12-05 日志写着「在对战塔里…当前 甲虫徽章」，其实机器在跑糖果第 N 层。
+  assert.ok(block.includes('current.adv.tower?.kind === "candy"'), "candy runs must be recognised by tower.kind");
+  assert.ok(block.includes("current.candy?.run?.floor"), "and the note must report the real candy floor");
   // 只记一次：同一章不重复刷屏，换到下一个四天王才再记。
   assert.ok(block.includes("runtime.sideNote !== inside"), "must log once per chapter");
   assert.ok(block.includes('runtime.sideNote = "";'), "must clear the flag after leaving");
