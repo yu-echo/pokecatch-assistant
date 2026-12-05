@@ -63,6 +63,39 @@ const pensionAny = pensionOn || hatchOn;
 每日清单里那一行也改成 `onOverride = autoPension || penAutoHatch`，
 否则总开关关着时它会一直显示「关」，即使孵化照跑。
 
+#### 但真正的墙在服务器那边
+
+改完解耦后顺手用真实鼠标点了一下那颗蛋（`.cache/hatch-real.mjs` → `.cache/hatch-toast.mjs`）：
+
+```
+egg rect: { x: 712, y: 528 }
+0 {"hits":["蛋","服务器","连接"],"hatching":false,"eggCls":"pen-egg ready",
+   "tail":"... 无法连接服务器：蛋会等着你，请稍后再试。"}
+```
+
+**点下去 300ms 内游戏自己弹了「无法连接服务器：蛋会等着你，请稍后再试。」**，
+蛋的 class 还是 `pen-egg ready`，`pension.eggs` 一颗没少。翻源码对上了：
+
+```js
+async function F(k){ ... const K = await la.openEgg(k.dataset.egg);
+  if(!K.ok){ ... N(K.wait==="off"||K.wait==="auth" ? "Connecte-toi…"
+              : K.wait==="soon" ? "Encore un instant…"
+              : "Serveur injoignable : l'œuf attend, réessaie bientôt."); return }
+  const Ae = la.hatchEgg(k.dataset.egg); ... }
+```
+
+孵蛋要 **服务器确认**（`openEgg` 是 RPC）。离线时点了就是这个结果 —— 跟世界首领的削血、
+氪金一样，属于服务器侧的限制，助手绕不过去。
+
+所以补了两件事：
+
+1. `pensionHatchBlocked()`：从 `.toast / #toast / [data-toast]` 里读游戏自己弹的那句，
+   把「离线 / 未登录」认出来，不再记成「点了但存档没更新」（那句话看着像助手的 bug）。
+2. 认出来就退避 **10 分钟**（`runtime.pensionBlockedUntil`），别在服务器挂着的时候
+   每分钟去戳一次蛋；面板上写「孵蛋要服务器确认，现在连不上；服务器回来会自动孵」。
+
+注意用的是**节点**而不是 `document.body.innerText` —— 整页 grep 会被任何一处同名字串误判。
+
 ### 三、世界首领 / 起始之间：查清了，但不改代码
 
 用户截图里那张卡是 `世界首领阿尔宙斯 Lv.100`，存档 `adv.zone = {id:493, foe:493, level:100, back:68}`。
@@ -101,17 +134,29 @@ WORLDBOSS: SHIELD_DAYS 3 / CAPTURE_H 24 / PER_DAY 3 / TEAM 6 / BARS 4 /
 
 ```
 $ node --test tests/*.test.mjs
-# tests 240
-# pass 240
+# tests 241
+# pass 241
 # fail 0
 ```
-
-新增 4 条：
+新增 5 条：
 
 - `guide-standin.test.mjs`：进化型顶替算「有」/ 前置优先于进化型 / 面板措辞写成「已是进化型」/
   `direction` 落到 `standIns`
 - `daily-auto.test.mjs`：`autoPension:false` 时 `hatch` 仍为 true，但 `shinyBerry`/`berry` 为 false；
-  主循环的门必须是 `pensionOn || hatchOn`
+  主循环的门必须是 `pensionOn || hatchOn`；被服务器拦下要退避、且 toast 判据按节点取
+
+### 顺手跟上新构建 fa3dcbd8be
+
+读世界首领那块的同时发现页面已经换成 `app.fa3dcbd8be.js`（`0.22.34` 打包时还是 `95859f460f`）。
+新包下下来重建再 diff：
+
+```
+旧 appBuild: 95859f460f 新 appBuild: fa3dcbd8be
+差异条数: 1
+   DATA.appBuild: "95859f460f" → "fa3dcbd8be"
+```
+
+依旧是纯重新打包。`tests/build-data.test.mjs` 只改了两处构建号，其余 239 条断言一条没动。
 
 ## 0.22.34 — 2026-12-05（私人构建）
 

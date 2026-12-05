@@ -168,8 +168,26 @@ test("hatching does not need the Day Care master switch", () => {
   const auto = template.slice(template.indexOf("async function manageDailyAuto(save) {"), template.indexOf("function renderDailyList()"));
   assert.ok(auto.includes("const hatchOn = Boolean(settings.penAutoHatch"), "the loop must treat hatching as its own switch");
   assert.ok(auto.includes("const pensionAny = pensionOn || hatchOn"), "both switches must feed the same gate");
-  assert.ok(auto.includes("if (pensionAny &&"), "the gate must accept either switch, not just the master one");
+  assert.ok(auto.includes("if (pensionAny) {"), "the gate must accept either switch, not just the master one");
   assert.ok(!auto.includes("if (pensionOn && Date.now() >= autoReadyAt"), "the master switch alone must not gate hatching");
+});
+
+test("a hatch the server refuses backs off instead of hammering the egg", () => {
+  // 真机 2026-12-05 13:5x：真实鼠标点下去 300ms 内弹出「无法连接服务器：蛋会等着你，请稍后再试。」，
+  // 蛋的 class 还是 `pen-egg ready`、`pension.eggs` 一颗没少。游戏孵蛋要服务器确认
+  // （bundle：`F(egg)` → `await la.openEgg(uid)`），离线时点了就是这个结果。
+  // 助手原来把这种情况写成「孵化点了，但存档里这颗蛋还没消失」，像自己的 bug；现在分开报 + 退避。
+  const tick = template.slice(template.indexOf("async function pensionAutoTick(save) {"), template.indexOf("function autoSkip(reason)"));
+  assert.ok(tick.includes("pensionHatchBlocked"), "the hatch action must ask the game whether it refused");
+  assert.ok(tick.includes("runtime.pensionBlockedUntil = Date.now() + PENSION_HATCH_BLOCK_MS"), "a refusal must start a cooldown");
+  assert.ok(tick.indexOf("pensionHatchBlocked") < tick.indexOf("孵化结果卡"), "the refusal must be checked before waiting for the result card");
+  // toast 判据要按节点取，不能拿整页 innerText 去搜（页面上任何地方出现那串字都会误判）
+  const helper = template.slice(template.indexOf("function pensionHatchBlocked()"), template.indexOf("function pensionBlockNote()"));
+  assert.ok(helper.includes('".toast, #toast, [data-toast]"'), "the toast must be read from its own container");
+  assert.ok(helper.includes("无法连接服务器"), "the offline wording must be recognised");
+  assert.ok(template.includes('penBlockedOffline:') && template.includes('penBlockedAuth:'), "the panel must explain the refusal");
+  // 闸门：被拦下时不再去点
+  assert.ok(template.includes("Number(runtime.pensionBlockedUntil || 0) <= Date.now()"), "the gate must respect the cooldown");
 });
 
 test("pension plan never feeds a shiny berry when the egg is already shiny", () => {
@@ -715,7 +733,12 @@ test("the panel explains what the incubator is waiting for on both paths", () =>
     template.indexOf("  async function manageDailyAuto("),
     template.indexOf("  function renderPanel("),
   );
-  assert.equal((manager.match(/notePensionWait\(save/g) || []).length, 2, "both the idle and the push path must write it");
+  assert.equal((manager.match(/notePensionWait\(save/g) || []).length >= 2, true, "both the idle and the push path must write it");
+  const busyAt = manager.indexOf("if (busyMode) {");
+  const idleAt = manager.indexOf("// 只在真打起来的时候让路");
+  assert.ok(busyAt > 0 && idleAt > busyAt, "both branches must be locatable");
+  assert.ok(manager.slice(busyAt, idleAt).includes("notePensionWait(save"), "the push path must say what it is waiting for");
+  assert.ok(manager.slice(idleAt).includes("notePensionWait(save"), "the idle path must say what it is waiting for");
 });
 
 // 真机 2026-12-05 08:48：用户看到「收集」变空闲，分不清是跑完了、被停了，还是卡住了。

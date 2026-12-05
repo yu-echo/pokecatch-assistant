@@ -50,10 +50,10 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  // 95859f460f 是又一次重新打包（2026-12-05 11:31 游戏自己换的）：新旧两个包各构建一遍再 diff，
+  // fa3dcbd8be 是又一次重新打包（2026-12-05 13:5x 游戏自己换的）：新旧两个包各构建一遍再 diff，
   // 整份 DATA 只有 appBuild 一个字段不同（`.cache/diff-data.mjs` 的实测输出：差异 1 条），
   // 727 只种族值、章节表、战斗参数逐字节一致。所以下面这些断言一条都不用改。
-  assert.equal(data.appBuild, "95859f460f");
+  assert.equal(data.appBuild, "fa3dcbd8be");
   assert.equal(data.langBuild, "d496f956d6");
   assert.equal(Object.keys(data.species).length, 727);
   assert.equal(data.species[4].n, "小火龙");
@@ -116,7 +116,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "95859f460f, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);

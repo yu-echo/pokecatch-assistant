@@ -126,6 +126,8 @@
       penAutoHatch: "孵化已就绪的蛋", penAutoShiny: "该用靛莓果时喂 1 颗",
       penAutoBerry: "自动喂普通果加速", penBerryReserve: "普通果保留",
       penHatchNote: "孵化单独生效：蛋到点就会孵，不用先打开「培育屋自动」。",
+      penBlockedOffline: "孵蛋要服务器确认，现在连不上；服务器回来会自动孵",
+      penBlockedAuth: "孵蛋要登录账号，现在没登录",
       autoPensionNote: "靛莓果只在「不吃果是普通、吃一颗就变闪」的那一颗上喂，每颗库存都花在能翻盘的位置。",
       autoSkipBusy: "推图 / 收集任务在跑，先让路",
       autoSkipBattle: "战斗进行中，等这一场打完",
@@ -250,6 +252,8 @@
       penAutoHatch: "Hatch ready eggs", penAutoShiny: "Feed a Belue Berry when it flips the result",
       penAutoBerry: "Feed normal berries", penBerryReserve: "Keep in stock",
       penHatchNote: "Hatching is independent: a ready egg hatches without the Day Care master switch.",
+      penBlockedOffline: "Hatching needs server confirmation; unreachable now, it will resume by itself",
+      penBlockedAuth: "Hatching needs a signed-in account",
       autoPensionNote: "A Belue Berry is only fed when it turns a normal egg shiny, so each one is spent where it changes the outcome.",
       autoSkipBusy: "Story / collect task is running, staying out of the way",
       autoSkipBattle: "Battle in progress, waiting for it to end",
@@ -429,6 +433,9 @@
     busy: false,
     autoNotes: {},
     autoNext: {},
+    // 孵蛋被服务器拦下（离线 / 未登录）时的退避：到点前不去点，面板上写明原因。
+    pensionBlockedUntil: 0,
+    pensionBlockedKind: "",
     autoFails: {},
     autoSkip: "",
     target: null,
@@ -7861,6 +7868,31 @@
     };
   }
 
+  // 孵蛋这件事**游戏自己要服务器点头**（bundle：点蛋 → `F(egg)` → `await la.openEgg(uid)`）。
+  // 服务器连不上时它只弹一条 toast、存档一动不动 —— 真机 2026-12-05 13:5x 实测：
+  // 真实鼠标点下去 300ms 内出现「无法连接服务器：蛋会等着你，请稍后再试。」，
+  // 蛋的 class 仍然是 `pen-egg ready`，`pension.eggs` 一颗没少。
+  // 助手原来把这种情况记成「孵化点了，但存档里这颗蛋还没消失」，看着像自己的 bug。
+  // 现在单独识别 + 退避 10 分钟，别在服务器挂着的时候每分钟去戳一次。
+  const PENSION_HATCH_BLOCK_MS = 10 * 60_000;
+
+  function pensionHatchBlocked() {
+    const text = [...document.querySelectorAll(".toast, #toast, [data-toast]")]
+      .map((node) => node.textContent || "")
+      .join(" ");
+    if (!text) return "";
+    // 游戏自己报的失败原因（`F(k)` 里按 `K.wait` 分三种），这里只关心两种「不是我们能解决的」。
+    if (/无法连接服务器|Serveur injoignable/.test(text)) return "offline";
+    if (/Connecte-toi|请先登录|se connecter/i.test(text)) return "auth";
+    return "";
+  }
+
+  function pensionBlockNote() {
+    const until = Number(runtime.pensionBlockedUntil || 0);
+    if (until <= Date.now()) return "";
+    return runtime.pensionBlockedKind === "auth" ? t("penBlockedAuth") : t("penBlockedOffline");
+  }
+
   // 只用培育屋那几种果（PENSION_BERRIES），战斗果不参与；靛莓果单独处理，不走这里。
   function pensionBerryPick(save) {
     const reserve = Math.max(0, Number(settings.penBerryReserve) || 0);
@@ -7885,6 +7917,12 @@
   // 面板上「还有几分钟到点」这句，空闲和推图两条路径都要写。
   // 原来只有空闲路径写，推图时面板就一直停在上一次的旧话，看着像没人管。
   function notePensionWait(save, now = Date.now()) {
+    // 被服务器拦下的时候，「还有几分钟到点」是误导 —— 到点了也孵不出来。
+    const blocked = pensionBlockNote();
+    if (blocked) {
+      autoNote("pension", blocked);
+      return;
+    }
     const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
     const soonest = eggs
       .map((egg) => Number(egg?.hatchAt) || 0)
@@ -7920,6 +7958,19 @@
           const uid = String(egg.dataset.egg);
           log(plan.ready.length > 1 ? `培育屋：孵化 ${plan.ready.length} 颗中的 1 颗` : "培育屋：孵化 1 颗蛋");
           await pacedClick(egg, "孵化");
+          // 先看是不是被服务器拦下了（离线 / 未登录）。这两种「点了没反应」不是助手的错，
+          // 单独报出来并退避，别拿一条「存档没更新」的错话把人绕进代码里找问题。
+          const blocked = await waitFor(pensionHatchBlocked, { label: "孵蛋被服务器拦下", timeout: 1_500 }).catch(() => "");
+          if (blocked) {
+            runtime.pensionBlockedUntil = Date.now() + PENSION_HATCH_BLOCK_MS;
+            runtime.pensionBlockedKind = blocked;
+            autoNote("pension", pensionBlockNote());
+            log(blocked === "auth"
+              ? "培育屋：孵蛋要先登录账号 —— 蛋会一直等着，登录后自己会孵"
+              : "培育屋：孵蛋要服务器确认，现在连不上 —— 蛋会一直等着，服务器回来自己会孵（10 分钟后再看）", "error");
+            return false;
+          }
+          runtime.pensionBlockedUntil = 0;
           // 孵完会弹图鉴卡：先点卡上的确认键，再等这颗蛋真的从孵化栏消失。
           // 只 sleep 一下就当成功过，是"点了没反应"的老坑。
           const card = await waitFor(
@@ -7980,6 +8031,12 @@
 
   function autoReadyAt(key) {
     return Number((runtime.autoNext || {})[key]) || 0;
+  }
+
+  // 培育屋这一项的自有闸门：冷却到点 **而且** 没有被服务器拦下。
+  // 被拦下时再去点一次只会再弹一条同样的 toast，存档一动不动。
+  function pensionReadyNow() {
+    return Date.now() >= autoReadyAt("pension") && Number(runtime.pensionBlockedUntil || 0) <= Date.now();
   }
 
   function autoSetReady(key, delay) {
@@ -8047,11 +8104,15 @@
       // 切页面本身不打断战斗：同一时段停在培育屋页 12 秒，章节节点照样 11 → 0 → 1。
       // 真正要避让的只有 `adv.pending`（碑文这类当场要做选择的）和盖在页面上的弹窗。
       if (save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
-      if (pensionAny && Date.now() >= autoReadyAt("pension")) {
-        const plan = pensionAutoPlan(save);
-        if (plan.hatch) {
-          const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()), { ok: 60_000 });
-          if (done) return true;
+      if (pensionAny) {
+        if (pensionReadyNow()) {
+          const plan = pensionAutoPlan(save);
+          if (plan.hatch) {
+            const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()), { ok: 60_000 });
+            if (done) return true;
+          } else if (pensionOn) {
+            notePensionWait(save);
+          }
         } else if (pensionOn) {
           notePensionWait(save);
         }
@@ -8080,14 +8141,19 @@
     // ① 培育屋先走：蛋到点了是最有时效的一件事。
     // 主动切页面只为了「蛋到点」和「靛莓果能翻盘」这两种有硬收益的事；
     // 单纯喂普通果不主动切页（进去时顺手喂），否则会变成每分把钟就往培育屋跑一趟。
-    if (pensionAny && now >= autoReadyAt("pension")) {
-      const plan = pensionAutoPlan(save);
-      if (plan.hatch || (pensionOn && plan.shinyBerry)) {
-        const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()), { ok: 60_000 });
-        if (done) return true;
+    if (pensionAny) {
+      if (pensionReadyNow()) {
+        const plan = pensionAutoPlan(save);
+        if (plan.hatch || (pensionOn && plan.shinyBerry)) {
+          const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()), { ok: 60_000 });
+          if (done) return true;
+        } else if (pensionOn) {
+          runtime.autoSkip = "";
+          // 卡片上直接写「还有几分钟到点」，这样不用点进培育屋确认。
+          notePensionWait(save, now);
+        }
       } else if (pensionOn) {
         runtime.autoSkip = "";
-        // 卡片上直接写「还有几分钟到点」，这样不用点进培育屋确认。
         notePensionWait(save, now);
       }
     }
