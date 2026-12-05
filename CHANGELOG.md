@@ -1,5 +1,74 @@
 # Changelog
 
+## 0.22.28 — 2026-12-05（私人构建）
+
+真机 08:43：用户报「培育屋、地下依旧卡着」—— 两个开关都开着、2 颗蛋已到点、
+地下还有 8 趟一次没派，面板上却一直挂着 **「战斗进行中，等这一场打完」**。
+
+### 那句提示永远不会变成假
+
+推图模式下每 500ms 读一次存档、连采 60 次，`adv.battle` **100% 为真**：
+
+```
+B-10 B-10 … B-10 B-11 B-11 …      ← 60/60，中间没有一帧是空的
+```
+
+战斗一场接一场，切换只在几毫秒内发生。而 `manageDailyAuto` 进门第一句就是：
+
+```js
+if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
+```
+
+于是培育屋和地下通道被永久饿死 —— 提示写着「等这一场打完」，可那一场永远打不完。
+
+### 切页面并不会打断战斗
+
+同一时段把页面停在培育屋页 12 秒，章节节点照样 **11 → 0 → 1**（0 是团灭重置，
+`deaths` 3099 → 3100 对得上）。游戏自己的推进和当前看哪一页无关，
+`pensionAutoTick` 里早就写着这条结论，外层这句判据跟它是矛盾的。
+
+### 改成只避让真正要避让的
+
+三处（`manageDailyAuto` 推图分支、`pensionAutoTick`、`undergroundAutoTick`）统一收窄成：
+
+```js
+if (save?.adv?.pending) return …;   // 碑文这类当场要做选择的
+```
+
+弹窗判断（`gameOverlayOpen()`）保留，空闲分支仍然保留 `adv.battle` ——
+那时候用户在自己玩，抢屏幕才是打扰。
+
+### 顺手把面板说清楚
+
+推图分支原来不写培育屋的提示，面板停在上一次的旧话，「在等倒计时」和「卡住」长得一模一样。
+抽出 `notePensionWait()`，两条路径共用。
+
+### 三种结局在日志里分开
+
+用户 08:48 问「收集怎么自动变空闲了，是完成了还是有 bug」—— 因为「跑完了」和「被点了停止」
+当时都只写一句含糊的话。现在：
+
+| 结局 | 日志 |
+| --- | --- |
+| 跑完了 | `图鉴收集完成：unova 已没有可自动刷取的缺失目标，剩余只能靠进化 / 孵蛋 / 交换 / 特殊事件，已进入等待状态` |
+| 手动停 | `普通图鉴收集已停止（点了「停止」）` |
+| 卡住 | 不变（`[STUCK]` 由外部守护记） |
+
+### 游戏包 79501d32e8
+
+官方又打包了一次。新旧包各构建一遍再 diff，全文件只有 `appBuild` / `langBuild` 两个字段不同，
+数据逐字节一致，已加进 `COMPATIBLE_APP_BUILDS`。
+
+### 测试
+
+- `the underground keeps levelling the team while the story is pushing`：断言推图分支里
+  **不许**出现 `save?.adv?.battle`，`pending` 守卫要排在派单之前。
+- `the daily ticks themselves only yield to a pending choice, not to a battle`：外层放行、
+  里层不放行等于白改，两个 tick 各查一遍。
+- `the panel explains what the incubator is waiting for on both paths`：两条路径都要写提示。
+- `finishing the dex collection reads differently from stopping it`：三种结局文案互斥。
+- `.cache/mutate-02228.mjs`：6 条变异全部被抓。
+
 ## 0.22.27 — 2026-12-05（私人构建）
 
 真机 07:10–08:11 整晚监控现场：推图模式，**页面停在团体战首页**，章节 70 卡在节点 0/29，

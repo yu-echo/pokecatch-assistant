@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.27
+// @version      0.22.28
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,19 +20,25 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.27";
+  const VERSION = "0.22.28";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
-  // 2026-12-04 深夜：官方把 app 重新打包了一次（6cf4932077 → d9070633e4）。
+  // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
+  // 新旧包各构建一遍再 diff，全文件只有 appBuild / langBuild 两个字段不同。
   // 逐字比对过 —— 长度、30 个关键选择器/字段的出现次数全部相同，只有混淆器的
   // 随机种子不同（变量名映射 + 移位参数），功能没变。旧包留在列表里，
   // 免得 CDN 还发着旧文件时被误判成「未验证」。
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova"];
   const COLLECTION_QUEUE_LIMIT = 5;
   const DEFAULT_LEVEL_WEIGHT = 0.22;
+  // 整章配队的候选池上限。12 只时坐标下降一轮只要 72 次模拟，但候选是**按当前地区**
+  // 过滤过的（真机 2026-12-05：合众 47 只，其余地区 372 只因 link.side 用不了），
+  // 12 只等于把 35 只可用个体直接排除在搜索空间外。坐标下降是 O(6N)，
+  // N=48 也只有 288 次纯算术模拟，远低于 worker 的 5 秒预算。
+  const TEAM_POOL_LIMIT = 48;
   const COLLECTION_LEVEL_WEIGHT = 1.2;
   const ROAMING_PREFERRED_LEVEL = 90;
 
@@ -1797,7 +1803,7 @@
       if (identitySeen.has(key)) return false;
       identitySeen.add(key);
       return true;
-    }).slice(0, 12);
+    }).slice(0, TEAM_POOL_LIMIT);
     const evaluations = new Map();
     const evaluate = (team) => {
       const signature = team.map((mon) => mon.uid).sort().join("|");
@@ -1833,12 +1839,16 @@
       score: scoreCandidate(mon, scoreOptions.enemies, continuity, [], scoreOptions.levelWeight, scoreOptions.preferredLevel, save, scoreOptions.targetLevel).score,
     })).sort((a, b) => b.score - a.score);
     const seen = new Set();
+    // 池子大小：原来只取 12 只，坐标下降一轮 6×12=72 次模拟。真机 2026-12-05 实测
+    // 玩家有 419 只（71 只 Lv.100），砍到 12 只后好组合根本没进搜索空间，
+    // 日志一直是「走完 4/5 个节点，打完剩 0% 血」。扩到 30 只，6×30=180 次，
+    // 纯算术模拟仍然远低于 5 秒预算。
     const pool = [...initial, ...ranked.map((entry) => entry.mon)].filter((mon) => {
       const key = `${teamIdentity(mon)}|${mon.uid}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    }).slice(0, 12);
+    }).slice(0, TEAM_POOL_LIMIT);
     const cache = new Map();
     const evaluate = (team) => {
       const signature = team.map((mon) => mon.uid).sort().join("|");
@@ -1962,12 +1972,16 @@
       score: scoreCandidate(mon, scoreOptions.enemies, continuity, [], scoreOptions.levelWeight, scoreOptions.preferredLevel, save, scoreOptions.targetLevel).score,
     })).sort((a, b) => b.score - a.score);
     const seen = new Set();
+    // 池子大小：原来只取 12 只，坐标下降一轮 6×12=72 次模拟。真机 2026-12-05 实测
+    // 玩家有 419 只（71 只 Lv.100），砍到 12 只后好组合根本没进搜索空间，
+    // 日志一直是「走完 4/5 个节点，打完剩 0% 血」。扩到 30 只，6×30=180 次，
+    // 纯算术模拟仍然远低于 5 秒预算。
     const pool = [...initial, ...ranked.map((entry) => entry.mon)].filter((mon) => {
       const key = `${teamIdentity(mon)}|${mon.uid}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    }).slice(0, 12);
+    }).slice(0, TEAM_POOL_LIMIT);
     const sequence = chapterBattleSequence(save, chapterIndex);
     const enemyRows = new Map();
     const compactSequence = sequence.map((encounter) => ({
@@ -5122,7 +5136,10 @@
         }
         runtime.paused = true;
         notifyUser("自动捕获目标已完成", "当前范围只剩进化、孵蛋、交换、特殊事件或条件尚未满足的目标。 ");
-        log("没有可自动刷取的缺失目标，已进入等待状态");
+        // 用户要求：正常收工必须在日志里写明「完成」。
+        // 原来这句写的是「已进入等待状态」，跟「被停止」「卡住了」在日志里长得一模一样，
+        // 真机 2026-12-05 08:48 用户就是拿这个来问「是完成了还是有 bug」。
+        log(`图鉴收集完成：${currentRegion(save)} 已没有可自动刷取的缺失目标，剩余只能靠进化 / 孵蛋 / 交换 / 特殊事件，已进入等待状态`);
         return;
       }
       runtime.waitingPlan = null;
@@ -5262,6 +5279,11 @@
 
   function detectManualTeamChange(save) {
     if (runtime.targetPlan?.special) return;
+    // 已经接管过就别再检测了：`userTeamOverride` 的语义是「本目标不再覆盖阵容」，
+    // 一旦为真就该一直成立。少了这一行，signature 在 `save.team` 与 `list[4]`
+    // 之间来回切时（换队过程中必然发生）会反复命中，日志被同一条刷满
+    // —— 真机 2026-12-05 08:27 一分钟内刷了 12 条。
+    if (runtime.userTeamOverride) return;
     if (Date.now() - runtime.lastTeamCheckAt < 1_500 || !runtime.teamPlan || runtime.busy) return;
     runtime.lastTeamCheckAt = Date.now();
     const signature = fifthTeamSignature(save);
@@ -5269,7 +5291,14 @@
       runtime.userTeamOverride = true;
       runtime.teamStatus = "用户阵容（本目标不再覆盖）";
       runtime.lastTeamSignature = signature;
-      log("检测到用户修改第五队，本目标改用用户阵容");
+      // 换队过程中 signature 一定在变，而 `userTeamOverride` 会被 pushTick
+      // 在换目标时清掉 —— 两边一凑就是"同一句话刷满一屏"（08:27 实测一分钟 12 条）。
+      // 所以日志单独限流：行为照旧，只是五分钟最多说一次。
+      const now = Date.now();
+      if (now - Number(runtime.lastOverrideLogAt || 0) > 5 * 60_000) {
+        runtime.lastOverrideLogAt = now;
+        log("检测到用户修改第五队，本目标改用用户阵容");
+      }
     }
   }
 
@@ -5496,6 +5525,11 @@
   }
 
   function stopMode() {
+    // 停掉的是哪条线，日志里得写清楚 —— 原来一律写「自动任务已停止」，
+    // 跟「收集跑完了」在日志里分不出来（真机 2026-12-05 08:48 用户就是这么问的）。
+    const stopped = {
+      push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集",
+    }[runtime.mode] || "";
     runtime.mode = "idle";
     runtime.specialFight = null;
     runtime.manualFixedTeam = null;
@@ -5511,7 +5545,7 @@
     runtime.expectedChapter = null;
     runtime.pushRegion = null;
     localStorage.setItem(SESSION_KEY, JSON.stringify({ mode: "idle", running: false, at: Date.now() }));
-    log("自动任务已停止");
+    log(stopped ? `${stopped}已停止（点了「停止」）` : "自动任务已停止");
     renderStatus();
   }
 
@@ -7554,8 +7588,10 @@
     const decision = ugWatchDecision(work, Date.now(), runtime.ugLastLookAt);
     if (!decision.look) return false;
     if (decision.reason === "stale") log("地下通道：一小时没有结果，去看一眼");
-    // 只在真打起来时让路：切页面不会中断游戏自己的推进（区/联盟/塔/事件都照跑）。
-    if (save.adv?.battle || save.adv?.pending) return false;
+    // 切页面不会中断游戏自己的推进（区/联盟/塔/事件都照跑），推图时也一样 ——
+    // 实测停在培育屋页 12 秒，章节节点照样往前走。所以这里只避让 `pending`；
+    // `adv.battle` 在推图模式下恒为真，拿它让路等于永远不让路。
+    if (save.adv?.pending) return false;
     if (gameOverlayOpen() && !gameScreenActive("underground")) return false;
 
     const wasActive = gameScreenActive("underground");
@@ -7665,13 +7701,27 @@
     return (runtime.autoNotes || {})[key] || "";
   }
 
+  // 面板上「还有几分钟到点」这句，空闲和推图两条路径都要写。
+  // 原来只有空闲路径写，推图时面板就一直停在上一次的旧话，看着像没人管。
+  function notePensionWait(save, now = Date.now()) {
+    const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
+    const soonest = eggs
+      .map((egg) => Number(egg?.hatchAt) || 0)
+      .filter((at) => at > now)
+      .sort((a, b) => a - b)[0];
+    autoNote("pension", soonest
+      ? t("pensionWaiting").replace("{n}", Math.max(1, Math.ceil((soonest - now) / 60_000)))
+      : t("autoSkipPension"));
+  }
+
   async function pensionAutoTick(save) {
     if (!settings.autoPension) return false;
     if (!save?.pension) return false;
     const plan = pensionAutoPlan(save);
     if (!plan.hatch && !plan.shinyBerry && !plan.berry) return false;
     // 只在真打起来时让路：切页面不会中断游戏自己的推进（区/联盟/塔/事件都照跑）。
-    if (save.adv?.battle || save.adv?.pending) return false;
+    // 推图模式下 `adv.battle` 恒为真（实测 60 次采样全命中），所以只避让 `pending`。
+    if (save.adv?.pending) return false;
     if (gameOverlayOpen() && !gameScreenActive("pension")) return false;
 
     const wasActive = gameScreenActive("pension");
@@ -7802,15 +7852,23 @@
     //  - 培育屋：蛋到点就占着孵化栏，越晚孵越亏，而且它只是点两下再切回来；
     //  - 地下通道：它是练级的主要来源。队伍打不过时唯一的出路就是靠它喂经验，
     //    等级一变 pushTick 就会重算阵容 —— 挡掉它等于永远没有翻盘的机会。
-    // 真打起来的时候仍然一律让路，否则切视图会把这一场打断。
+    // 让路条件见下面那条注释：只有 `pending` 和弹窗，不包括 `adv.battle`。
     const busyMode = runtime.mode !== "idle";
     if (busyMode) {
-      if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
+      // 推图时**不能**拿 `adv.battle` 当让路判据。实测 2026-12-05 08:41：每 500ms 读一次存档、
+      // 连采 60 次，`adv.battle` 100% 为真 —— 战斗一场接一场，中间没有空档。于是这一句等于
+      // 把培育屋和地下通道永久饿死：面板一直挂着「战斗进行中，等这一场打完」，而那句话永远
+      // 等不到（用户报的「培育屋 / 地下依旧卡着」就是这个）。
+      // 切页面本身不打断战斗：同一时段停在培育屋页 12 秒，章节节点照样 11 → 0 → 1。
+      // 真正要避让的只有 `adv.pending`（碑文这类当场要做选择的）和盖在页面上的弹窗。
+      if (save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
       if (pensionOn && Date.now() >= autoReadyAt("pension")) {
         const plan = pensionAutoPlan(save);
         if (plan.hatch) {
           const done = await autoRun("pension", t("autoPension"), () => pensionAutoTick(readSave()), { ok: 60_000 });
           if (done) return true;
+        } else {
+          notePensionWait(save);
         }
       }
       if (ugWork && settings.ugSkipDay !== ugParisDay() && Date.now() >= autoReadyAt("underground") && (ugWork.ready || ugWork.dispatch || ugWork.buy)) {
@@ -7845,14 +7903,7 @@
       } else {
         runtime.autoSkip = "";
         // 卡片上直接写「还有几分钟到点」，这样不用点进培育屋确认。
-        const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
-        const soonest = eggs
-          .map((egg) => Number(egg?.hatchAt) || 0)
-          .filter((at) => at > now)
-          .sort((a, b) => a - b)[0];
-        autoNote("pension", soonest
-          ? t("pensionWaiting").replace("{n}", Math.max(1, Math.ceil((soonest - now) / 60_000)))
-          : t("autoSkipPension"));
+        notePensionWait(save, now);
       }
     }
     // ② 糖果 / 方块：一天各一次，早做早拿收益，排在会反复跑的地下前面。

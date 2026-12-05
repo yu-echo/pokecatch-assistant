@@ -50,10 +50,11 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  // d9070633e4 是 6cf4932077 重新打包的产物：长度一致、关键符号出现次数一致，
-  // 只有混淆器随机种子不同。所以下面这些数据断言一条都不用改。
-  assert.equal(data.appBuild, "d9070633e4");
-  assert.equal(data.langBuild, "41c9f7ee07");
+  // 79501d32e8 是又一次重新打包：用新旧两个包各构建一遍再 diff，
+  // 全文件只有 appBuild / langBuild 两个字段不同（diff 共 4 行），
+  // 727 只种族值、章节表、战斗参数逐字节一致。所以下面这些断言一条都不用改。
+  assert.equal(data.appBuild, "79501d32e8");
+  assert.equal(data.langBuild, "d496f956d6");
   assert.equal(Object.keys(data.species).length, 727);
   assert.equal(data.species[4].n, "小火龙");
   assert.deepEqual(data.species[4].t, ["fire"]);
@@ -75,11 +76,11 @@ test("generated data matches the inspected game build", () => {
   );
 });
 
-test("userscript and development metadata share version 0.22.27", () => {
-  assert.equal(packageJson.version, "0.22.27");
-  assert.ok(source.includes("// @version      0.22.27"));
-  assert.ok(source.includes('const VERSION = "0.22.27"'));
-  assert.ok(viteConfig.includes('version: "0.22.27"'));
+test("userscript and development metadata share version 0.22.28", () => {
+  assert.equal(packageJson.version, "0.22.28");
+  assert.ok(source.includes("// @version      0.22.28"));
+  assert.ok(source.includes('const VERSION = "0.22.28"'));
+  assert.ok(viteConfig.includes('version: "0.22.28"'));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
@@ -87,7 +88,7 @@ test("userscript and development metadata share version 0.22.27", () => {
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.22.27-blue"));
+  assert.ok(readme.includes("version-0.22.28-blue"));
   assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
   assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
   assert.ok(changelog.includes("## 0.17.4"));
@@ -100,7 +101,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   };
   const { validateCompatibility } = sourceFunctions(["gameBuild", "validateCompatibility"], {
     DATA: data,
-    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
+    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
     document,
   });
   assert.deepEqual(
@@ -115,7 +116,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "79501d32e8, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);
@@ -229,6 +230,8 @@ test("whole-team chapter optimization can replace a greedy weak member", () => {
     chapter: () => ({ steps: [{ kind: "route" }] }),
     scoreCandidate: (mon) => ({ score: mon.score }),
     teamIdentity: (mon) => mon.id,
+    // 池子上限是模块级常量，沙箱只抠函数，得显式喂进去。
+    TEAM_POOL_LIMIT: 30,
     simulateChapterTeam: (_save, team) => {
       simulations += 1;
       const clear = team.some((mon) => mon.id === 7);

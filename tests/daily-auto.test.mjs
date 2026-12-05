@@ -641,6 +641,9 @@ test("the buddy cap follows the region the player is actually in", () => {
 
 // 地下通道是练级的主要来源。队伍打不过时，唯一能翻盘的路就是靠它喂经验 ——
 // 所以推图期间不能把它挡死，否则等级永远不动、模拟永远不过，彻底锁死。
+// 真机 2026-12-05：面板写着「战斗进行中，等这一场打完」，一整天一次都没动。
+// 实测那个判据永远成立 —— 推图时每 500ms 读一次存档、连采 60 次，`adv.battle` 100% 为真，
+// 战斗一场接一场没有空档。所以"战斗里让路"在推图模式下等价于"永远让路"。
 test("the underground keeps levelling the team while the story is pushing", () => {
   const start = template.indexOf("  async function manageDailyAuto(");
   const block = template.slice(start, template.indexOf("    // 只在真打起来的时候让路"));
@@ -650,12 +653,69 @@ test("the underground keeps levelling the team while the story is pushing", () =
   assert.ok(block.includes('autoRun("underground"'), "the XP source must not be blocked while pushing");
   // 但仍然只在"有得干"时才切页面，别每 tick 都往地下跑一趟。
   assert.ok(block.includes("ugWork.ready || ugWork.dispatch || ugWork.buy"));
-  // 真打起来的时候一律让路：切视图会把这一场打断。
-  const battleAt = block.indexOf("save?.adv?.battle || save?.adv?.pending");
-  const ugAt = block.indexOf('autoRun("underground"');
-  assert.ok(battleAt > 0 && battleAt < ugAt, "a live battle must win over dispatching");
+  // `adv.battle` 不许当让路判据：它在推图里恒为真（60/60 采样）。
+  assert.equal(block.indexOf("save?.adv?.battle"), -1,
+    "adv.battle is always set while pushing, so it can never gate the daily tasks");
+  // 仍然避让当场要做选择的状态（碑文这类），并且要排在派单之前。
+  assert.ok(block.includes('if (save?.adv?.pending) return autoSkip(t("autoSkipBattle"));'), "a pending choice still wins");
+  assert.ok(block.indexOf("save?.adv?.pending") < block.indexOf('autoRun("underground"'),
+    "the pending guard must stay ahead of the dispatch");
   // 培育屋仍然优先于地下：蛋到点是最有时效的。
-  assert.ok(block.indexOf("pensionAutoPlan") < ugAt, "the egg timer still goes first");
+  assert.ok(block.indexOf("pensionAutoPlan") < block.indexOf('autoRun("underground"'), "the egg timer still goes first");
+});
+
+// 外层放行了，里层还得放行一次 —— 两个 tick 自己也有一句同样的判据，
+// 只改外层等于白改（0.22.28 之前就是这么互相抵消的）。
+test("the daily ticks themselves only yield to a pending choice, not to a battle", () => {
+  const blocks = [
+    ["pensionAutoTick", "  async function pensionAutoTick(", "  // 调度：跟 manageBuddy 一个路子"],
+    ["undergroundAutoTick", "  async function undergroundAutoTick(", "  // 干完活把界面还给冒险页"],
+  ];
+  for (const [name, from, to] of blocks) {
+    const start = template.indexOf(from);
+    assert.ok(start > 0, `${name} not found`);
+    const body = template.slice(start, template.indexOf(to, start));
+    assert.ok(!body.includes("save.adv?.battle"), `${name} must not bail on a live battle`);
+    assert.ok(body.includes("if (save.adv?.pending) return false;"), `${name} must still bail on a pending choice`);
+    assert.ok(body.includes("gameOverlayOpen()"), `${name} must still bail on a real overlay`);
+  }
+});
+
+// 推图时面板要能说清楚培育屋在等什么 —— 否则「卡着」和「在等倒计时」长得一模一样。
+test("the panel explains what the incubator is waiting for on both paths", () => {
+  assert.ok(template.includes("function notePensionWait("), "the waiting text needs one shared helper");
+  const fn = template.slice(
+    template.indexOf("  function notePensionWait("),
+    template.indexOf("  async function pensionAutoTick("),
+  );
+  assert.ok(fn.includes('t("pensionWaiting")'), "must say how long until the next egg");
+  assert.ok(fn.includes('t("autoSkipPension")'), "must fall back when there is nothing pending");
+  const manager = template.slice(
+    template.indexOf("  async function manageDailyAuto("),
+    template.indexOf("  function renderPanel("),
+  );
+  assert.equal((manager.match(/notePensionWait\(save/g) || []).length, 2, "both the idle and the push path must write it");
+});
+
+// 真机 2026-12-05 08:48：用户看到「收集」变空闲，分不清是跑完了、被停了，还是卡住了。
+// 三种结局必须在日志里长得不一样。
+test("finishing the dex collection reads differently from stopping it", () => {
+  // 正常收工：写「完成」，并且说清楚剩下的目标为什么抓不了。
+  assert.ok(template.includes("图鉴收集完成："), "a finished collection has to say 完成");
+  assert.ok(!template.includes('log("没有可自动刷取的缺失目标，已进入等待状态")'),
+    "the old line was indistinguishable from a stop");
+  assert.ok(template.includes("剩余只能靠进化"), "must say why nothing is left to farm");
+
+  // 手动停止：写清楚停的是哪条线，且不能出现「完成」二字。
+  const stop = template.slice(
+    template.indexOf("  function stopMode() {"),
+    template.indexOf("  async function copyTeam()"),
+  );
+  assert.ok(stop.includes("已停止（点了「停止」）"), "a stop must name itself");
+  assert.ok(!stop.includes("完成"), "a stop must never read like a completion");
+  for (const label of ["推图", "普通图鉴收集", "神兽收集", "协同收集"]) {
+    assert.ok(stop.includes(label), `stop must be able to name ${label}`);
+  }
 });
 
 
