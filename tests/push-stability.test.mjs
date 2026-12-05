@@ -24,7 +24,9 @@ test("a chapter that already cleared keeps its lineup instead of regressing", ()
   assert.ok(apply.includes('String(runtime.target || "").startsWith("push:")'), "reuse must be scoped to the push target");
   // 候选没过时先回头看上次那套；赢了才替换。守的是这个 if 本身 ——
   // 把它短路掉（哪怕函数还留着）就等于回到 0.22.11 的"通过→失败→通过"。
-  assert.ok(apply.includes("if (pushChapter != null) {\n      const incumbent = replayPushBest(pushChapter);"), "the incumbent is re-simulated before giving up");
+  // 0.22.30 起这个 if 多了一个 `&& !plan.guide`：攻略阵容不是本地重排出来的，
+  // 用旧账本把它顶掉就等于攻略功能白做（见 tests/guide-team.test.mjs）。
+  assert.ok(apply.includes("if (pushChapter != null && !plan.guide) {\n      const incumbent = replayPushBest(pushChapter);"), "the incumbent is re-simulated before giving up");
   assert.ok(apply.includes("incumbentScore >= candidateScore"), "reuse only when the new plan is not better");
   assert.ok(apply.includes("plan.reused = true"), "the log must be able to say it was reused");
   // 记账必须发生在真的换了队之后（锁队 / 手动接管的路径直接 return 了）。

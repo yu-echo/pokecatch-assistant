@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.29
+// @version      0.22.30
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.29";
+  const VERSION = "0.22.30";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -39,6 +39,46 @@
   // 12 只等于把 35 只可用个体直接排除在搜索空间外。坐标下降是 O(6N)，
   // N=48 也只有 288 次纯算术模拟，远低于 worker 的 5 秒预算。
   const TEAM_POOL_LIMIT = 48;
+  // ── 内置攻略阵容 ─────────────────────────────────────────────────────
+  // 来源：pokecatch攻略.pdf（机器生成的 C++ 战斗模拟结果，游戏数据 v0.5.18 / build adf601dce2）。
+  // 基准：全部 shiny=false / rank=0 / taste=null / 无增益树果 / 等级不超过本章 levelCap；
+  //      主线零传说、零游戏城兑换、遵守地区隔离。
+  // 结构：region.client {
+  //   starter: { 草主: 开局主角名, ... }（自动选路线用）
+  //   草主/火主/水主: [{ c:[首章,末章], lv:参考等级, t:[六只中文名] }] }
+  // 名字→图鉴 id 在运行时用 DATA.species 反查；反查不到的记进 runtime.guideUnmapped，不静默丢。
+  const GUIDE_TEAMS = {
+    kanto: {
+      starter: {"草主":"妙蛙种子", "火主":"小火龙", "水主":"杰尼龟"},
+      草主: [{c:[0,0],lv:20,t:["妙蛙草","地鼠","拉达","皮卡丘","大针蜂","比比鸟"]}, {c:[1,1],lv:24,t:["魔墙人偶","暴鲤龙","皮卡丘","大针蜂","拉达","妙蛙草"]}, {c:[2,2],lv:30,t:["魔墙人偶","暴鲤龙","穿山王","皮卡丘","拉达","妙蛙草"]}, {c:[3,5],lv:38,t:["大嘴蝠","暴鲤龙","妙蛙花","顽皮雷弹","穿山王","魔墙人偶"]}, {c:[6,8],lv:62,t:["化石翼龙","暴鲤龙","妙蛙花","顽皮雷弹","呆壳兽","多刺菊石兽"]}, {c:[9,13],lv:96,t:["化石翼龙","暴鲤龙","妙蛙花","顽皮雷弹","呆壳兽","多刺菊石兽"]}],
+      火主: [{c:[0,0],lv:20,t:["拉达","地鼠","皮卡丘","大针蜂","比比鸟","火恐龙"]}, {c:[1,1],lv:24,t:["魔墙人偶","暴鲤龙","拉达","大针蜂","皮卡丘","火恐龙"]}, {c:[2,2],lv:30,t:["魔墙人偶","大嘴蝠","暴鲤龙","穿山王","皮卡丘","火恐龙"]}, {c:[3,5],lv:38,t:["大嘴蝠","暴鲤龙","喷火龙","顽皮雷弹","穿山王","魔墙人偶"]}, {c:[6,8],lv:62,t:["化石翼龙","暴鲤龙","喷火龙","顽皮雷弹","呆壳兽","多刺菊石兽"]}, {c:[9,13],lv:98,t:["化石翼龙","暴鲤龙","喷火龙","顽皮雷弹","呆壳兽","多刺菊石兽"]}],
+      水主: [{c:[0,0],lv:20,t:["卡咪龟","地鼠","拉达","皮卡丘","大针蜂","比比鸟"]}, {c:[1,1],lv:24,t:["魔墙人偶","暴鲤龙","皮卡丘","大针蜂","拉达","卡咪龟"]}, {c:[2,2],lv:30,t:["魔墙人偶","暴鲤龙","穿山王","皮卡丘","拉达","卡咪龟"]}, {c:[3,5],lv:38,t:["大嘴蝠","暴鲤龙","水箭龟","顽皮雷弹","穿山王","魔墙人偶"]}, {c:[6,8],lv:62,t:["化石翼龙","暴鲤龙","水箭龟","顽皮雷弹","呆壳兽","多刺菊石兽"]}, {c:[9,13],lv:97,t:["化石翼龙","暴鲤龙","水箭龟","顽皮雷弹","呆壳兽","多刺菊石兽"]}],
+    },
+    johto: {
+      starter: {"草主":"菊草叶", "火主":"火球鼠", "水主":"小锯鳄"},
+      草主: [{c:[14,14],lv:18,t:["小拉达","鬼斯","榛果球","波克比","鲤鱼王","月桂叶"]}, {c:[15,16],lv:24,t:["穿山王","暴鲤龙","沼王","拉达","鬼斯","月桂叶"]}, {c:[17,19],lv:38,t:["电龙","大竺葵","暴鲤龙","树才怪","穿山王","沼王"]}, {c:[20,21],lv:58,t:["穿山王","沼王","三合一磁怪","树才怪","暴鲤龙","大竺葵"]}, {c:[22,22],lv:66,t:["树才怪","穿山王","三合一磁怪","沼王","暴鲤龙","大竺葵"]}, {c:[23,23],lv:70,t:["穿山王","三合一磁怪","呆壳兽","刺龙王","暴鲤龙","大竺葵"]}, {c:[24,24],lv:75,t:["快龙","大竺葵","三合一磁怪","呆壳兽","刺龙王","暴鲤龙"]}, {c:[25,29],lv:96,t:["快龙","大竺葵","三合一磁怪","呆壳兽","刺龙王","暴鲤龙"]}],
+      火主: [{c:[14,14],lv:18,t:["火岩鼠","鬼斯","小拉达","榛果球","波克比","鲤鱼王"]}, {c:[15,16],lv:24,t:["穿山王","暴鲤龙","沼王","拉达","鬼斯","火岩鼠"]}, {c:[17,19],lv:38,t:["电龙","火暴兽","暴鲤龙","树才怪","穿山王","沼王"]}, {c:[20,21],lv:58,t:["穿山王","沼王","三合一磁怪","树才怪","暴鲤龙","火暴兽"]}, {c:[22,22],lv:66,t:["树才怪","穿山王","三合一磁怪","沼王","暴鲤龙","火暴兽"]}, {c:[23,23],lv:70,t:["穿山王","三合一磁怪","呆壳兽","刺龙王","暴鲤龙","火暴兽"]}, {c:[24,24],lv:75,t:["快龙","火暴兽","三合一磁怪","呆壳兽","刺龙王","暴鲤龙"]}, {c:[25,29],lv:96,t:["快龙","火暴兽","三合一磁怪","呆壳兽","刺龙王","暴鲤龙"]}],
+      水主: [{c:[14,14],lv:18,t:["蓝鳄","鬼斯","小拉达","榛果球","波克比","鲤鱼王"]}, {c:[15,16],lv:24,t:["穿山王","暴鲤龙","沼王","拉达","鬼斯","蓝鳄"]}, {c:[17,19],lv:38,t:["电龙","大力鳄","暴鲤龙","树才怪","穿山王","沼王"]}, {c:[20,21],lv:58,t:["穿山王","沼王","三合一磁怪","树才怪","暴鲤龙","大力鳄"]}, {c:[22,22],lv:66,t:["树才怪","穿山王","三合一磁怪","沼王","暴鲤龙","大力鳄"]}, {c:[23,23],lv:70,t:["穿山王","三合一磁怪","呆壳兽","刺龙王","暴鲤龙","大力鳄"]}, {c:[24,24],lv:75,t:["快龙","大力鳄","三合一磁怪","呆壳兽","刺龙王","暴鲤龙"]}, {c:[25,29],lv:95,t:["快龙","大力鳄","三合一磁怪","呆壳兽","刺龙王","暴鲤龙"]}],
+    },
+    hoenn: {
+      starter: {"草主":"木守宫", "火主":"火稚鸡", "水主":"水跃鱼"},
+      草主: [{c:[31,31],lv:18,t:["玛力露丽","森林蜥蜴","过动猿","大狼犬","莲帽小童","蘑蘑菇"]}, {c:[32,32],lv:22,t:["大嘴蝠","暴鲤龙","勇基拉","过动猿","蘑蘑菇","森林蜥蜴"]}, {c:[33,34],lv:27,t:["过动猿","斗笠菇","暴鲤龙","铁掌力士","勇基拉","森林蜥蜴"]}, {c:[35,35],lv:37,t:["请假王","蜥蜴王","暴鲤龙","铁掌力士","雷电兽","斗笠菇"]}, {c:[36,39],lv:42,t:["请假王","暴鲤龙","蜥蜴王","铁掌力士","雷电兽","三合一磁怪"]}, {c:[40,42],lv:62,t:["请假王","蜥蜴王","暴鲤龙","铁掌力士","帝牙海狮","三合一磁怪"]}, {c:[43,47],lv:95,t:["请假王","蜥蜴王","暴鲤龙","铁掌力士","帝牙海狮","三合一磁怪"]}],
+      火主: [{c:[31,31],lv:18,t:["玛力露丽","力壮鸡","过动猿","大狼犬","莲帽小童","蘑蘑菇"]}, {c:[32,32],lv:22,t:["大嘴蝠","暴鲤龙","勇基拉","过动猿","蘑蘑菇","力壮鸡"]}, {c:[33,34],lv:27,t:["过动猿","斗笠菇","暴鲤龙","铁掌力士","勇基拉","力壮鸡"]}, {c:[35,36],lv:37,t:["请假王","火焰鸡","暴鲤龙","铁掌力士","雷电兽","斗笠菇"]}, {c:[37,39],lv:47,t:["暴鲤龙","请假王","火焰鸡","沙漠蜻蜓","雷电兽","三合一磁怪"]}, {c:[40,42],lv:62,t:["暴鲤龙","请假王","火焰鸡","沙漠蜻蜓","帝牙海狮","三合一磁怪"]}, {c:[43,47],lv:94,t:["暴鲤龙","请假王","火焰鸡","沙漠蜻蜓","帝牙海狮","三合一磁怪"]}],
+      水主: [{c:[31,31],lv:18,t:["玛力露丽","沼跃鱼","过动猿","大狼犬","莲帽小童","蘑蘑菇"]}, {c:[32,32],lv:22,t:["大嘴蝠","暴鲤龙","勇基拉","过动猿","蘑蘑菇","沼跃鱼"]}, {c:[33,34],lv:27,t:["过动猿","斗笠菇","暴鲤龙","铁掌力士","勇基拉","沼跃鱼"]}, {c:[35,35],lv:37,t:["请假王","巨沼怪","暴鲤龙","铁掌力士","雷电兽","斗笠菇"]}, {c:[36,39],lv:42,t:["请假王","暴鲤龙","巨沼怪","铁掌力士","雷电兽","三合一磁怪"]}, {c:[40,42],lv:62,t:["帝牙海狮","请假王","巨沼怪","暴鲤龙","铁掌力士","三合一磁怪"]}, {c:[43,47],lv:95,t:["帝牙海狮","请假王","巨沼怪","暴鲤龙","铁掌力士","三合一磁怪"]}],
+    },
+    sinnoh: {
+      starter: {"草主":"草苗龟", "火主":"小火焰猴", "水主":"波加曼"},
+      草主: [{c:[48,48],lv:18,t:["树林龟","勒克猫","勇基拉","盾甲龙","小拳石","超音蝠"]}, {c:[49,51],lv:22,t:["大嘴蝠","勒克猫","暴鲤龙","勇基拉","盾甲龙","树林龟"]}, {c:[52,55],lv:37,t:["暴鲤龙","伦琴猫","沙奈朵","黑鲁加","护城龙","土台龟"]}, {c:[56,57],lv:57,t:["沙奈朵","暴鲤龙","黑鲁加","护城龙","象牙猪","土台龟"]}, {c:[58,59],lv:67,t:["象牙猪","沙奈朵","黑鲁加","暴鲤龙","暴雪王","土台龟"]}, {c:[60,64],lv:96,t:["象牙猪","沙奈朵","黑鲁加","暴鲤龙","暴雪王","土台龟"]}],
+      火主: [{c:[48,48],lv:18,t:["猛火猴","勒克猫","勇基拉","盾甲龙","小拳石","超音蝠"]}, {c:[49,51],lv:22,t:["大嘴蝠","勒克猫","暴鲤龙","勇基拉","盾甲龙","猛火猴"]}, {c:[52,55],lv:37,t:["暴鲤龙","伦琴猫","沙奈朵","黑鲁加","护城龙","烈焰猴"]}, {c:[56,57],lv:57,t:["沙奈朵","伦琴猫","暴鲤龙","黑鲁加","象牙猪","烈焰猴"]}, {c:[58,59],lv:67,t:["象牙猪","沙奈朵","伦琴猫","暴鲤龙","暴雪王","烈焰猴"]}, {c:[60,64],lv:97,t:["象牙猪","沙奈朵","伦琴猫","暴鲤龙","暴雪王","烈焰猴"]}],
+      水主: [{c:[48,48],lv:18,t:["波皇子","勒克猫","勇基拉","盾甲龙","小拳石","超音蝠"]}, {c:[49,51],lv:22,t:["大嘴蝠","勒克猫","暴鲤龙","勇基拉","盾甲龙","波皇子"]}, {c:[52,55],lv:37,t:["暴鲤龙","伦琴猫","沙奈朵","黑鲁加","护城龙","帝王拿波"]}, {c:[56,57],lv:57,t:["沙奈朵","暴鲤龙","黑鲁加","护城龙","象牙猪","帝王拿波"]}, {c:[58,59],lv:67,t:["象牙猪","沙奈朵","黑鲁加","暴鲤龙","暴雪王","帝王拿波"]}, {c:[60,64],lv:97,t:["象牙猪","沙奈朵","黑鲁加","暴鲤龙","暴雪王","帝王拿波"]}],
+    },
+    unova: {
+      starter: {"草主":"藤藤蛇", "火主":"暖暖猪", "水主":"水水獭"},
+      草主: [{c:[66,66],lv:18,t:["哈约克","青藤蛇","冷水猴","扒手猫","探探鼠"]}, {c:[67,67],lv:22,t:["步哨鼠","酷豹","哈约克","咕咕鸽","石丸子","青藤蛇"]}, {c:[68,68],lv:27,t:["地幔岩","酷豹","铁骨土人","哈约克","咕咕鸽","青藤蛇"]}, {c:[69,69],lv:32,t:["长毛狗","铁骨土人","高傲雉鸡","地幔岩","混混鳄","青藤蛇"]}, {c:[70,70],lv:38,t:["达摩狒狒","始祖大鸟","蟾蜍王","长毛狗","混混鳄","君主蛇"]}, {c:[71,71],lv:43,t:["始祖大鸟","流氓鳄","蟾蜍王","达摩狒狒","长毛狗","君主蛇"]}, {c:[72,74],lv:48,t:["电蜘蛛","始祖大鸟","双倍多多冰","达摩狒狒","坚果哑铃","君主蛇"]}, {c:[75,75],lv:63,t:["劈斩司令","双倍多多冰","电蜘蛛","坚果哑铃","始祖大鸟","君主蛇"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","电蜘蛛","劈斩司令","泥巴鱼","君主蛇"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","君主蛇"]}, {c:[77,82],lv:97,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","君主蛇"]}],
+      火主: [{c:[66,66],lv:18,t:["哈约克","炒炒猪","花椰猴","扒手猫","探探鼠"]}, {c:[67,67],lv:22,t:["步哨鼠","酷豹","哈约克","咕咕鸽","石丸子","炒炒猪"]}, {c:[68,68],lv:27,t:["地幔岩","酷豹","铁骨土人","哈约克","咕咕鸽","炒炒猪"]}, {c:[69,69],lv:32,t:["长毛狗","铁骨土人","高傲雉鸡","地幔岩","混混鳄","炒炒猪"]}, {c:[70,70],lv:38,t:["达摩狒狒","始祖大鸟","蟾蜍王","长毛狗","混混鳄","炎武王"]}, {c:[71,71],lv:43,t:["始祖大鸟","流氓鳄","蟾蜍王","达摩狒狒","长毛狗","炎武王"]}, {c:[72,72],lv:48,t:["电蜘蛛","始祖大鸟","流氓鳄","双倍多多冰","坚果哑铃","炎武王"]}, {c:[73,74],lv:55,t:["电蜘蛛","始祖大鸟","双倍多多冰","齿轮怪","坚果哑铃","炎武王"]}, {c:[75,75],lv:63,t:["劈斩司令","双倍多多冰","电蜘蛛","坚果哑铃","始祖大鸟","炎武王"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","电蜘蛛","劈斩司令","泥巴鱼","炎武王"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","炎武王"]}, {c:[77,82],lv:96,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","炎武王"]}],
+      水主: [{c:[66,66],lv:18,t:["哈约克","双刃丸","爆香猴","扒手猫","探探鼠"]}, {c:[67,67],lv:22,t:["步哨鼠","酷豹","哈约克","咕咕鸽","石丸子","双刃丸"]}, {c:[68,68],lv:27,t:["地幔岩","酷豹","铁骨土人","哈约克","咕咕鸽","双刃丸"]}, {c:[69,69],lv:32,t:["长毛狗","铁骨土人","高傲雉鸡","地幔岩","混混鳄","双刃丸"]}, {c:[70,70],lv:38,t:["达摩狒狒","始祖大鸟","蟾蜍王","长毛狗","混混鳄","大剑鬼"]}, {c:[71,71],lv:43,t:["始祖大鸟","流氓鳄","蟾蜍王","达摩狒狒","长毛狗","大剑鬼"]}, {c:[72,74],lv:48,t:["电蜘蛛","始祖大鸟","双倍多多冰","达摩狒狒","坚果哑铃","大剑鬼"]}, {c:[75,75],lv:63,t:["劈斩司令","双倍多多冰","电蜘蛛","坚果哑铃","始祖大鸟","大剑鬼"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","电蜘蛛","劈斩司令","泥巴鱼","大剑鬼"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","大剑鬼"]}, {c:[77,82],lv:97,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","大剑鬼"]}],
+    },
+  };
   const COLLECTION_LEVEL_WEIGHT = 1.2;
   const ROAMING_PREFERRED_LEVEL = 90;
 
@@ -142,6 +182,14 @@
       storyLocked: "剧情尚未解锁",
       roamers: "徘徊神兽", fixedLegendaryHeading: "固定地点与其他传说／幻兽", roamerNote: "收集遵循上方地区范围。实时徘徊目标优先，未出现时挑战满足条件的固定地点。",
       teamCopy: "阵容与队伍复制", lockTeam: "锁定第五队，不自动覆盖", team: "队伍", copy: "复制", regenerate: "重新生成当前目标阵容",
+      guideTeam: "攻略阵容（按章节自动上阵）",
+      guideHint: "开启后「重新生成阵容」直接按内置攻略上阵；推图卡关时先试攻略阵容，成员不齐就自动切到图鉴收集。攻略只覆盖 Ch.0–82。",
+      guideRoute: "攻略路线",
+      guideRouteAuto: "自动（按地区 + 手里的御三家）",
+      guideNoRow: "这一章不在攻略覆盖范围内",
+      guideRouteLabel: "{region} · {kind} · 参考 Lv.{lv}",
+      guideReady: "六只齐了，可以上阵",
+      guideMissing: "缺 {list}",
       autoBuddyTitle: "自动伙伴练级", autoBuddy: "自动选择并轮换伙伴宝可梦",
       autoBuddyScope: "伙伴候选范围", autoBuddyScopeAll: "队伍内外全部", autoBuddyScopeTeam: "仅队伍内", autoBuddyScopeBox: "仅队伍外（电脑中）",
       autoBuddyNote: "从所选范围中选择综合能力最高、且未达到该地区徽章等级上限的宝可梦；达到上限或100级后自动选择下一只。战斗和事件进行中不会切换。",
@@ -251,6 +299,14 @@
       storyLocked: "Story not yet unlocked",
       roamers: "Roaming legendaries", fixedLegendaryHeading: "Fixed locations and other Legendary or Mythical Pokémon", roamerNote: "Uses the selected regions. Active roamers take priority, then available fixed encounters.",
       teamCopy: "Team recommendation and copy", lockTeam: "Lock Team 5; never overwrite it", team: "Team", copy: "Copy", regenerate: "Regenerate team for current target",
+      guideTeam: "Guide teams (auto line-up per chapter)",
+      guideHint: "With this on, \"Regenerate\" applies the built-in guide team. When the story push cannot clear a chapter it tries the guide team first, and switches to Pokédex collection if members are missing. The guide covers Ch.0–82 only.",
+      guideRoute: "Guide route",
+      guideRouteAuto: "Auto (region + the starter you actually own)",
+      guideNoRow: "This chapter is outside the guide's coverage",
+      guideRouteLabel: "{region} · {kind} · ref Lv.{lv}",
+      guideReady: "all six available",
+      guideMissing: "missing {list}",
       autoBuddyTitle: "Automatic Buddy training", autoBuddy: "Automatically choose and rotate the Buddy",
       autoBuddyScope: "Buddy candidate range", autoBuddyScopeAll: "Team and PC", autoBuddyScopeTeam: "Team only", autoBuddyScopeBox: "PC only (outside team)",
       autoBuddyNote: "Chooses the highest combined-stat Pokemon in the selected range that is below its regional badge level cap, then rotates at the cap or level 100. It never switches during battles or events.",
@@ -336,6 +392,13 @@
     regionScope: "current",
     customRegions: ["kanto", "johto"],
     autoPushForCollection: true,
+    // 内置攻略阵容（数据在 GUIDE_TEAMS）。开启后：
+    //   ①「重新生成阵容」按当前章节的攻略阵容上阵；
+    //   ② 推图整章模拟不通过时，先试攻略阵容，攻略成员不齐就自动降级到图鉴收集。
+    // 默认关 —— 它会绕过「模拟不通过就不换队」那条铁律，必须由用户显式打开。
+    guideTeam: false,
+    // "auto" = 按当前地区 + 队伍里那只御三家自动选路线；也可以写死成 "unova|火主"。
+    guideRoute: "auto",
     duplicateKeepRegions: ["kanto", "johto", "hoenn", "sinnoh", "unova"],
     manualTargets: [],
     roamingPriority: [...ROAMING_LEGENDARIES],
@@ -2596,7 +2659,8 @@
     // 重排结果不如上次那套「已验证通过」的阵容时沿用它。这条是防抖的核心：
     // 升级 / 观察到新对手会改变候选排序，整章重排可能落到更差的局部解 —— 不能
     // 因此把玩家已经打通过的队伍判成「没有能通过的阵容」，否则等级越练越"打不过"。
-    if (pushChapter != null) {
+    // 攻略阵容例外（plan.guide）：它不是本地重排出来的，拿旧结论顶掉等于这功能白做。
+    if (pushChapter != null && !plan.guide) {
       const incumbent = replayPushBest(pushChapter);
       const candidateScore = plan.simulation?.clear ? chapterSimulationScore(plan.simulation) : -Infinity;
       const incumbentScore = incumbent ? chapterSimulationScore(incumbent.simulation) : -Infinity;
@@ -2645,7 +2709,8 @@
     runtime.teamStatus = `已应用：${plan.details.map((item) => item.name).join("、")}`;
     log(runtime.teamStatus);
     // 记账放在真的很换队之后：锁队 / 用户手动接管时不算"这套能过"。
-    if (pushChapter != null) rememberPushBest(pushChapter, plan);
+    // 攻略阵容不记账 —— 它没跑本地模拟，记进去会污染「上次通过过的那套」。
+    if (pushChapter != null && !plan.guide) rememberPushBest(pushChapter, plan);
   }
 
   let syntheticPointerId = 10_000;
@@ -4874,6 +4939,10 @@
           }
         }
       }
+      // 卡关降级链：攻略阵容 → 图鉴收集（见 guideStuckFallback）。
+      // 放在"只报一次"的 deadEnd 判断**外面**：deadEnd 管的是日志不刷屏，
+      // 而降级是要真的动手，两者节奏不一样。
+      if (await guideStuckFallback(save, frontier)) return;
     } else {
       runtime.deadEnd = "";
     }
@@ -8101,6 +8170,12 @@
           </div><div id="pca-training-active" class="pca-note"></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "team" ? "active" : ""}" role="tabpanel" data-tabpanel="team">
+          <div class="pca-card"><h4>${t("guideTeam")}</h4>
+          <label class="pca-row"><input type="checkbox" data-setting="guideTeam" ${settings.guideTeam ? "checked" : ""}>${t("guideTeam")}</label>
+          <div class="pca-row"><label>${t("guideRoute")}</label><select class="pca-select pca-grow" data-select-setting="guideRoute">${guideRouteOptions()}</select></div>
+          <div class="pca-note" data-guide-hint="team"></div>
+          <div class="pca-note">${t("guideHint")}</div>
+          </div>
           <div class="pca-card"><h4>${t("teamCopy")}</h4>
           <label class="pca-row"><input type="checkbox" data-setting="lockTeam5" ${settings.lockTeam5 ? "checked" : ""}>${t("lockTeam")}</label>
           <div class="pca-row"><select class="pca-select pca-grow" id="pca-copy-from">${[0,1,2,3,4].map((i)=>`<option value="${i}">${t("team")} ${i+1}</option>`).join("")}</select><span>→</span><select class="pca-select pca-grow" id="pca-copy-to">${[0,1,2,3,4].map((i)=>`<option value="${i}" ${i===4?"selected":""}>${t("team")} ${i+1}</option>`).join("")}</select><button class="pca-btn" data-act="copy">${t("copy")}</button></div>
@@ -8304,6 +8379,13 @@
             finishDebugRun("debug-disabled").catch((error) => log(`调试记录保存失败：${error.message}`, "error"));
           }
         }
+        // 攻略开关一勾/一撤，重新生成阵容走的就是另一条路；把降级链的十分钟记账
+        // 一起清掉，不然刚打开开关还得等上一轮计时到点才会生效。
+        if (setting === "guideTeam") {
+          runtime.guideRetryAt = 0;
+          runtime.guideMissing = null;
+          renderStatus();
+        }
         // 清单行内的开关勾完要就地重算「未开启 / 待办」，否则文字还停在旧状态。
         if (DAILY_SETTING_KEYS.has(setting)) renderDailyList();
         saveSettings();
@@ -8329,6 +8411,17 @@
         settings.regionScope = event.target.value;
         runtime.collectionQueueSignature = "";
         saveSettings();
+      }
+      if (selectSetting === "guideRoute") {
+        // 只认「auto」和 GUIDE_TEAMS 里真有的 region|kind，别把脏值写进设置。
+        const value = String(event.target.value || "auto");
+        const [routeRegion, routeKind] = value.split("|");
+        settings.guideRoute = value === "auto" || GUIDE_TEAMS[routeRegion]?.[routeKind] ? value : "auto";
+        // 换路线等于换一套人，卡关记账要重来；面板上那行小结也得立刻跟着变。
+        runtime.guideRetryAt = 0;
+        runtime.guideMissing = null;
+        saveSettings();
+        renderStatus();
       }
       if (selectSetting === "buddyScope") {
         settings.buddyScope = ["all", "team", "box"].includes(event.target.value) ? event.target.value : "all";
@@ -8424,6 +8517,188 @@
     panel.style.setProperty("--pca-dock-top", `${top}px`);
   }
 
+  // ── 攻略阵容 ─────────────────────────────────────────────────────────
+  // 数据来自 GUIDE_TEAMS（由 pokecatch攻略.pdf 的表格逐行抽出，见 CHANGELOG 0.22.30）。
+  // 这里的取舍：攻略是机器跑过整章模拟的，所以它给出的阵容可以**绕过**上游那条
+  // 「模拟不通过就不换队」——但只在 settings.guideTeam 打开时生效，绝不默认开。
+  function guideIdByName(name) {
+    if (!runtime.guideIds) {
+      runtime.guideIds = new Map();
+      for (const [id, meta] of Object.entries(DATA.species)) {
+        if (meta?.n) runtime.guideIds.set(meta.n, Number(id));
+      }
+    }
+    return runtime.guideIds.get(name) || null;
+  }
+
+  // 从开局主角往下走到整个进化家族，用来判断玩家手里是哪条御三家路线。
+  function guideFamily(id) {
+    const seen = new Set([id]);
+    const queue = [id];
+    while (queue.length) {
+      const current = queue.shift();
+      for (const step of DATA.evolutions?.[current] || []) {
+        const next = Number(step?.to);
+        if (!next || seen.has(next)) continue;
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+    return seen;
+  }
+
+  // "unova|草主" 这样的键。settings.guideRoute 写死时直接用，否则按当前地区 + 手里那只御三家挑。
+  function guideRouteKey(save) {
+    const forced = String(settings.guideRoute || "auto");
+    if (forced !== "auto") {
+      const [region, kind] = forced.split("|");
+      if (GUIDE_TEAMS[region]?.[kind]) return forced;
+    }
+    const region = currentRegion(save);
+    const routes = GUIDE_TEAMS[region];
+    if (!routes) return null;
+    const owned = new Set((save?.mons || []).map((mon) => Number(mon.id)));
+    for (const kind of ["草主", "火主", "水主"]) {
+      const starterId = guideIdByName(routes.starter?.[kind]);
+      if (!starterId) continue;
+      const family = guideFamily(starterId);
+      if ([...owned].some((id) => family.has(id))) return `${region}|${kind}`;
+    }
+    return routes["草主"] ? `${region}|草主` : null;
+  }
+
+  function guideRowFor(routeKey, chapterIndex) {
+    const [region, kind] = String(routeKey || "").split("|");
+    const rows = GUIDE_TEAMS[region]?.[kind] || [];
+    return rows.find((row) => chapterIndex >= row.c[0] && chapterIndex <= row.c[1]) || null;
+  }
+
+  // 把攻略里的六只名字换成真实个体：同种只出 1 只（不同家族才允许重复），
+  // 优先等级高的，其次综合能力高的。返回缺哪些 —— 缺的按名字 + 图鉴号报出来。
+  function resolveGuideTeam(save, row) {
+    const pool = availableTeamCandidates(save);
+    const used = new Set();
+    const mons = [];
+    const missing = [];
+    for (const name of row.t || []) {
+      const id = guideIdByName(name);
+      if (!id) {
+        runtime.guideUnmapped = [...new Set([...(runtime.guideUnmapped || []), name])];
+        missing.push({ name, id: 0 });
+        continue;
+      }
+      const candidates = pool
+        .filter((mon) => Number(mon.id) === id && !used.has(String(mon.uid)))
+        .sort((a, b) => (b.level - a.level) || (combinedStatValue(b) - combinedStatValue(a)));
+      if (!candidates.length) {
+        missing.push({ name, id });
+        continue;
+      }
+      used.add(String(candidates[0].uid));
+      mons.push(candidates[0]);
+    }
+    return { mons, missing, level: row.lv, total: (row.t || []).length };
+  }
+
+  function guideMissingText(missing) {
+    return missing.map((item) => (item.id ? `${item.name}(${item.id})` : item.name)).join("、");
+  }
+
+  // 15 条路线的下拉：合众 · 草主 / 合众 · 火主 …
+  function guideRouteOptions() {
+    const rows = [["auto", t("guideRouteAuto")]];
+    for (const [region, routes] of Object.entries(GUIDE_TEAMS)) {
+      for (const kind of ["草主", "火主", "水主"]) {
+        if (!routes[kind]) continue;
+        rows.push([`${region}|${kind}`, `${t(region)} · ${kind}`]);
+      }
+    }
+    return rows
+      .map(([value, label]) => `<option value="${value}" ${settings.guideRoute === value ? "selected" : ""}>${escapeHtml(label)}</option>`)
+      .join("");
+  }
+
+  function guideTeamPlan(resolved, chapterIndex) {
+    const mons = resolved.mons;
+    return {
+      // guide 标记：applyRecommendedTeam 里靠它跳过「沿用上次通过整章校验的那套」——
+      // 攻略阵容本来就不是本地模拟出来的，拿旧结论把它顶掉等于这个功能白做。
+      guide: true,
+      mons,
+      signature: mons.map((mon) => String(mon.uid)).sort().join("|"),
+      details: mons.map((mon) => ({
+        uid: mon.uid,
+        id: mon.id,
+        name: species(mon.id)?.n || String(mon.id),
+        reason: `攻略阵容 · ${chapter(chapterIndex)?.name || `章节${chapterIndex}`} · Lv.${resolved.level ?? "?"}`,
+      })),
+      simulation: null,
+    };
+  }
+
+  // 面板上那张「本攻略阵容 / 缺什么」的小结。
+  function guideSummary(save, chapterIndex) {
+    const routeKey = guideRouteKey(save);
+    const row = routeKey ? guideRowFor(routeKey, chapterIndex) : null;
+    if (!row) return { row: null, routeKey, text: t("guideNoRow") };
+    const resolved = resolveGuideTeam(save, row);
+    const [region, kind] = routeKey.split("|");
+    const head = t("guideRouteLabel").replace("{region}", t(region)).replace("{kind}", kind).replace("{lv}", String(row.lv ?? "?"));
+    if (!resolved.missing.length) {
+      return { row, routeKey, resolved, ok: true, text: `${head} · ${t("guideReady")}` };
+    }
+    return { row, routeKey, resolved, ok: false, text: `${head} · ${t("guideMissing").replace("{list}", guideMissingText(resolved.missing))}` };
+  }
+
+  async function applyGuideTeam() {
+    const save = readSave();
+    const chapterIndex = Number(save.adv?.chapter);
+    const summary = guideSummary(save, chapterIndex);
+    if (!summary.row) {
+      log(t("guideNoRow"), "error");
+      return summary;
+    }
+    if (!summary.ok) {
+      const list = guideMissingText(summary.resolved.missing);
+      runtime.teamStatus = t("guideMissing").replace("{list}", list);
+      log(`攻略阵容缺 ${summary.resolved.missing.length} 只：${list}`, "error");
+      notifyUser("攻略阵容成员不齐", `${chapter(chapterIndex)?.name || `章节${chapterIndex}`} 需要：${list}`);
+      renderStatus();
+      return summary;
+    }
+    runtime.userTeamOverride = false;
+    await exclusive("应用攻略阵容", () => applyRecommendedTeam(guideTeamPlan(summary.resolved, chapterIndex), "攻略阵容"));
+    return summary;
+  }
+
+  // 推图卡关（整章模拟不通过）时的降级链 —— 用户 2026-12-05 的要求：
+  //   ① 先按攻略阵容上阵（攻略是机器跑过整章模拟的，可以绕过「模拟不过就不换队」）；
+  //   ② 攻略要的人凑不齐 → 直接切到图鉴收集，去把缺的那几只抓回来。
+  // 十分钟一次，免得同一章反复切模式。
+  const GUIDE_RETRY_MS = 10 * 60_000;
+
+  async function guideStuckFallback(save, frontier) {
+    if (!settings.guideTeam) return false;
+    if (Date.now() < Number(runtime.guideRetryAt || 0)) return false;
+    const routeKey = guideRouteKey(save);
+    const row = routeKey ? guideRowFor(routeKey, frontier) : null;
+    if (!row) return false;
+    runtime.guideRetryAt = Date.now() + GUIDE_RETRY_MS;
+    const name = chapter(frontier)?.name || `章节${frontier}`;
+    const resolved = resolveGuideTeam(save, row);
+    if (resolved.missing.length) {
+      const list = guideMissingText(resolved.missing);
+      log(`${name}：攻略阵容还缺 ${resolved.missing.length} 只 —— ${list}；切到图鉴收集去补齐`, "error");
+      notifyUser("攻略阵容缺成员，已切到图鉴收集", `${name} 需要：${list}。收集到之后回到推图即可。`);
+      runtime.guideMissing = resolved.missing.map((item) => item.name);
+      startMode("collect");
+      return true;
+    }
+    log(`${name}：整章模拟没过，改用攻略阵容（${resolved.mons.map((mon) => species(mon.id)?.n || mon.id).join("、")}）`);
+    await exclusive("应用攻略阵容", () => applyRecommendedTeam(guideTeamPlan(resolved, frontier), "攻略阵容（卡关自动切换）"));
+    return true;
+  }
+
   async function regenerateTeam() {
     if (fixedManualPlan(readSave())) return requestManualFixedTeam();
     if (!runtime.targetPlan) return alert("当前没有目标");
@@ -8435,6 +8710,13 @@
       : [runtime.targetPlan.speciesId].filter(Boolean);
     const levelWeight = storyTarget ? DEFAULT_LEVEL_WEIGHT : COLLECTION_LEVEL_WEIGHT;
     const targetLevel = storyTarget ? chapter(save.adv.chapter)?.ace : chapter(runtime.targetPlan.chapter)?.ace;
+    // 攻略开关打开时，按钮就是"按攻略上阵"，不再走本地推荐算法。
+    // 用户 2026-12-05 的原话：「开启后点击重新生成阵容根据这个攻略自动帮我上阵，
+    // 如果没有就标出没有哪些角色」——缺成员时只报，不动队伍。
+    if (settings.guideTeam) {
+      await applyGuideTeam();
+      return;
+    }
     const plan = runtime.targetPlan.roaming
       ? recommendRoamingTeam(save, runtime.targetPlan.speciesId)
       : recommendTeam(save, enemyIds, { levelWeight, targetLevel, chapterIndex: storyTarget ? save.adv.chapter : null });
@@ -8531,6 +8813,10 @@
     });
     panel.querySelectorAll('[data-auto-hint="bloc"]').forEach((node) => {
       node.textContent = settings.autoBloc ? (autoNoteOf("bloc") || autoSkipText || t("autoSkipBloc")) : "";
+    });
+    // 攻略阵容那一行：这一章按攻略要哪六只、缺哪几只。关掉的时候留空。
+    panel.querySelectorAll('[data-guide-hint="team"]').forEach((node) => {
+      node.textContent = settings.guideTeam && save ? guideSummary(save, Number(save.adv?.chapter)).text : "";
     });
     renderDailyList();
     panel.querySelectorAll('[data-status="place"]').forEach((node) => {
