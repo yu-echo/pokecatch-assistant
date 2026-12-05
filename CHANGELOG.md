@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.22.34 — 2026-12-05（私人构建）
+
+用户 11:29：
+
+> 加载脚本
+
+### 页面怎么会没有助手
+
+一查：页面 30 秒前 **reload** 过一次，而且游戏换了构建 —— `app.79501d32e8.js` → **`app.95859f460f.js`**。
+之前那种「Runtime.evaluate 打进去」的注入只活在当前文档里，刷新就没了；持久的那份（
+`Page.addScriptToEvaluateOnNewDocument`）是 12-04 装进去的旧副本，浏览器重启后连 identifier 都失效了。
+所以现在用 `.cache/install.mjs` 重新装了一份持久的，任何刷新都会自动起来。
+
+### 顺手跟上新构建
+
+新包下下来重建一遍数据：
+
+```
+node scripts/build.mjs .cache/app.95859f460f.js .cache/lang-zh-Hans.d496f956d6.js
+```
+
+用 `.cache/diff-data.mjs` 把新旧产物逐字段比了一遍：
+
+```
+旧 appBuild: 79501d32e8 新 appBuild: 95859f460f
+差异条数: 1
+   DATA.appBuild: "79501d32e8" → "95859f460f"
+```
+
+也就是又一次纯重新打包（换了混淆种子）：727 只种族值、章节表、战斗参数、攻略表全都一模一样。
+所以 `tests/build-data.test.mjs` 只改了两处构建号（`appBuild` 断言 + `expected` 串）。
+
+### 测试
+
+- 全量 236 条全绿（数据断言一条没动，因为数据真的没变）
+- 持久脚本 identifier 已换成新的（`.cache/cdp-script-id.json`）
+
 ## 0.22.33 — 2026-12-05（私人构建）
 
 用户 11:08：

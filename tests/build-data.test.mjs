@@ -50,10 +50,10 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  // 79501d32e8 是又一次重新打包：用新旧两个包各构建一遍再 diff，
-  // 全文件只有 appBuild / langBuild 两个字段不同（diff 共 4 行），
+  // 95859f460f 是又一次重新打包（2026-12-05 11:31 游戏自己换的）：新旧两个包各构建一遍再 diff，
+  // 整份 DATA 只有 appBuild 一个字段不同（`.cache/diff-data.mjs` 的实测输出：差异 1 条），
   // 727 只种族值、章节表、战斗参数逐字节一致。所以下面这些断言一条都不用改。
-  assert.equal(data.appBuild, "79501d32e8");
+  assert.equal(data.appBuild, "95859f460f");
   assert.equal(data.langBuild, "d496f956d6");
   assert.equal(Object.keys(data.species).length, 727);
   assert.equal(data.species[4].n, "小火龙");
@@ -76,11 +76,11 @@ test("generated data matches the inspected game build", () => {
   );
 });
 
-test("userscript and development metadata share version 0.22.33", () => {
-  assert.equal(packageJson.version, "0.22.33");
-  assert.ok(source.includes("// @version      0.22.33"));
-  assert.ok(source.includes('const VERSION = "0.22.33"'));
-  assert.ok(viteConfig.includes('version: "0.22.33"'));
+test("userscript and development metadata share version 0.22.34", () => {
+  assert.equal(packageJson.version, "0.22.34");
+  assert.ok(source.includes("// @version      0.22.34"));
+  assert.ok(source.includes('const VERSION = "0.22.34"'));
+  assert.ok(viteConfig.includes('version: "0.22.34"'));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
@@ -88,7 +88,7 @@ test("userscript and development metadata share version 0.22.33", () => {
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.22.33-blue"));
+  assert.ok(readme.includes("version-0.22.34-blue"));
   assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
   assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
   assert.ok(changelog.includes("## 0.17.4"));
@@ -116,7 +116,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "79501d32e8, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "95859f460f, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);
