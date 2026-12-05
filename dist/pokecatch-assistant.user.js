@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.26
+// @version      0.22.27
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.26";
+  const VERSION = "0.22.27";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-04 深夜：官方把 app 重新打包了一次（6cf4932077 → d9070633e4）。
@@ -413,6 +413,9 @@
     debugFlushTimer: null,
     // 自检结果：按钮点完留一份，复制和复查都用它，不用再算一遍。
     selfCheck: "",
+    // 页面漂到非冒险页的起点时刻（0 = 现在就在冒险页）。
+    // strandedAdventure 靠它计时，90 秒还没回来就强制切回去。
+    awaySince: 0,
   };
 
   let settings = loadSettings();
@@ -5408,7 +5411,9 @@
       runtime.sideNote = "";
       // 存档说有战斗/进度等着继续，人却停在团体战、队伍、图鉴这些页面 —— 先切回去。
       // 排在下面那个早退之前：早退只看存档，会把它当成"正在打"，一卡就是一辈子。
-      if (strandedBattle(current)) {
+      // 存档里没写 battle/pending 也可能漂丢（游戏反复回血时 zone.id 一直在变，
+      // `adventureStalled` 永远攒不满四分钟），所以判据换成 strandedAdventure。
+      if (strandedAdventure(current)) {
         const tab = document.querySelector(ADVENTURE_TAB);
         if (tab) {
           let back = false;
@@ -5420,7 +5425,10 @@
           } catch (error) {
             log(`切回战斗界面失败：${error.message}`, "error");
           }
-          if (back) log("存档说还有进度等着继续，页面却停在别处 —— 已切回战斗界面");
+          if (back) {
+            runtime.awaySince = 0;
+            log("页面漂到了别的界面，推图没法推进 —— 已切回战斗界面");
+          }
           renderStatus();
           return;
         }
@@ -6531,6 +6539,32 @@
     if (document.querySelector("#screen-adventure.active, #screen-map.active")) return false;
     if (document.querySelector("#arena")) return false;
     return adventureAway();
+  }
+
+  // 存档里**没有** battle/pending，人却漂在别的页面 —— strandedBattle 管不到这种。
+  // 真机 2026-12-05 07:10–08:11：推图模式，页面停在团体战首页，章节 70 卡在节点 0/29
+  // 一小时没动，日志最后一条是「未应用：没有通过整章校验的阵容」。
+  // 为什么不靠 `adventureStalled`：它的 key 含 `zone.id`，游戏反复进出宝可梦中心回血时
+  // 这个值一直在变，`advAt` 被反复刷新，四分钟永远攒不满。
+  // 所以改成独立的计时：漂在外面超过 90 秒就认定漂丢了，切回去。
+  const STRANDED_AWAY_MS = 90_000;
+
+  function strandedAdventure(save) {
+    if (!runtime.mode || runtime.mode === "idle") return false;
+    if (!adventureAway()) {
+      runtime.awaySince = 0;
+      return false;
+    }
+    if (runtime.busy) return false;
+    if (document.querySelector("#arena")) return false;
+    // 存档明说在打 —— 立刻切，不用等。
+    if (save?.adv?.battle || save?.adv?.pending) return true;
+    const now = Date.now();
+    if (!runtime.awaySince) {
+      runtime.awaySince = now;
+      return false;
+    }
+    return now - runtime.awaySince >= STRANDED_AWAY_MS;
   }
 
   // 真机 2026-12-04 23:00：这套检查每十秒就跑一次、每次都记一条日志，把日志刷满了。

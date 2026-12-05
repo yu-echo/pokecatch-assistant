@@ -68,9 +68,10 @@ test("a busy tick still clears the cutscene that is blocking it", () => {
 function adventureHarness({
   adventure = false, map = false, overlay = false, danger = false, tab = true,
   lastScreenAt = 0, stalled = false, lastNoteAt = 0, arena = false,
+  mode = "push", busy = false, awaySince = 0,
 } = {}) {
   const source = block("  const ADVENTURE_TAB =", "  function findScreenButton(");
-  const runtime = { lastScreenAt, screenNoteAt: lastNoteAt };
+  const runtime = { lastScreenAt, screenNoteAt: lastNoteAt, mode, busy, awaySince };
   const calls = { logs: [] };
   const api = new Function(`
     const runtime = arguments[0];
@@ -93,7 +94,7 @@ function adventureHarness({
     const waitFor = async () => { calls.waited = true; return true; };
     const log = (message) => calls.logs.push(message);
     ${source}
-    return { adventureAway, adventureStalled, backToAdventure, strandedBattle, ADVENTURE_TAB, ADVENTURE_IDLE_MS, ADVENTURE_CHECK_MS };
+    return { adventureAway, adventureStalled, backToAdventure, strandedBattle, strandedAdventure, ADVENTURE_TAB, ADVENTURE_IDLE_MS, ADVENTURE_CHECK_MS, STRANDED_AWAY_MS };
   `)(runtime, { adventure, map, overlay, danger, tab, arena, tabSelector: '#tabs [data-screen="adventure"]' }, calls);
   if (stalled) {
     // 先让它记住当前进度的 key，再把"多久没变"回拨到阈值以外。
@@ -207,7 +208,7 @@ test("a save that still owes a battle does not excuse standing on another screen
 
 test("the stranded rescue runs before the battle early return swallows the tick", () => {
   const tick = template.slice(template.indexOf("  async function tick()"));
-  const rescue = tick.indexOf("if (strandedBattle(current)) {");
+  const rescue = tick.indexOf("if (strandedAdventure(current)) {");
   const earlyReturn = tick.indexOf("if (current.adv.battle || current.adv.pending");
   assert.ok(rescue > 0, "the rescue branch must exist in tick");
   assert.ok(earlyReturn > 0, "the early return is still there");
@@ -216,4 +217,35 @@ test("the stranded rescue runs before the battle early return swallows the tick"
   const branch = tick.slice(rescue, earlyReturn);
   assert.ok(branch.includes('exclusive("回到战斗界面"'), "the page switch takes the lock");
   assert.ok(branch.includes('waitFor(() => document.querySelector("#screen-adventure.active")'), "and waits for the screen");
+});
+
+// 真机 2026-12-05 07:10–08:11：推图模式，页面停在团体战首页，章节 70 卡在节点 0/29 一小时。
+// 存档里**没有** battle/pending，所以 strandedBattle 不认；而 `adventureStalled` 的 key 含
+// `zone.id`，游戏反复进出宝可梦中心回血时这个值一直在变，四分钟永远攒不满。
+// 结果是：没有任何一条路能把页面拽回冒险页。
+test("a page that drifted off with no battle flag still gets pulled back", () => {
+  // 存档不欠战斗、人漂在团体战页 → strandedBattle 不管，但 strandedAdventure 要管。
+  const drifted = adventureHarness();
+  assert.equal(drifted.strandedBattle(SAVE), false, "strandedBattle keeps its narrow meaning");
+  assert.equal(drifted.strandedAdventure(SAVE), false, "the first sighting only starts the clock");
+  assert.ok(drifted.runtime.awaySince > 0, "and the clock is running");
+
+  // 90 秒还没回来 → 认定漂丢。宽限期要写死断言，否则把常量改大测试会跟着一起变。
+  assert.equal(adventureHarness().STRANDED_AWAY_MS, 90_000, "the grace period is a fixed 90 seconds");
+  const late = adventureHarness({ awaySince: Date.now() - (90_000 + 1_000) });
+  assert.equal(late.strandedAdventure(SAVE), true, "after the grace period it takes the page back");
+
+  // 回到冒险页就把计时清掉，别让下次误判。
+  const home = adventureHarness({ adventure: true, awaySince: Date.now() - 10 * 60_000 });
+  assert.equal(home.strandedAdventure(SAVE), false);
+  assert.equal(home.runtime.awaySince, 0, "coming home resets the clock");
+
+  // 空闲模式不管页面在哪 —— 用户自己点开的页面不许抢。
+  assert.equal(adventureHarness({ mode: "idle" }).strandedAdventure(SAVE), false);
+  // 正在忙（换队 / 地下通道）时别插一脚。
+  assert.equal(adventureHarness({ busy: true, awaySince: Date.now() - 10 * 60_000 }).strandedAdventure(SAVE), false);
+  // 页面上真有战斗界面：那就是在打。
+  assert.equal(adventureHarness({ arena: true, awaySince: Date.now() - 10 * 60_000 }).strandedAdventure(SAVE), false);
+  // 存档说在打：不用等 90 秒，立刻切。
+  assert.equal(adventureHarness().strandedAdventure({ adv: { chapter: 70, node: 0, pending: true } }), true);
 });

@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.22.27 — 2026-12-05（私人构建）
+
+真机 07:10–08:11 整晚监控现场：推图模式，**页面停在团体战首页**，章节 70 卡在节点 0/29，
+日志最后一条是「未应用：没有通过整章校验的阵容（3/5）」—— 一小时里只在 0 和 29 之间晃，
+中间被外部守护强制重启了六次，每次都只是短暂恢复。
+
+### 两条判据都够不着
+
+`strandedBattle` 只在**存档写着** `adv.battle` / `adv.pending` 时才动手：
+
+```js
+if (!save?.adv?.battle && !save?.adv?.pending) return false;
+```
+
+可这次存档里干干净净 —— 游戏没在打，只是页面被留在团体战页。于是这条不认。
+
+另一条 `backToAdventure` 依赖 `adventureStalled`，而它的 key 里含 `zone.id`：
+
+```js
+const key = [chapter, node, league, tower, save?.adv?.zone?.id || ""].join("|");
+```
+
+游戏反复进出宝可梦中心回血，`zone.id` 一直在变 → `advAt` 被反复刷新 → 四分钟永远攒不满。
+两边一起失效，页面就没人拽回来了。
+
+### 加一条独立计时
+
+```js
+const STRANDED_AWAY_MS = 90_000;
+
+function strandedAdventure(save) {
+  if (!runtime.mode || runtime.mode === "idle") return false;
+  if (!adventureAway()) { runtime.awaySince = 0; return false; }   // 回家就清零
+  if (runtime.busy) return false;                                  // 换队/地下通道时别抢
+  if (document.querySelector("#arena")) return false;               // 真在打
+  if (save?.adv?.battle || save?.adv?.pending) return true;         // 存档说在打：立刻切
+  const now = Date.now();
+  if (!runtime.awaySince) { runtime.awaySince = now; return false; }
+  return now - runtime.awaySince >= STRANDED_AWAY_MS;              // 漂够 90 秒就切
+}
+```
+
+`tick()` 里的救援分支改用它。判据从「存档说在打」放宽到「存档说在打 **或** 漂够 90 秒」，
+不再依赖那个会被 `zone.id` 反复重置的四分钟。
+
+### 五条变异测试
+
+`.cache/mutate-02227.mjs` 逐条改坏确认测试会红：救援退回旧行为、宽限期改无限长、
+回家不清计时、tick 换回旧函数名、忙的时候也抢页面 —— **5/5 捕获**。
+
+其中「宽限期改无限长」第一次漏了：测试拿 `adventureHarness().STRANDED_AWAY_MS` 自己构造时间差，
+常量改大测试也跟着改。改成写死断言 `90_000` 才抓到。
+
+---
+
 ## 0.22.26 — 2026-12-05（私人构建）
 
 真机 00:22 自检现场：报告里有一行 `战败次数：[object Object]`。
