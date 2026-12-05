@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.32
+// @version      0.22.33
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.32";
+  const VERSION = "0.22.33";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -2715,8 +2715,15 @@
       const fieldSignature = (() => {
         try { return fifthTeamSignature(readSave()); } catch { return ""; }
       })();
+      // 签名要规范化再比：plan.signature 是**排过序**的 uid 串，fifthTeamSignature 是
+      // 队伍槽位原顺序。直接比字符串必然不等，那样这条豁免就永远不生效。
+      const normalize = (value) => String(value || "").split("|").filter(Boolean).sort().join("|");
       const guide = runtime.guideField;
-      const guideOnField = Boolean(guide && guide.chapter === pushChapter && guide.signature === fieldSignature);
+      const guideOnField = Boolean(
+        guide
+        && guide.chapter === pushChapter
+        && normalize(guide.signature) === normalize(fieldSignature),
+      );
       runtime.teamStatus = guideOnField
         ? `攻略阵容在位：${guide.names}（本地模拟 ${plan.simulation.completed}/${plan.simulation.total}，按攻略打）`
         : `未应用：没有通过整章校验的阵容（${plan.simulation.completed}/${plan.simulation.total}）`;
@@ -2728,8 +2735,16 @@
     runtime.lastTeamSignature = fifthTeamSignature(readSave());
     runtime.teamStatus = `已应用：${plan.details.map((item) => item.name).join("、")}`;
     // 记下"场上这套是攻略阵容"：下次本地重排再失败时，才分得清是「没换队」还是「攻略在位」。
+    // chapter 兜底到当前章节：按「重新生成阵容」上阵时还没有推图目标，pushChapter 是 null，
+    // 只记 null 的话后面 pushChapter=71 一比较就永远不等（0.22.32 真机就这么空转了一轮）。
     runtime.guideField = plan.guide
-      ? { chapter: pushChapter, signature: plan.signature, names: plan.details.map((item) => item.name).join("、") }
+      ? {
+        chapter: pushChapter ?? (() => {
+          try { return Number(readSave().adv.chapter); } catch { return null; }
+        })(),
+        signature: plan.signature,
+        names: plan.details.map((item) => item.name).join("、"),
+      }
       : null;
     log(runtime.teamStatus);
     // 记账放在真的很换队之后：锁队 / 用户手动接管时不算"这套能过"。
@@ -5415,8 +5430,46 @@
     }
   }
 
+  // ── 多标签页互斥 ─────────────────────────────────────────────────────
+  // 两个游戏页共用同一个 origin 的 localStorage 和同一份云存档：两边的游戏主循环
+  // 会互相覆盖 lastTick / 队伍 / 进度，助手也各点各的。
+  // 真机 2026-12-05 11:0x：内置浏览器里留了个旧页（0.22.29）在跑，队伍被反复改回去，
+  // 用户的原话是「好像两个脚本打架了」。所以各自写心跳，**id 大（后打开的那页）胜出**，
+  // 另一页自己让路；心跳超过 9 秒没更新就当那页已经关了，能重新接管。
+  const TAB_KEY = "pca.active-tab";
+  const TAB_ID = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+  function tabGuard() {
+    const now = Date.now();
+    let other = null;
+    try { other = JSON.parse(localStorage.getItem(TAB_KEY) || "null"); } catch { other = null; }
+    const alive = Boolean(other && other.id && other.id !== TAB_ID && now - Number(other.at || 0) < 9000);
+    if (alive && String(other.id) > TAB_ID) {
+      if (runtime.tabYield !== other.id) {
+        runtime.tabYield = other.id;
+        log("另一个游戏页也在跑同一份存档（两页一起跑会互相覆盖进度和队伍），本页自动让路", "error");
+        notifyUser("检测到另一个游戏页", "同一份存档被两个页面同时推进，本页已自动暂停。关掉其中一个页面即可恢复。");
+        if (runtime.mode !== "idle") runtime.paused = true;
+        renderStatus();
+      }
+    } else if (runtime.tabYield) {
+      runtime.tabYield = null;
+      log("另一个游戏页已经不在了，本页重新接管");
+      renderStatus();
+    }
+    try {
+      localStorage.setItem(TAB_KEY, JSON.stringify({ id: TAB_ID, at: now, version: VERSION, mode: runtime.mode }));
+    } catch { /* 隐身模式可能写不进去，忽略 */ }
+  }
+
   async function tick() {
     runtime.tickId = (runtime.tickId || 0) + 1;
+    // 多页互斥排在最前面：让路页一根手指头都不许动，否则两页就是在抢同一个存档。
+    tabGuard();
+    if (runtime.tabYield) {
+      renderStatus();
+      return;
+    }
     if (runtime.busy) {
       // 全屏过场压在所有东西上面 —— 忙着也要先点掉。
       // 真机 2026-12-04：进化层弹出时正在换伙伴，那一步去等「宝可梦详情」，
@@ -5596,6 +5649,12 @@
   }
 
   function startMode(mode) {
+    // 让路状态下不许启动：另一个页面在跑同一份存档，两边一起点只会互相覆盖。
+    if (runtime.tabYield) {
+      log("另一个游戏页正在跑，本页已让路 —— 关掉其中一个页面再启动", "error");
+      renderStatus();
+      return;
+    }
     const compatibility = validateCompatibility();
     if (!compatibility.ok) {
       diagnostic("兼容性检查", new Error(`缺少页面节点：${compatibility.missing.join(", ")}`));

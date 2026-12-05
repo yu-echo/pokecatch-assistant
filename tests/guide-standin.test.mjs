@@ -238,3 +238,24 @@ test("a guide lineup already on the field is not reported as \"not applied\"", (
   // 反方向：普通阵容模拟没过，还得照旧报未应用 —— 不然这条豁免会把真卡点掩盖掉。
   assert.ok(failure.includes("未应用：没有通过整章校验的阵容（${plan.simulation.completed}/${plan.simulation.total}）"), "non-guide plans must keep the original wording");
 });
+
+test("the on-field check normalises slot order before comparing", () => {
+  // plan.signature 是排过序的 uid 串；fifthTeamSignature 保留槽位顺序。
+  // 直接比字符串永远不等 —— 这条豁免就白写了（0.22.32 真机就踩了：日志说已应用攻略，
+  // 面板还挂着一句「未应用」）。
+  const apply = slice("  async function applyRecommendedTeam(plan, reason) {", "  let syntheticPointerId");
+  const failure = apply.slice(apply.indexOf("if (plan.simulation && !plan.simulation.clear) {"), apply.indexOf("await configurePreset(4,"));
+  assert.ok(failure.includes("const normalize ="), "the comparison needs a normaliser");
+  assert.ok(failure.includes("normalize(guide.signature) === normalize(fieldSignature)"), "both sides must be normalised");
+  assert.ok(!failure.includes("guide.signature === fieldSignature"), "raw string comparison must be gone");
+});
+
+test("applying a guide lineup without a push target still records the chapter", () => {
+  // 「重新生成阵容」时还没有推图目标（runtime.target 为 null → pushChapter 为 null）。
+  // 只记 null 的话，等推图目标建起来（pushChapter=71）再比较就永远不等，
+  // 「攻略阵容在位」这条文案一次都不会出现。所以要把 chapter 兜底成当前章节。
+  const apply = slice("  async function applyRecommendedTeam(plan, reason) {", "  let syntheticPointerId");
+  const branch = apply.slice(apply.indexOf("runtime.guideField = plan.guide"), apply.indexOf("log(runtime.teamStatus);"));
+  assert.ok(branch.includes("pushChapter ?? "), "a null push target must fall back to the save's chapter");
+  assert.ok(branch.includes("readSave().adv.chapter"), "the fallback must read the real chapter");
+});
