@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.31
+// @version      0.22.32
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.31";
+  const VERSION = "0.22.32";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -190,6 +190,11 @@
       guideRouteLabel: "{region} · {kind} · 参考 Lv.{lv}",
       guideReady: "六只齐了，可以上阵",
       guideMissing: "缺 {list}",
+      guideLineupHead: "六只：",
+      guideStandSuffix: "（替补 {mon}，练到 {need} 进化）",
+      guideMissingSuffix: "（缺）",
+      guideNoNeed: "需道具进化",
+      guideStandInReady: "正主缺 {n} 只，先用前置形态顶上",
       autoBuddyTitle: "自动伙伴练级", autoBuddy: "自动选择并轮换伙伴宝可梦",
       autoBuddyScope: "伙伴候选范围", autoBuddyScopeAll: "队伍内外全部", autoBuddyScopeTeam: "仅队伍内", autoBuddyScopeBox: "仅队伍外（电脑中）",
       autoBuddyNote: "从所选范围中选择综合能力最高、且未达到该地区徽章等级上限的宝可梦；达到上限或100级后自动选择下一只。战斗和事件进行中不会切换。",
@@ -307,6 +312,11 @@
       guideRouteLabel: "{region} · {kind} · ref Lv.{lv}",
       guideReady: "all six available",
       guideMissing: "missing {list}",
+      guideLineupHead: "six: ",
+      guideStandSuffix: " (stand-in {mon}, evolves at {need})",
+      guideMissingSuffix: " (missing)",
+      guideNoNeed: "item evo",
+      guideStandInReady: "{n} missing, filled with pre-evolutions",
       autoBuddyTitle: "Automatic Buddy training", autoBuddy: "Automatically choose and rotate the Buddy",
       autoBuddyScope: "Buddy candidate range", autoBuddyScopeAll: "Team and PC", autoBuddyScopeTeam: "Team only", autoBuddyScopeBox: "PC only (outside team)",
       autoBuddyNote: "Chooses the highest combined-stat Pokemon in the selected range that is below its regional badge level cap, then rotates at the cap or level 100. It never switches during battles or events.",
@@ -2699,7 +2709,17 @@
     // 上游铁律：整章模拟不通过就不换队。玩家自己练级，助手只报结论 ——
     // 0.22.9 曾短暂允许"没过也派上场"，现在恢复原样。
     if (plan.simulation && !plan.simulation.clear) {
-      runtime.teamStatus = `未应用：没有通过整章校验的阵容（${plan.simulation.completed}/${plan.simulation.total}）`;
+      // 攻略阵容是例外：它已经上场了，本地模拟没过是因为这套人本来就不是本地算法挑的。
+      // 再喊一句「未应用」会让人以为队伍没换（0.22.32 真机上就是这样：面板说未应用，
+      // 第五队其实早按攻略换了）。所以只要场上还是那套攻略人，就说「在位」。
+      const fieldSignature = (() => {
+        try { return fifthTeamSignature(readSave()); } catch { return ""; }
+      })();
+      const guide = runtime.guideField;
+      const guideOnField = Boolean(guide && guide.chapter === pushChapter && guide.signature === fieldSignature);
+      runtime.teamStatus = guideOnField
+        ? `攻略阵容在位：${guide.names}（本地模拟 ${plan.simulation.completed}/${plan.simulation.total}，按攻略打）`
+        : `未应用：没有通过整章校验的阵容（${plan.simulation.completed}/${plan.simulation.total}）`;
       log(runtime.teamStatus, growing ? "info" : "error");
       renderStatus();
       return;
@@ -2707,6 +2727,10 @@
     await configurePreset(4, plan.mons.map((mon) => mon.uid));
     runtime.lastTeamSignature = fifthTeamSignature(readSave());
     runtime.teamStatus = `已应用：${plan.details.map((item) => item.name).join("、")}`;
+    // 记下"场上这套是攻略阵容"：下次本地重排再失败时，才分得清是「没换队」还是「攻略在位」。
+    runtime.guideField = plan.guide
+      ? { chapter: pushChapter, signature: plan.signature, names: plan.details.map((item) => item.name).join("、") }
+      : null;
     log(runtime.teamStatus);
     // 记账放在真的很换队之后：锁队 / 用户手动接管时不算"这套能过"。
     // 攻略阵容不记账 —— 它没跑本地模拟，记进去会污染「上次通过过的那套」。
@@ -8548,6 +8572,9 @@
   }
 
   // "unova|草主" 这样的键。settings.guideRoute 写死时直接用，否则按当前地区 + 手里那只御三家挑。
+  // 「手里哪条线练得最熟」用**家族里最高等级**比：草主/火主/水主三行只差最后那一只，
+  // 谁先被遍历到就用谁的话，手里有 Lv.38 炎武王也会被套上「要先练君主蛇」的阵容
+  // （2026-12-05 真机就是这个现象：队里明明是 炎武王 38，面板却报缺 君主蛇）。
   function guideRouteKey(save) {
     const forced = String(settings.guideRoute || "auto");
     if (forced !== "auto") {
@@ -8557,13 +8584,28 @@
     const region = currentRegion(save);
     const routes = GUIDE_TEAMS[region];
     if (!routes) return null;
-    const owned = new Set((save?.mons || []).map((mon) => Number(mon.id)));
+    const owned = new Map();
+    for (const mon of save?.mons || []) {
+      const id = Number(mon.id);
+      const level = Number(mon.level) || 0;
+      if (level > (owned.get(id) || 0)) owned.set(id, level);
+    }
+    let pick = null;
+    let bestLevel = 0;
     for (const kind of ["草主", "火主", "水主"]) {
       const starterId = guideIdByName(routes.starter?.[kind]);
       if (!starterId) continue;
       const family = guideFamily(starterId);
-      if ([...owned].some((id) => family.has(id))) return `${region}|${kind}`;
+      let level = 0;
+      for (const [id, monLevel] of owned) {
+        if (family.has(id) && monLevel > level) level = monLevel;
+      }
+      if (level > bestLevel) {
+        bestLevel = level;
+        pick = kind;
+      }
     }
+    if (pick) return `${region}|${pick}`;
     return routes["草主"] ? `${region}|草主` : null;
   }
 
@@ -8573,31 +8615,80 @@
     return rows.find((row) => chapterIndex >= row.c[0] && chapterIndex <= row.c[1]) || null;
   }
 
-  // 把攻略里的六只名字换成真实个体：同种只出 1 只（不同家族才允许重复），
-  // 优先等级高的，其次综合能力高的。返回缺哪些 —— 缺的按名字 + 图鉴号报出来。
+  // 攻略要的那一只手里没有正主时，往上找**前置形态**：有就等于「有潜质」，
+  // 放进队伍就能练出来（队伍经验全员共享 —— 2026-12-05 实测：藤藤蛇 Lv22 塞进第五队，
+  // 90 秒升到 23 并自动进化成青藤蛇，人根本不用上场）。返回最近的那一层前置：
+  // 「近」= 离目标少一次进化，同层里取等级最高的个体。
+  // need 是「练到几级就会变成目标」—— 三段进化时取**最后那一步**的门槛，不是第一段的。
+  function guideAncestorOptions(id) {
+    const direct = preEvoOf(id).map((step) => ({
+      id: Number(step.from),
+      need: Number.isFinite(Number(step.level)) ? Number(step.level) : null,
+    }));
+    const out = direct.slice();
+    for (const option of direct) {
+      for (const step of preEvoOf(option.id)) {
+        const from = Number(step.from);
+        if (!from || out.some((item) => item.id === from)) continue;
+        out.push({ id: from, need: option.need });
+      }
+    }
+    return out;
+  }
+
+  function guideStandIn(pool, used, identities, id) {
+    for (const option of guideAncestorOptions(id)) {
+      const candidates = pool
+        .filter((mon) => Number(mon.id) === option.id && !used.has(String(mon.uid)))
+        .filter((mon) => !identities.has(teamIdentity(mon)))
+        .sort((a, b) => (b.level - a.level) || (combinedStatValue(b) - combinedStatValue(a)));
+      if (candidates.length) return { mon: candidates[0], from: option.id, need: option.need };
+    }
+    return null;
+  }
+
+  // 把攻略里的名字换成真实个体：正主优先，没有正主就用前置形态顶（标成替补），
+  // 两样都没有才算缺。entries 按攻略原顺序保留，缺的和替补的也留在里面 ——
+  // 面板要把整行六只都摆出来，用户才能自己核对助手算得对不对。
   function resolveGuideTeam(save, row) {
     const pool = availableTeamCandidates(save);
     const used = new Set();
+    const identities = new Set();
+    const entries = [];
     const mons = [];
+    const standIns = [];
     const missing = [];
     for (const name of row.t || []) {
       const id = guideIdByName(name);
       if (!id) {
         runtime.guideUnmapped = [...new Set([...(runtime.guideUnmapped || []), name])];
         missing.push({ name, id: 0 });
+        entries.push({ name, id: 0, kind: "missing", mon: null });
         continue;
       }
       const candidates = pool
         .filter((mon) => Number(mon.id) === id && !used.has(String(mon.uid)))
         .sort((a, b) => (b.level - a.level) || (combinedStatValue(b) - combinedStatValue(a)));
-      if (!candidates.length) {
-        missing.push({ name, id });
+      if (candidates.length) {
+        used.add(String(candidates[0].uid));
+        identities.add(teamIdentity(candidates[0]));
+        mons.push(candidates[0]);
+        entries.push({ name, id, kind: "owned", mon: candidates[0] });
         continue;
       }
-      used.add(String(candidates[0].uid));
-      mons.push(candidates[0]);
+      const stand = mons.length < 6 ? guideStandIn(pool, used, identities, id) : null;
+      if (stand) {
+        used.add(String(stand.mon.uid));
+        identities.add(teamIdentity(stand.mon));
+        mons.push(stand.mon);
+        standIns.push({ name, id, mon: stand.mon, from: stand.from, need: stand.need });
+        entries.push({ name, id, kind: "standIn", mon: stand.mon, from: stand.from, need: stand.need });
+        continue;
+      }
+      missing.push({ name, id });
+      entries.push({ name, id, kind: "missing", mon: null });
     }
-    return { mons, missing, level: row.lv, total: (row.t || []).length };
+    return { mons, entries, standIns, missing, level: row.lv, total: (row.t || []).length };
   }
 
   function guideMissingText(missing) {
@@ -8688,23 +8779,50 @@
 
   function guideTeamPlan(resolved, chapterIndex) {
     const mons = resolved.mons;
+    const standInOf = new Map((resolved.standIns || []).map((item) => [String(item.mon.uid), item]));
     return {
       // guide 标记：applyRecommendedTeam 里靠它跳过「沿用上次通过整章校验的那套」——
       // 攻略阵容本来就不是本地模拟出来的，拿旧结论把它顶掉等于这个功能白做。
       guide: true,
       mons,
       signature: mons.map((mon) => String(mon.uid)).sort().join("|"),
-      details: mons.map((mon) => ({
-        uid: mon.uid,
-        id: mon.id,
-        name: species(mon.id)?.n || String(mon.id),
-        reason: `攻略阵容 · ${chapter(chapterIndex)?.name || `章节${chapterIndex}`} · Lv.${resolved.level ?? "?"}`,
-      })),
+      details: mons.map((mon) => {
+        const stand = standInOf.get(String(mon.uid));
+        const base = `攻略阵容 · ${chapter(chapterIndex)?.name || `章节${chapterIndex}`} · Lv.${resolved.level ?? "?"}`;
+        return {
+          uid: mon.uid,
+          id: mon.id,
+          name: species(mon.id)?.n || String(mon.id),
+          // 替补要写清楚练到几级能变成正主，否则用户看到队里有只「不该出现的小怪」会以为算错了。
+          reason: stand
+            ? `${base} · 替补（练到 ${stand.need == null ? "道具进化" : `Lv.${stand.need}`} 进化成 ${stand.name}(${stand.id})）`
+            : base,
+        };
+      }),
       simulation: null,
     };
   }
 
   // 面板上那张「本攻略阵容 / 缺什么」的小结。
+  // 整行六只都要摆出来（用户 2026-12-05：要能一眼核对助手算得对不对），所以
+  // 正主、替补、缺三种都进串：正主只写名字，替补写明「拿谁顶、练到几级」。
+  function guideLineupText(save, resolved) {
+    const cap = regionLevelCap(save);
+    return (resolved.entries || []).map((entry) => {
+      const label = entry.id ? `${entry.name}(${entry.id})` : entry.name;
+      if (entry.kind === "owned") return label;
+      if (entry.kind === "missing") return `${label}${t("guideMissingSuffix")}`;
+      const from = species(entry.from)?.n || String(entry.from);
+      const need = entry.need == null ? t("guideNoNeed") : `Lv.${entry.need}`;
+      const blocked = entry.need != null && entry.need > cap && entry.mon.level < entry.need
+        ? `，本地区上限 Lv.${cap}`
+        : "";
+      return `${label}${t("guideStandSuffix")
+        .replace("{mon}", `${from} Lv.${entry.mon.level}`)
+        .replace("{need}", need)}${blocked}`;
+    }).join(" · ");
+  }
+
   function guideSummary(save, chapterIndex) {
     const routeKey = guideRouteKey(save);
     const row = routeKey ? guideRowFor(routeKey, chapterIndex) : null;
@@ -8712,10 +8830,13 @@
     const resolved = resolveGuideTeam(save, row);
     const [region, kind] = routeKey.split("|");
     const head = t("guideRouteLabel").replace("{region}", t(region)).replace("{kind}", kind).replace("{lv}", String(row.lv ?? "?"));
-    if (!resolved.missing.length) {
-      return { row, routeKey, resolved, ok: true, text: `${head} · ${t("guideReady")}` };
-    }
-    return { row, routeKey, resolved, ok: false, text: `${head} · ${t("guideMissing").replace("{list}", guideMissingText(resolved.missing))}` };
+    const lineup = `${t("guideLineupHead")}${guideLineupText(save, resolved)}`;
+    const tail = resolved.missing.length
+      ? t("guideMissing").replace("{list}", guideMissingText(resolved.missing))
+      : resolved.standIns.length
+        ? t("guideStandInReady").replace("{n}", String(resolved.standIns.length))
+        : t("guideReady");
+    return { row, routeKey, resolved, ok: !resolved.missing.length, text: `${head} · ${tail} · ${lineup}` };
   }
 
   async function applyGuideTeam() {
@@ -8739,6 +8860,17 @@
     }
     runtime.userTeamOverride = false;
     await exclusive("应用攻略阵容", () => applyRecommendedTeam(guideTeamPlan(summary.resolved, chapterIndex), "攻略阵容"));
+    // 用前置形态顶上的那几只：说清楚「练到几级变成正主」，别让人以为阵容算错了。
+    // 放在 applyRecommendedTeam 之后追加，因为它自己会把 teamStatus 写成「已应用：…」。
+    const standText = (summary.resolved.standIns || []).map((item) => {
+      const from = species(item.from)?.n || String(item.from);
+      return `${item.name}(${item.id})←${from} Lv.${item.mon.level}${item.need == null ? "" : `（练到 ${item.need}）`}`;
+    });
+    if (standText.length) {
+      log(`攻略阵容：${standText.length} 只没有正主，先用前置形态顶上 —— ${standText.join("；")}`);
+      runtime.teamStatus = `${runtime.teamStatus} · ${t("guideStandInReady").replace("{n}", String(standText.length))} ${standText.join("、")}`;
+      renderStatus();
+    }
     return summary;
   }
 
@@ -8782,7 +8914,11 @@
       startMode("collect");
       return true;
     }
-    log(`${name}：整章模拟没过，改用攻略阵容（${resolved.mons.map((mon) => species(mon.id)?.n || mon.id).join("、")}）`);
+    const standText = (resolved.standIns || []).map((item) => {
+      const from = species(item.from)?.n || String(item.from);
+      return `${item.name}←${from} Lv.${item.mon.level}${item.need == null ? "" : `（练到 ${item.need}）`}`;
+    });
+    log(`${name}：整章模拟没过，改用攻略阵容（${resolved.mons.map((mon) => species(mon.id)?.n || mon.id).join("、")}）${standText.length ? `；替补 ${standText.join("；")}` : ""}`);
     await exclusive("应用攻略阵容", () => applyRecommendedTeam(guideTeamPlan(resolved, frontier), "攻略阵容（卡关自动切换）"));
     return true;
   }
