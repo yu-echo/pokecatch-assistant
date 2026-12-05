@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.30
+// @version      0.22.31
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.30";
+  const VERSION = "0.22.31";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -8604,6 +8604,74 @@
     return missing.map((item) => (item.id ? `${item.name}(${item.id})` : item.name)).join("、");
   }
 
+  // ── 化石复活 ─────────────────────────────────────────────────────────
+  // 游戏里化石复活是 `kind:"trade"` 的剧情节点，只有**背包里带着那块化石**时才会出现，
+  // 选项就是复活出来的那一只（app.79501d32e8：
+  //   `tt.offers.filter(([ps])=>p.keyHeld(ps)>0)` → 渲染成 `type:"gift"` + `gift.choices`）。
+  // 构建时这些细节被裁掉了（DATA 里只剩 stepIndex/kind/name），所以这里写死一张小表。
+  // chapter / step 必须和 DATA 里那个 trade 节点对得上 —— 测试里逐条核对，写错就永远去错地方。
+  const FOSSIL_REVIVES = {
+    "helix-fossil": { id: 138, chapter: 6, step: 5, zone: "红莲岛研究所", zh: "螺旋化石" },
+    "dome-fossil": { id: 140, chapter: 6, step: 5, zone: "红莲岛研究所", zh: "甲壳化石" },
+    "old-amber": { id: 142, chapter: 6, step: 5, zone: "红莲岛研究所", zh: "古代琥珀" },
+    "root-fossil": { id: 345, chapter: 36, step: 7, zone: "得文公司", zh: "根状化石" },
+    "claw-fossil": { id: 347, chapter: 36, step: 7, zone: "得文公司", zh: "爪子化石" },
+    "skull-fossil": { id: 408, chapter: 48, step: 13, zone: "黑金炭坑博物馆", zh: "头盖化石" },
+    "armor-fossil": { id: 410, chapter: 48, step: 13, zone: "黑金炭坑博物馆", zh: "盾甲化石" },
+    "cover-fossil": { id: 564, chapter: 67, step: 6, zone: "七宝博物馆", zh: "背盖化石" },
+    "plume-fossil": { id: 566, chapter: 67, step: 6, zone: "七宝博物馆", zh: "羽毛化石" },
+  };
+
+  // 谁进化成谁 —— 反查表，懒建一次。
+  function preEvoOf(id) {
+    if (!runtime.preEvoIndex) {
+      runtime.preEvoIndex = new Map();
+      for (const [from, list] of Object.entries(DATA.evolutions || {})) {
+        for (const step of list) {
+          const to = Number(step.to);
+          if (!runtime.preEvoIndex.has(to)) runtime.preEvoIndex.set(to, []);
+          runtime.preEvoIndex.get(to).push({ from: Number(from), level: step.level });
+        }
+      }
+    }
+    return runtime.preEvoIndex.get(Number(id)) || [];
+  }
+
+  // 这一只（或它的某个前置进化）能不能靠化石复活拿到。
+  function guideFossilOf(id, depth = 0) {
+    const direct = Object.entries(FOSSIL_REVIVES).find(([, info]) => info.id === Number(id));
+    if (direct) return { item: direct[0], info: direct[1], via: null };
+    if (depth >= 2) return null;
+    for (const step of preEvoOf(id)) {
+      const hit = guideFossilOf(step.from, depth + 1);
+      if (hit) return { ...hit, via: species(hit.info.id)?.n || String(hit.info.id) };
+    }
+    return null;
+  }
+
+  // 「助手能不能自己把这只搞到手」：野外 / 定点有落点，或者某个前置进化有落点
+  // （抓小的练级进化 —— 这条路收集模式会走）。化石复活、赠礼、交换都不算。
+  function guideObtainable(save, id, depth = 0) {
+    if (!id) return false;
+    if (plansForSpecies(save, Number(id)).length) return true;
+    if (depth >= 2) return false;
+    return preEvoOf(id).some((step) => guideObtainable(save, step.from, depth + 1));
+  }
+
+  // 化石这条路的说法：去哪一章、第几个节点、包里有没有那块化石。
+  function guideFossilHint(save, id) {
+    const hit = guideFossilOf(id);
+    if (!hit) return "";
+    const { item, info } = hit;
+    const mon = species(info.id)?.n || String(info.id);
+    const held = Number(save?.items?.[item] || 0) > 0;
+    const where = `${chapter(info.chapter)?.name || `章节${info.chapter}`} · ${info.zone}（第 ${info.step + 1} 个节点）`;
+    const head = hit.via && hit.via !== mon ? `要先复活${mon}再进化` : `靠${info.zh}（${item}）复活`;
+    return held
+      ? `${head}：这块化石在背包里 → ${where}`
+      : `${head}：背包里没有这块化石 → 先去对应地区拿化石`;
+  }
+
   // 15 条路线的下拉：合众 · 草主 / 合众 · 火主 …
   function guideRouteOptions() {
     const rows = [["auto", t("guideRouteAuto")]];
@@ -8660,9 +8728,12 @@
     }
     if (!summary.ok) {
       const list = guideMissingText(summary.resolved.missing);
+      // 缺的那几只如果只能靠化石复活 / 赠礼 / 交换，就把「去哪弄」一并说出来，
+      // 否则玩家只知道缺谁，不知道下一步做什么。
+      const hints = summary.resolved.missing.map((item) => guideFossilHint(save, item.id)).filter(Boolean);
       runtime.teamStatus = t("guideMissing").replace("{list}", list);
-      log(`攻略阵容缺 ${summary.resolved.missing.length} 只：${list}`, "error");
-      notifyUser("攻略阵容成员不齐", `${chapter(chapterIndex)?.name || `章节${chapterIndex}`} 需要：${list}`);
+      log(`攻略阵容缺 ${summary.resolved.missing.length} 只：${list}${hints.length ? `；${hints.join("；")}` : ""}`, "error");
+      notifyUser("攻略阵容成员不齐", `${chapter(chapterIndex)?.name || `章节${chapterIndex}`} 需要：${list}${hints.length ? `\n${hints.join("\n")}` : ""}`);
       renderStatus();
       return summary;
     }
@@ -8688,8 +8759,25 @@
     const resolved = resolveGuideTeam(save, row);
     if (resolved.missing.length) {
       const list = guideMissingText(resolved.missing);
-      log(`${name}：攻略阵容还缺 ${resolved.missing.length} 只 —— ${list}；切到图鉴收集去补齐`, "error");
-      notifyUser("攻略阵容缺成员，已切到图鉴收集", `${name} 需要：${list}。收集到之后回到推图即可。`);
+      // 「切到图鉴收集」只在**缺的人真的抓得到**时才成立。攻略里有一批成员只能靠化石
+      // 复活 / 赠礼 / 交换拿到（合众 70 章起每行都要始祖大鸟 ← 羽毛化石 → 七宝博物馆），
+      // 助手没有那条通路：无脑切收集只会空转，还把已经跑着的推图目标丢掉。
+      // 真机 2026-12-05 09:5x 用户的 ch70 卡点正是这一条。
+      // 每只只算一次：plansForSpecies 要扫全部已解锁章节 × 每条路线，问两遍会白等。
+      const flags = resolved.missing.map((item) => Boolean(item.id && guideObtainable(save, item.id)));
+      const reachable = resolved.missing.filter((item, index) => flags[index]);
+      if (!reachable.length) {
+        const hints = resolved.missing.map((item) => guideFossilHint(save, item.id)).filter(Boolean);
+        log(`${name}：攻略阵容缺 ${resolved.missing.length} 只，且都不是助手能抓到的 —— ${list}。不切图鉴收集${hints.length ? `；${hints.join("；")}` : ""}`, "error");
+        notifyUser("攻略这套人凑不齐，去别的路也没用", `${list}\n${hints.join("\n") || "这几只只能手动弄到手。"}`);
+        return false;
+      }
+      const manual = resolved.missing.filter((item, index) => !flags[index]);
+      const extra = manual.length
+        ? `（其中 ${guideMissingText(manual)} 助手抓不到，得手动：${manual.map((item) => guideFossilHint(save, item.id)).filter(Boolean).join("；")}）`
+        : "";
+      log(`${name}：攻略阵容还缺 ${resolved.missing.length} 只 —— ${list}；切到图鉴收集去补齐${extra}`, "error");
+      notifyUser("攻略阵容缺成员，已切到图鉴收集", `${name} 需要：${list}${extra}。收集到之后回到推图即可。`);
       runtime.guideMissing = resolved.missing.map((item) => item.name);
       startMode("collect");
       return true;
