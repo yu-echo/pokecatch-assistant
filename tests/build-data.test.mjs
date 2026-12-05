@@ -76,11 +76,11 @@ test("generated data matches the inspected game build", () => {
   );
 });
 
-test("userscript and development metadata share version 0.22.28", () => {
-  assert.equal(packageJson.version, "0.22.28");
-  assert.ok(source.includes("// @version      0.22.28"));
-  assert.ok(source.includes('const VERSION = "0.22.28"'));
-  assert.ok(viteConfig.includes('version: "0.22.28"'));
+test("userscript and development metadata share version 0.22.29", () => {
+  assert.equal(packageJson.version, "0.22.29");
+  assert.ok(source.includes("// @version      0.22.29"));
+  assert.ok(source.includes('const VERSION = "0.22.29"'));
+  assert.ok(viteConfig.includes('version: "0.22.29"'));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
@@ -88,7 +88,7 @@ test("userscript and development metadata share version 0.22.28", () => {
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.22.28-blue"));
+  assert.ok(readme.includes("version-0.22.29-blue"));
   assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
   assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
   assert.ok(changelog.includes("## 0.17.4"));

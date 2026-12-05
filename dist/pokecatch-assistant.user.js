@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.28
+// @version      0.22.29
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.28";
+  const VERSION = "0.22.29";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -2376,7 +2376,10 @@
     if (!targetRegion) throw new Error(`找不到章节${chapterIndex}的数据`);
     const group = leagueChapters(chapterIndex);
     const initial = readSave();
-    if (group.some((item) => item.index === initial.adv.chapter)
+    // 只是「确认已经在目标章」时可以直接返回。带 `restart` 的调用是来**重置**这一章的，
+    // 早退会让「重玩本章」永远点不到 —— 0.22.29 之前 resetChapter 只能靠中转，就是因为这里。
+    if (!restart
+      && group.some((item) => item.index === initial.adv.chapter)
       && !initial.adv.zone && !initial.adv.event && !initial.adv.league && !initial.adv.tower) {
       runtime.expectedChapter = null;
       return initial.adv.chapter;
@@ -2529,6 +2532,23 @@
         await applyRecommendedTeam(team, species(alternative.speciesId)?.n || String(alternative.speciesId));
       }
       return;
+    }
+    // ② 优先用游戏自己的「重玩本章」/「重新开始」。
+    //    游戏侧实现（app.79501d32e8.js）：
+    //      Ls(Je,le) → 在地图里、不在 zone/event/tower/league、且 `Qe.chapter >= Je` 时才渲染
+    //                  `<button class="mp-restart" data-restart="Je">`
+    //      restartChapter(t) → `setChapter(t)` 重建章节（buildChapter 重新抽节点）+ healTeam + save
+    //    所以人已经在目标章时按钮一定在，一下点击就重置完，比「转去邻章再转回来」
+    //    少一整轮地图交互、少一次切章动画（真机 2026-12-05 用户提的就是这条）。
+    //    目标章还没打到（在前方）时按钮不渲染，这时才退回中转。
+    //    判据用 `<=` 而不是 `===`：游戏是 `Qe.chapter >= Je` 就渲染，所以目标章在身后时
+    //    也能一下点回去，不必先「进入目标章」再重置。
+    if (plan.chapter <= save.adv.chapter && !save.adv.zone && !save.adv.event && !save.adv.league && !save.adv.tower) {
+      const restarted = await switchChapter(plan.chapter, { restart: true, settle: false });
+      if (restarted !== null) {
+        log(`本轮节点已刷完，重玩本章：${chapter(plan.chapter)?.name || `章节${plan.chapter}`}`);
+        return;
+      }
     }
     const transit = normalTransitChapter(save, plan);
     if (!transit) throw new Error("找不到可用中转章节");

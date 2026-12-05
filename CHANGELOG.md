@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.22.29 — 2026-12-05（私人构建）
+
+用户 09:00 看图发现：地图详情里明明有「重玩本章」/「重新开始」，助手却每次都
+「转去别的地图中转，再转回来」—— 两次完整的地图交互只为重置一章。
+
+### 游戏本来就给了一键重置
+
+`app.79501d32e8.js` 里：
+
+```js
+function Ls(Je, le) {
+  const Qe = ra.state;
+  return Qe.event || Qe.zone || Qe.tower || Qe.league || Qe.chapter < Je || Qe.chapter > le
+    ? ""
+    : `<button class="btn outline mp-restart" data-restart="${Je}">${e("Recommencer")}</button>`;
+}
+restartChapter(t) { De.setChapter(t) && (fe = "", ba = null), a.App.show("adventure"); }
+```
+
+`setChapter` → `buildChapter` 重新抽节点 + `healTeam` + `save`。
+也就是说**一下点击就重置完，还顺手回满血**。
+
+渲染条件只有三条：在地图里、不在 `zone/event/tower/league`、`当前章 >= 目标章`。
+所以目标章还没打到（在前方）时按钮确实不存在 —— 这就是用户问的「有的地图没有」。
+
+### 为什么原来只能中转
+
+`switchChapter()` 进门第一句：
+
+```js
+if (group.some((item) => item.index === initial.adv.chapter) && !zone && !event && …) {
+  return initial.adv.chapter;   // 已经在目标章 → 直接返回
+}
+```
+
+`resetChapter()` 本来就在目标章里，于是这句把 `restart: true` 整个吞掉，
+`switchChapter(…, { restart: true })` 等于没调用。于是只剩中转这一条路。
+
+改成 `if (!restart && …)`：带 `restart` 的调用不再早退，正常去地图上点那个按钮。
+
+### 现在的顺序
+
+1. 这个种类在别的章节也有 → 去别的章节（不变，天然换一张新图）
+2. **`plan.chapter <= 当前章` 且不在特殊界面 → 点「重玩本章」**（新增）
+3. 都不行 → 中转章节（保留兜底）
+
+判据用 `<=` 而不是 `===`：游戏是 `当前章 >= 目标章` 就渲染，目标章在身后时也能一下点回去。
+
+日志两种都写明：`本轮节点已刷完，重玩本章：基础徽章` / `中转已完成，立即返回：…`。
+
+### 测试
+
+- `tests/chapter-reset.test.mjs`（新增 3 条）：重玩要排在兜底中转之前、`switchChapter`
+  早退不能吞掉 `restart`、两条路的日志分得开。
+- `.cache/mutate-02229.mjs`：5 条变异全部被抓。
+
 ## 0.22.28 — 2026-12-05（私人构建）
 
 真机 08:43：用户报「培育屋、地下依旧卡着」—— 两个开关都开着、2 颗蛋已到点、
