@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.36
+// @version      0.22.37
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.36";
+  const VERSION = "0.22.37";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -484,6 +484,8 @@
     // 过场日志去重：title -> { at, count, warned }
     fxLog: {},
     sideNote: "",
+    // 已经按攻略上过阵的那一章 + 那套人。同一个组合不重复应用，免得每 tick 都去换队。
+    guideApplied: "",
     deadEnd: "",
     teamSig: "",
     teamRetryAt: 0,
@@ -2331,7 +2333,18 @@
     if (runtime.dailyRaidRetryAt > Date.now()) return false;
 
     return exclusive(language() === "en" ? "Check daily raid" : "检查每日团体战", async () => {
-      await openScreen("raid");
+      // 切页面本身可能失败（正在走路 / 刚换完实例 / 动画还没收），
+      // 这不该把整个任务按成「暂停」——真机 2026-12-06 14:56 换版后就是这么卡的：
+      // 一条「等待raid页面超时」直接把推图停在那，人还得手动点一次启动。
+      // 团体战是每天一次的软任务，打不开就推迟，别牵连主线。
+      try {
+        await openScreen("raid");
+      } catch (error) {
+        deferDailyRaidCheck(language() === "en"
+          ? `Daily raid page did not open (${error.message}); retrying in five minutes`
+          : `每日团体战页没打开（${error.message}），先接着推图，5 分钟后再试`);
+        return;
+      }
       const root = await waitFor(() => document.querySelector("#raid-root"), { label: t("dailyRaid") });
       let entry;
       try {
@@ -4932,6 +4945,11 @@
       runtime.target = targetKey;
       runtime.targetPlan = { chapter: frontier, chapterName: chapter(frontier)?.name };
       runtime.userTeamOverride = false;
+      // 攻略优先：`guideTeam` 开着、这一章有攻略行、人也凑得齐 —— 就直接按攻略上阵。
+      // 攻略是机器整章模拟过的，比助手自己的启发式更可信。
+      // 真机 2026-12-06 用户：「明明之前都是按照攻略阵容的」—— 旧逻辑只在自家模拟
+      // **通不过**时才拿攻略兜底，顺风推进时永远走自家那套，看着就像攻略失效了。
+      if (await guidePreferredTeam(save, frontier)) return;
       const failures = runtime.failureTeams.get(frontier) || new Set();
       const plan = recommendTeam(save, targetEnemiesForChapter(frontier), {
         excludedSignatures: failures,
@@ -9101,6 +9119,39 @@
       renderStatus();
     }
     return summary;
+  }
+
+  // 攻略优先：`guideTeam` 打开、这一章有攻略行、而且人凑得齐 —— 就直接按攻略上阵。
+  // 和 guideStuckFallback 的区别在**时机**：那条是「卡住了才换攻略」，这条是「一开始就用攻略」。
+  // 真机 2026-12-06 用户：「明明之前都是按照攻略阵容的」—— 旧逻辑只兜底，
+  // 自家启发式一通过就永远走自家那套，攻略等于摆设。
+  // 凑不齐就安静地交回下面那条路（缺人时 guideStuckFallback 还有「切图鉴收集」的降级链）。
+  async function guidePreferredTeam(save, chapterIndex) {
+    if (!settings.guideTeam) return false;
+    const routeKey = guideRouteKey(save);
+    const row = routeKey ? guideRowFor(routeKey, chapterIndex) : null;
+    if (!row) return false;
+    const resolved = resolveGuideTeam(save, row);
+    if (resolved.missing.length) {
+      log(`攻略阵容：${chapter(chapterIndex)?.name || `章节${chapterIndex}`} 缺 ${guideMissingText(resolved.missing)} —— 这一轮先按助手自己算的阵容走`, "info");
+      return false;
+    }
+    // 同一章 + 同一套人只应用一次：否则等级一动就又换一次队，白折腾。
+    const signature = `${chapterIndex}|${(resolved.mons || []).map((mon) => `${mon.id}:${mon.level}`).join(",")}`;
+    if (runtime.guideApplied === signature) return false;
+    runtime.guideApplied = signature;
+    await exclusive("应用攻略阵容", () => applyRecommendedTeam(guideTeamPlan(resolved, chapterIndex), "攻略阵容"));
+    const standText = (resolved.standIns || []).map((item) => {
+      const from = species(item.from)?.n || String(item.from);
+      if (item.direction === "evo") return `${item.name}(${item.id})←${from} Lv.${item.mon.level}（已是进化型）`;
+      return `${item.name}(${item.id})←${from} Lv.${item.mon.level}${item.need == null ? "" : `（练到 ${item.need}）`}`;
+    });
+    if (standText.length) {
+      log(`攻略阵容：${standText.length} 只没有正主，先用同族的顶上 —— ${standText.join("；")}`);
+      runtime.teamStatus = `${runtime.teamStatus} · ${t("guideStandInReady").replace("{n}", String(standText.length))} ${standText.join("、")}`;
+    }
+    renderStatus();
+    return true;
   }
 
   // 推图卡关（整章模拟不通过）时的降级链 —— 用户 2026-12-05 的要求：

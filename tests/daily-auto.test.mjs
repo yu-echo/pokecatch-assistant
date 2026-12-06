@@ -768,3 +768,19 @@ test("finishing the dex collection reads differently from stopping it", () => {
 
 
 
+
+// 真机 2026-12-06 14:56：换完实例后助手去开团体战页超时，
+// 一条「等待raid页面超时」把整条推图按成 paused，还得手动点启动。
+// 团体战是每天一次的软任务 —— 打不开就推迟，绝不能牵连主线。
+test("a daily raid page that will not open defers instead of killing the task", () => {
+  const start = template.indexOf('exclusive(language() === "en" ? "Check daily raid"');
+  assert.ok(start > 0, "daily raid check not found");
+  // 切到第一个 entry 判断为止：deferDailyRaidCheck 在 catch 里出现过，不能拿它当终点。
+  const block = template.slice(start, template.indexOf('if (entry.type === "login")', start));
+  assert.ok(block.includes('await openScreen("raid")'), "the page still gets opened");
+  assert.ok(block.includes("} catch (error) {"), "but a failed open must be caught");
+  const catchAt = block.indexOf("} catch (error) {");
+  const deferAt = block.indexOf("deferDailyRaidCheck(", catchAt);
+  assert.ok(deferAt > catchAt, "and it must defer rather than throw");
+  assert.ok(block.slice(catchAt).includes("return;"), "must return after deferring");
+});

@@ -316,3 +316,24 @@ test("applying a guide lineup without a push target still records the chapter", 
   assert.ok(branch.includes("pushChapter ?? "), "a null push target must fall back to the save's chapter");
   assert.ok(branch.includes("readSave().adv.chapter"), "the fallback must read the real chapter");
 });
+
+// 真机 2026-12-06：「明明之前都是按照攻略阵容的」。
+// 旧逻辑里攻略只在「自家模拟通不过」时才兜底（guideStuckFallback），
+// 顺风推进时永远走自家启发式 —— 攻略等于摆设。
+// 现在攻在最前面先试一次：凑得齐就按攻略上阵，凑不齐才安静退回自家阵容。
+test("the guide lineup is tried before the assistant's own heuristic", () => {
+  const push = slice("  async function pushTick(save) {", "    // 队伍等级/成员一变就重算阵容");
+  const guideAt = push.indexOf("await guidePreferredTeam(save, frontier)");
+  const ownAt = push.indexOf("const plan = recommendTeam(save, targetEnemiesForChapter(frontier)");
+  assert.ok(guideAt > 0, "pushTick must ask for the guide lineup");
+  assert.ok(ownAt > guideAt, "the guide must be tried before recommendTeam");
+  assert.ok(push.includes("if (await guidePreferredTeam(save, frontier)) return;"), "and take over the tick when it applies");
+
+  const fn = slice("  async function guidePreferredTeam(save, chapterIndex) {", "  // 推图卡关（整章模拟不通过）时的降级链");
+  // 缺人不能硬上：那一格可能是化石 / 赠礼才拿得到的，硬凑会一直换队。
+  assert.ok(fn.includes("if (resolved.missing.length)"), "an incomplete guide row must fall back quietly");
+  assert.ok(fn.includes("runtime.guideApplied === signature"), "the same lineup must not be applied twice");
+  assert.ok(fn.includes('"攻略阵容"'), "and it must say it came from the guide");
+  // 进化型顶替的措辞要和卡关兜底那条一致，不能一边说「已是进化型」一边让人去练级。
+  assert.ok(fn.includes('item.direction === "evo"'), "evolved stand-ins need their own wording");
+});
