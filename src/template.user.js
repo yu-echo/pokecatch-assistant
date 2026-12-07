@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.37
+// @version      0.22.38
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.37";
+  const VERSION = "0.22.38";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -4930,9 +4930,13 @@
     const finalRegionChapter = DATA.chapters.filter((item) => item.region === region).at(-1);
     const finalBadge = finalRegionChapter?.boss?.badge;
     if (frontier === finalRegionChapter?.index && finalBadge && save.adv.badges?.includes(finalBadge)) {
-      notifyUser("当前地区推图完成", `${finalRegionChapter.name}已经通关。`);
-      log(`当前地区已完成：${finalRegionChapter.name}`);
-      stopMode();
+      // 本地区通关 → 推图自动收工，回到空闲。用户 2026-12-07 明确要的就是这个：
+      // 「不用改，过关后自动关闭推关功能，进入空闲就行」。接下来打哪儿由他自己点。
+      // 但要把「为什么停」写清楚：原来这条路也叫「点了「停止」」，
+      // 让人以为是自己（或谁）点了按钮 —— 这跟「每十分钟停止一次不是我点的」是同一类误解。
+      log(`当前地区已完成：${finalRegionChapter.name}，推图收工`);
+      notifyUser("当前地区推图完成", `${finalRegionChapter.name}已经通关，推图已自动结束。`);
+      stopMode("本地区已通关");
       return;
     }
     if (save.adv.chapter !== frontier && !runtime.busy) {
@@ -5517,7 +5521,15 @@
         if (runtime.mode !== "idle") runtime.paused = true;
         renderStatus();
       }
-    } else if (runtime.tabYield) {
+      // ★ 让路期间**不写心跳**。原来这里照写，等于把自己 id 盖在对方的记录上：
+      // 对方下一轮可能读到自己那份旧记录 → 判「另一页已经不在了」→ 重新接管并再写一次
+      // → 本页又读到它、又让路…… 两边每几秒来回刷一次「让路 / 接管」。
+      // 真机 2026-12-07 14:29:58 / 14:30:08 / 14:32:09 / 14:32:15 那四条日志就是这条循环，
+      // 而用户当时其实**只开着一个网页**（多出来的那份是同一页里的第二个实例）。
+      // 让路页只读不写，持有页才能稳定地续命；持有页真关了，心跳 9 秒过期，这里自然接管。
+      return;
+    }
+    if (runtime.tabYield) {
       runtime.tabYield = null;
       log("另一个游戏页已经不在了，本页重新接管");
       renderStatus();
@@ -5769,9 +5781,10 @@
     renderStatus();
   }
 
-  function stopMode() {
+  function stopMode(reason = "") {
     // 停掉的是哪条线，日志里得写清楚 —— 原来一律写「自动任务已停止」，
     // 跟「收集跑完了」在日志里分不出来（真机 2026-12-05 08:48 用户就是这么问的）。
+    // reason：助手自己收工时写原因（「本地区已通关」），留空才是人点的「停止」。
     const stopped = {
       push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集",
     }[runtime.mode] || "";
@@ -5790,7 +5803,9 @@
     runtime.expectedChapter = null;
     runtime.pushRegion = null;
     localStorage.setItem(SESSION_KEY, JSON.stringify({ mode: "idle", running: false, at: Date.now() }));
-    log(stopped ? `${stopped}已停止（点了「停止」）` : "自动任务已停止");
+    // 「点了「停止」」只该用在人来点的时候。助手自己收工（比如本地区通关）要把原因写在括号里，
+    // 否则日志看起来就像有人偷偷按了按钮 —— 用户 2026-12-07 就是被这句问住的。
+    log(stopped ? `${stopped}已停止（${reason || "点了「停止」"}）` : "自动任务已停止");
     renderStatus();
   }
 

@@ -756,10 +756,11 @@ test("finishing the dex collection reads differently from stopping it", () => {
 
   // 手动停止：写清楚停的是哪条线，且不能出现「完成」二字。
   const stop = template.slice(
-    template.indexOf("  function stopMode() {"),
+    template.indexOf('  function stopMode(reason = "") {'),
     template.indexOf("  async function copyTeam()"),
   );
-  assert.ok(stop.includes("已停止（点了「停止」）"), "a stop must name itself");
+  // 人点的停止才写「点了「停止」」；自动收工写自己的原因（见下一条用例）。
+  assert.ok(stop.includes('${reason || "点了「停止」"}'), "a stop must name itself");
   assert.ok(!stop.includes("完成"), "a stop must never read like a completion");
   for (const label of ["推图", "普通图鉴收集", "神兽收集", "协同收集"]) {
     assert.ok(stop.includes(label), `stop must be able to name ${label}`);
@@ -783,4 +784,18 @@ test("a daily raid page that will not open defers instead of killing the task", 
   const deferAt = block.indexOf("deferDailyRaidCheck(", catchAt);
   assert.ok(deferAt > catchAt, "and it must defer rather than throw");
   assert.ok(block.slice(catchAt).includes("return;"), "must return after deferring");
+});
+
+// 真机 2026-12-07：用户明确要求「过关后自动关闭推关功能，进入空闲就行」。
+// 所以这里既不能自动转收集，也不能把收工写成「点了「停止」」——那句话会让人以为有人按了按钮。
+test("finishing a region stops push mode and says why", () => {
+  const start = template.indexOf("    if (frontier === finalRegionChapter?.index && finalBadge && save.adv.badges?.includes(finalBadge)) {");
+  assert.ok(start > 0, "the region-complete branch must exist");
+  const block = template.slice(start, template.indexOf('    if (save.adv.chapter !== frontier && !runtime.busy) {', start));
+  assert.ok(block.includes('stopMode("本地区已通关")'), "it must stop push mode with an explicit reason");
+  assert.ok(!block.includes('startMode("collect")'), "the user asked for idle, not an automatic hand-over to collection");
+  // 收工原因必须能传进日志：只有人点的「停止」才写「点了「停止」」。
+  const stop = template.slice(template.indexOf("  function stopMode(reason = \"\") {"), template.indexOf("  async function copyTeam() {"));
+  assert.ok(stop.includes('function stopMode(reason = "")'), "stopMode must accept a reason");
+  assert.ok(stop.includes('reason || "点了「停止」"'), "an automatic stop must not claim a button was pressed");
 });

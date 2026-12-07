@@ -65,8 +65,10 @@ test("the older page yields to a newer live page", () => {
   assert.equal(h.sandbox.runtime.tabYield, "nzzzzzzzz");
   assert.ok(h.logs[0].message.includes("本页自动让路"), "the reason must be logged");
   assert.equal(h.notifies.length, 1, "the player must be told why it stopped");
-  // 心跳照写：让路页要一直证明自己活着，running 页才不会误判它还在。
-  assert.equal(JSON.parse(h.store.get(h.TAB_KEY)).id, "mzzzzzzzz");
+  // ★ 让路页**不许**写心跳。原来这里断言「照写」，结果两边每几秒互相覆盖：
+  // 持有页下一轮读到自己那份旧记录 → 判「对方不在了」→ 接管 → 让路页又读到它 → 再让路。
+  // 真机 2026-12-07 14:29~14:32 的「让路 / 接管」来回刷就是这条。
+  assert.equal(JSON.parse(h.store.get(h.TAB_KEY)).id, "nzzzzzzzz", "a yielded page must not overwrite the heartbeat");
 });
 
 test("the newer page ignores the older one", () => {
@@ -102,4 +104,16 @@ test("tick guards before doing anything else, and startMode refuses while yieldi
   const start = slice("  function startMode(mode) {", "    const compatibility = validateCompatibility();");
   assert.ok(start.includes("if (runtime.tabYield) {"), "a yielded page must refuse to start");
   assert.ok(!start.includes("runtime.mode = mode"), "refusing must happen before any state is touched");
+});
+
+// 真机 2026-12-07 14:29~14:32：用户「目前看就一个网页开着」，日志却每 6~10 秒刷一次
+// 「本页自动让路」↔「本页重新接管」。根因是让路页也写心跳，把持有页的记录盖成自己：
+// 持有页下一轮读到自己那份 → 判「对方不在了」→ 接管 → 让路页再读到它 → 再让路……
+test("a yielded page cannot ping-pong with the holder", () => {
+  const h = harness({ "pca.active-tab": JSON.stringify({ id: "nzzzzzzzz", at: Date.now() }) }, "mzzzzzzzz");
+  for (let round = 0; round < 8; round += 1) h.tabGuard();
+  assert.equal(JSON.parse(h.store.get(h.TAB_KEY)).id, "nzzzzzzzz", "the holder's heartbeat must survive");
+  assert.equal(h.logs.filter((entry) => entry.message.includes("本页自动让路")).length, 1, "yielding is announced once");
+  assert.equal(h.logs.filter((entry) => entry.message.includes("重新接管")).length, 0, "a yielding page must never claim the other is gone");
+  assert.equal(h.sandbox.runtime.tabYield, "nzzzzzzzz");
 });
