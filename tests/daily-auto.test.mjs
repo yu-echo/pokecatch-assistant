@@ -247,7 +247,10 @@ test("automation wires into the main loop and stays off by default", () => {
     template.indexOf("  function renderPanel("),
   );
   // 推图 / 收集在跑时仍然让路，但培育屋例外：蛋到点有硬时效，只点两下就切回来。
-  assert.ok(autoBlock.includes("const busyMode = runtime.mode !== \"idle\";"), "must not fight the push/collect tasks");
+  // 0.22.40 起「每日优先」也会让 busyMode 暂时失效：目标刚开跑、当天糖果 / 团体战 / 方块
+  // 还没做完时，先把屏幕让出来把每日跑完，再回去接着推。
+  assert.ok(autoBlock.includes('const busyMode = runtime.mode !== "idle" && !hold;'),
+    "daily-first suspends busy mode until the dailies are done");
   assert.ok(autoBlock.includes('return autoSkip(t("autoSkipBusy"));'), "busy mode must still skip everything else");
   assert.ok(autoBlock.indexOf("busyMode") < autoBlock.indexOf("autoSkipBusy"), "the pension exception must sit inside the busy branch");
   // 每个功能各有冷却线，谁也不堵谁
@@ -691,7 +694,9 @@ test("the underground keeps levelling the team while the story is pushing", () =
   const start = template.indexOf("  async function manageDailyAuto(");
   const block = template.slice(start, template.indexOf("    // 只在真打起来的时候让路"));
 
-  assert.ok(block.includes("const busyMode = runtime.mode !== \"idle\";"));
+  // 每日优先挡着的时候 busyMode 要失效（否则糖果 / 团体战 / 方块永远轮不到）。
+  assert.ok(block.includes('const busyMode = runtime.mode !== "idle" && !hold;'),
+    "the daily-first hold must be able to suspend busy mode");
   // 推图期间必须放行地下通道（派单 / 收菜 / 买槽位）。
   assert.ok(block.includes('autoRun("underground"'), "the XP source must not be blocked while pushing");
   // 但仍然只在"有得干"时才切页面，别每 tick 都往地下跑一趟。

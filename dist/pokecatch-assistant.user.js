@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.39
+// @version      0.22.40
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.39";
+  const VERSION = "0.22.40";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -119,6 +119,8 @@
       dailyOff: "未开启", dailyUgLocked: "还没解锁", dailyCandyTodo: "今天还没跑", dailyBlocTodo: "今天还没打",
       dailyCandyRunning: "进行中，会接着点继续挑战", dailyCandySkipped: "连续没认出状态，今天跳过",
       dailyCandyWaitingBusy: "等推图 / 收集停下来就跑",
+      dailyHoldQueued: "每日优先，下一个就跑它",
+      dailyHoldWaiting: "先做完今天的每日任务，再接着目标",
       autoUnderground: "自动远征", autoUndergroundOn: "每天自动派出并领取",
       ugAutoFloor: "起点层", ugAutoFloorMax: "最高解锁", ugAutoGeodes: "顺带把晶洞全开",
       ugAutoBuySlot: "碎片够就买一个远征槽位",
@@ -247,6 +249,8 @@
       dailyOff: "off", dailyUgLocked: "locked", dailyCandyTodo: "not run yet", dailyBlocTodo: "not fought yet",
       dailyCandyRunning: "in progress, will keep resuming", dailyCandySkipped: "unrecognised, skipped today",
       dailyCandyWaitingBusy: "runs once push/collect stops",
+      dailyHoldQueued: "dailies first, this one is next",
+      dailyHoldWaiting: "finishing today's dailies before the main task",
       autoUnderground: "Auto expeditions", autoUndergroundOn: "Send and collect every day",
       ugAutoFloor: "Start floor", ugAutoFloorMax: "Deepest unlocked", ugAutoGeodes: "Crack every geode too",
       ugAutoBuySlot: "Buy one extra bay when shards allow",
@@ -444,6 +448,14 @@
     pensionBlockedKind: "",
     autoFails: {},
     autoSkip: "",
+    // 每日优先：糖果 / 团体战 / 方块没做完之前先挡住推图 / 收集（见 dailyHoldTick）。
+    dailyHold: false,
+    dailyHoldFrom: 0,
+    dailyHoldLeft: [],
+    dailyHoldBattleAt: 0,
+    dailyHoldRetries: 0,
+    dailyHoldBypassAt: 0,
+    dailyHoldBypassDay: "",
     target: null,
     targetPlan: null,
     expectedChapter: null,
@@ -5700,6 +5712,13 @@
         return;
       }
       runtime.sideNote = "";
+      // 每日优先期间目标让开：糖果挑战 / 团体战 / 方块页和推图用的是同一块屏幕，
+      // 而且推图只要还在推进，`adv.battle` 就几乎恒为真，糖果连按钮都点不了。
+      // 这里连"漂到别的页面就切回去"也一并跳过 —— 那个切回会把我们刚打开的每日页面拽走。
+      if (runtime.dailyHold) {
+        renderStatus();
+        return;
+      }
       // 存档说有战斗/进度等着继续，人却停在团体战、队伍、图鉴这些页面 —— 先切回去。
       // 排在下面那个早退之前：早退只看存档，会把它当成"正在打"，一卡就是一辈子。
       // 存档里没写 battle/pending 也可能漂丢（游戏反复回血时 zone.id 一直在变，
@@ -7384,22 +7403,25 @@
 
     // 糖果：一天一趟，中途停下要接着点「继续挑战」。
     // 完成判据看存档（`candy.played` = 开跑那天、`run` 为空），不再依赖"我们有没有去看过页面"。
-    // 推图 / 收集在跑时糖果是**让路**的（见 manageDailyAuto 的 busyMode 分支）——
+    // 推图 / 收集在跑、又不是"每日优先"挡着的时候，糖果是让路的 ——
     // 真机 2026-12-05：用户问「为啥糖果没跑」，面板却只写「今天还没跑」，谁也不解释原因。
-    // 这里把让路这件事直接写在那一行上，别让人对着「还没跑」干等。
+    // 0.22.40 起脚本一启动就先做每日（见 dailyHoldTick），那种情况下这一行改说「每日优先」。
     const candyDone = candyDoneToday(save) || settings.candyPlayedDay === day || settings.candySkipDay === day;
-    const candyBusy = runtime.mode !== "idle";
+    const candyBusy = runtime.mode !== "idle" && !runtime.dailyHold;
     add("candy", t("dailyCandy"), "autoCandy", candyDone,
       t("dailyCandyOk"),
       settings.candySkipDay === day
         ? t("dailyCandySkipped")
         : (save?.candy?.run
           ? t("dailyCandyRunning")
-          : (candyBusy ? t("dailyCandyWaitingBusy") : t("dailyCandyTodo"))));
+          : (candyBusy ? t("dailyCandyWaitingBusy") : (runtime.dailyHold ? t("dailyHoldQueued") : t("dailyCandyTodo")))));
 
     // 方块要打通合众才会出现在团体战首页；解锁前那条线整天不出现，清单里如实标「未解锁」。
     add("bloc", t("dailyBloc"), "autoBloc", settings.blocRunDay === day,
-      t("dailyBlocOk"), settings.blocLockedDay === day ? t("blocLocked") : t("dailyBlocTodo"));
+      t("dailyBlocOk"),
+      settings.blocLockedDay === day
+        ? t("blocLocked")
+        : (runtime.dailyHold && settings.blocRunDay !== day ? t("dailyHoldQueued") : t("dailyBlocTodo")));
 
     let ugDone = false;
     let ugUnlocked = false;
@@ -8174,6 +8196,111 @@
     return false;
   }
 
+  // ── 每日优先：糖果 / 团体战 / 方块 挡在推图·收集前面 ─────────────────────
+  // 用户原话：「每日糖果工厂，每日团体站，每日宝可方块都要优先跑，脚本启动的，
+  // 优先完成这些每日再执行目标比如推图，收集等等」。
+  // 0.22.40 之前这三件只排在 idle 分支里，`busyMode` 分支只放行培育屋和地下 ——
+  // 一旦推图在跑，它们整天都轮不到，清单还替这句打圆场写「等推图 / 收集停下来就跑」。
+  //
+  // 为什么不能"插队"、只能"挡住目标"：推图期间 `adv.battle` 几乎恒为真（2026-12-05 实测，
+  // 500ms 一次连采 60 次 100% 为真），而糖果工厂自己在 `adv.battle` 为真时一步都不肯动 ——
+  // 插队也只是站在旁边干等。所以真正要做的是让目标先停手：推图停手 → 这一场自然打完 →
+  // `adv.battle` 归零 → 每日照 idle 那套顺序跑完 → 再接着推图。
+  //
+  // 只在"开始跑目标"那一瞬间挡（startMode 之后第一个 tick 就挡上），不中途抢屏。
+  // 三个安全阀：① 挡满一小时还没做完就放行；② 战斗五分钟都停不下来就放行；
+  // ③ 每天最多重试 3 次，之后当天不再挡。每次放行都写明原因，面板上不留哑谜。
+  const DAILY_HOLD_LIMIT = 60 * 60_000;
+  const DAILY_BATTLE_LIMIT = 5 * 60_000;
+  const DAILY_HOLD_RETRIES = 3;
+
+  function modeLabelOf(mode) {
+    return { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集" }[mode] || "目标";
+  }
+
+  function dailyLabelOf(key) {
+    return { candy: t("dailyCandy"), raid: t("dailyRaid"), bloc: t("dailyBloc") }[key] || key;
+  }
+
+  // 今天还没处理掉的每日项。已完成 / 已跳过 / 未解锁的都不算挡路。
+  // 糖果"跑着"（存档里 run 还在）照样算没做完 —— 那趟挑战占的就是冒险屏，推图也跑不动。
+  function dailyTodoToday(save) {
+    const day = ugParisDay();
+    const left = [];
+    if (settings.autoCandy && !candyDoneToday(save) && settings.candyPlayedDay !== day && settings.candySkipDay !== day) left.push("candy");
+    // 团体战入口不可用时会进五分钟退避（deferDailyRaidCheck）—— 退避期间别挡，先推图。
+    if (settings.prioritizeDailyRaid && settings.raidDoneDay !== day && !(Number(runtime.dailyRaidRetryAt) > Date.now())) left.push("raid");
+    if (settings.autoBloc && settings.blocRunDay !== day && settings.blocSkipDay !== day && settings.blocLockedDay !== day) left.push("bloc");
+    return left;
+  }
+
+  function releaseDailyHold({ reason = "", level = "info", bypassDay = false, retryAfter = 0 } = {}) {
+    const day = ugParisDay();
+    runtime.dailyHold = false;
+    runtime.dailyHoldLeft = [];
+    runtime.dailyHoldBattleAt = 0;
+    if (bypassDay) runtime.dailyHoldBypassDay = day;
+    if (retryAfter) {
+      runtime.dailyHoldRetries = (Number(runtime.dailyHoldRetries) || 0) + 1;
+      if (runtime.dailyHoldRetries >= DAILY_HOLD_RETRIES) runtime.dailyHoldBypassDay = day;
+      else runtime.dailyHoldBypassAt = Date.now() + retryAfter;
+    }
+    if (reason) log(reason, level);
+    renderStatus();
+  }
+
+  // 每个 tick 问一次：现在要不要先把每日做完？返回 true = 目标这一 tick 让开。
+  function dailyHoldTick(save) {
+    const day = ugParisDay();
+    const left = dailyTodoToday(save);
+    const now = Date.now();
+    const label = () => left.map(dailyLabelOf).join(" / ");
+    if (!runtime.dailyHold) {
+      runtime.dailyHoldLeft = left;
+      if (runtime.mode === "idle" || runtime.paused || runtime.error || runtime.tabYield) return false;
+      if (runtime.dailyHoldBypassDay === day) return false;
+      if (Number(runtime.dailyHoldBypassAt) > now) return false;
+      if (!left.length) return false;
+      runtime.dailyHold = true;
+      runtime.dailyHoldFrom = now;
+      runtime.dailyHoldBattleAt = 0;
+      log(`今天的每日任务先做完（${label()}），跑完再接着${modeLabelOf(runtime.mode)}`, "info");
+      runtime.autoSkip = t("dailyHoldWaiting");
+      renderStatus();
+      return true;
+    }
+    if (!left.length) {
+      releaseDailyHold({ reason: `今天的每日任务都处理完了，接着${modeLabelOf(runtime.mode)}` });
+      return false;
+    }
+    runtime.dailyHoldLeft = left;
+    if (now - runtime.dailyHoldFrom > DAILY_HOLD_LIMIT) {
+      releaseDailyHold({
+        reason: `每日任务拖了一个小时还没做完（${label()}），先回去${modeLabelOf(runtime.mode)}，剩下的等目标停下来再补`,
+        level: "error",
+        bypassDay: true,
+      });
+      return false;
+    }
+    // 推图停手之后这一场就该自然结束。五分钟还在打，说明游戏自己在连场 ——
+    // 再挡下去等于把推图冻死，让开，20 分钟后再试。
+    if (save?.adv?.battle) {
+      if (!runtime.dailyHoldBattleAt) runtime.dailyHoldBattleAt = now;
+      else if (now - runtime.dailyHoldBattleAt > DAILY_BATTLE_LIMIT) {
+        releaseDailyHold({
+          reason: `战斗一直不停（${label()} 插不进去），先接着${modeLabelOf(runtime.mode)}，20 分钟后再试`,
+          level: "error",
+          retryAfter: 20 * 60_000,
+        });
+        return false;
+      }
+    } else {
+      runtime.dailyHoldBattleAt = 0;
+    }
+    runtime.autoSkip = t("dailyHoldWaiting");
+    return true;
+  }
+
   async function manageDailyAuto(save) {
     const pensionOn = Boolean(settings.autoPension && save?.pension);
     // 孵化单独算一条：即使「培育屋自动」关着，到点的蛋也要孵（见 pensionAutoPlan 里的注释）。
@@ -8189,7 +8316,11 @@
     //  - 地下通道：它是练级的主要来源。队伍打不过时唯一的出路就是靠它喂经验，
     //    等级一变 pushTick 就会重算阵容 —— 挡掉它等于永远没有翻盘的机会。
     // 让路条件见下面那条注释：只有 `pending` 和弹窗，不包括 `adv.battle`。
-    const busyMode = runtime.mode !== "idle";
+    //
+    // 每日优先（0.22.40）：目标刚开跑、当天的糖果 / 团体战 / 方块还没做完时，
+    // 这一路先不算"忙"——把屏幕让出来按 idle 那套顺序跑每日，跑完再回去接着推。
+    const hold = dailyHoldTick(save);
+    const busyMode = runtime.mode !== "idle" && !hold;
     if (busyMode) {
       // 推图时**不能**拿 `adv.battle` 当让路判据。实测 2026-12-05 08:41：每 500ms 读一次存档、
       // 连采 60 次，`adv.battle` 100% 为真 —— 战斗一场接一场，中间没有空档。于是这一句等于
@@ -8232,6 +8363,14 @@
     if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
 
     const now = Date.now();
+    // 糖果挑战正在冒险页里跑（存档里 run 还在）：本页什么都不用点，等这一趟自己跑完。
+    // 这里必须先拦一道 —— candyAutoTick 认出 "watching" 时返回 false，会被 autoRun
+    // 记成"没认出页面状态"，三个 tick 就把当天跳过了。每日优先上线之后糖果会常态在跑，
+    // 这条不拦住，用户看到的就是「糖果跑着跑着被标成今天跳过」。
+    if (candyOn && save?.candy?.run) {
+      autoNote("candy", t("dailyCandyRunning"));
+      return true;
+    }
     // ① 培育屋先走：蛋到点了是最有时效的一件事。
     // 主动切页面只为了「蛋到点」和「靛莓果能翻盘」这两种有硬收益的事；
     // 单纯喂普通果不主动切页（进去时顺手喂），否则会变成每分把钟就往培育屋跑一趟。

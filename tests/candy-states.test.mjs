@@ -69,7 +69,8 @@ test("the daily checklist reads candy completion from the save", () => {
   assert.ok(checklist.includes('save?.candy?.run\n          ? t("dailyCandyRunning")'), "running comes from the save");
   // 推图 / 收集在跑时糖果是让路的：那一行必须自己说出原因，
   // 不能只写「今天还没跑」让人干等（真机 2026-12-05 用户就是被这句骗了）。
-  assert.ok(checklist.includes('const candyBusy = runtime.mode !== "idle";'), "the checklist knows when auto tasks are busy");
+  // 0.22.40 起脚本一启动就先做每日，那时候不算让路 —— 所以要排除 dailyHold。
+  assert.ok(checklist.includes('const candyBusy = runtime.mode !== "idle" && !runtime.dailyHold;'), "the checklist knows when auto tasks are busy");
   assert.ok(checklist.includes('candyBusy ? t("dailyCandyWaitingBusy")'), "and says why candy is waiting");
   // 进行中 / 跳过 / 让路中 / 待办 四种文案都要有中文和英文。
   for (const key of ["dailyCandyRunning", "dailyCandySkipped", "dailyCandyWaitingBusy"]) {

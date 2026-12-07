@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const template = fs.readFileSync(path.join(root, "src/template.user.js"), "utf8");
+
+function block(startMarker, endMarker) {
+  const start = template.indexOf(startMarker);
+  assert.ok(start > 0, `${startMarker} not found`);
+  const end = template.indexOf(endMarker, start + 1);
+  assert.ok(end > start, `${endMarker} not found after ${startMarker}`);
+  return template.slice(start, end);
+}
+
+const DAY = "2026-12-07";
+const SOURCE = block("  async function blocAutoTick() {", "  function ugBayNodes() {");
+
+// 宝可方块只有三种按钮状态，而且互斥：
+//   今天已打 → 一个 .mp-go[disabled]，data-bb-go 和 data-bb-team 都不在
+//   还没配队 → 只有 data-bb-team
+//   配好队   → 只有 data-bb-go
+// 用户说已经解锁了，所以这条线现在真的会开跑 —— 用一份假 DOM 把每种状态都走一遍。
+function loadBloc(world = {}) {
+  const clicks = [];
+  const notes = {};
+  const logs = [];
+  const settings = { autoBloc: true, blocRunDay: "", blocSkipDay: "", blocLockedDay: "", ...(world.settings || {}) };
+  const save = world.save || { adv: {} };
+
+  const rootNode = {
+    querySelector: (selector) => {
+      if (selector === "[data-bb-go]") return world.go ?? null;
+      if (selector === "[data-bb-team]") return world.teamButton ?? null;
+      if (selector === ".mp-go") return world.doneButton ?? null;
+      return null;
+    },
+  };
+
+  const source = `
+    const BLOC = { root: "#bloc-root", tab: '[data-raid-page="bloc"]', team: "[data-bb-team]", go: "[data-bb-go]" };
+    const EVT_PICK = "#evt-pick";
+    const runtime = {};
+    const ugParisDay = () => "${DAY}";
+    const t = (key) => key;
+    const log = (message) => logs.push(message);
+    const readSave = () => (${JSON.stringify(save)});
+    const saveSettings = () => {};
+    const sleep = async () => {};
+    const autoNote = (key, text) => { notes[key] = text; };
+    const autoSkip = (reason) => { notes.skip = reason; return false; };
+    const pacedClick = async (element, label) => { clicks.push(label); return true; };
+    // 测试里 waitFor 只求值一次：null 就当超时。真实页面靠轮询，这里要的是分支判断。
+    const waitFor = async (probe) => {
+      const value = probe();
+      if (value == null) throw new Error("timeout");
+      return value;
+    };
+    const gotoRaidPage = async () => (${world.entry === false ? "null" : "rootNode"});
+    const evtPickOpen = () => (${world.pickOpen === false ? "null" : "{}"});
+    const evtPickClose = () => (${world.close === false ? "null" : "closeButton"});
+    const document = {
+      querySelector: (selector) => {
+        const table = {
+          "#bloc-root": ${world.entry === false ? "null" : "rootNode"},
+          "#bloc-root [data-bb-go]": ${world.afterGo ? "afterGo" : "null"},
+          "#evt-pick #evt-opt": ${world.optimize ? "optimize" : "null"},
+        };
+        return table[selector] ?? null;
+      },
+    };
+    ${SOURCE}
+    return blocAutoTick;
+  `;
+
+  const factory = new Function("rootNode", "afterGo", "optimize", "closeButton", "clicks", "notes", "logs", "settings", source);
+  const tick = factory(rootNode, world.afterGo ?? null, world.optimize ?? null, { close: true }, clicks, notes, logs, settings);
+  return { tick, clicks, notes, logs, settings };
+}
+
+test("a finished day is read from the disabled button, not from a missing attack button", async () => {
+  const api = loadBloc({ doneButton: { disabled: true } });
+  assert.equal(await api.tick(), false);
+  assert.equal(api.settings.blocRunDay, DAY, "the disabled .mp-go means today is done");
+  assert.equal(api.clicks.length, 0, "and nothing gets clicked");
+  assert.equal(api.notes.skip, "autoSkipBloc");
+});
+
+test("a team button means the team was never set — that is not 'already done'", async () => {
+  const api = loadBloc({ teamButton: { disabled: false }, afterGo: { disabled: false } });
+  await api.tick();
+  assert.deepEqual(api.clicks, ["打开方块队伍", "关闭队伍面板", "攻击"], "the team had to be built first");
+  assert.equal(api.settings.blocRunDay, DAY, "and the day is only marked once the attack went out");
+});
+
+test("an attack button that is already there is clicked straight away", async () => {
+  const api = loadBloc({ go: { disabled: false } });
+  assert.equal(await api.tick(), true);
+  assert.deepEqual(api.clicks, ["攻击"]);
+  assert.equal(api.settings.blocRunDay, DAY);
+  assert.equal(api.notes.bloc, "已有队伍，直接攻击");
+});
+
+test("a disabled attack button means the attack is already running", async () => {
+  const api = loadBloc({ go: { disabled: true } });
+  assert.equal(await api.tick(), true);
+  assert.equal(api.clicks.length, 0, "do not click a button the game disabled");
+  assert.equal(api.settings.blocRunDay, DAY, "the day is recorded so it is not retried in a loop");
+  assert.equal(api.notes.bloc, "今日攻击进行中");
+});
+
+test("the game's own optimise button is used when a boss is rendered", async () => {
+  const api = loadBloc({ teamButton: { disabled: false }, optimize: { id: "evt-opt" }, afterGo: { disabled: false } });
+  assert.equal(await api.tick(), true);
+  assert.deepEqual(api.clicks, ["打开方块队伍", "游戏优化配队", "关闭队伍面板", "攻击"]);
+  assert.equal(api.notes.bloc, "用游戏优化配队并攻击");
+  assert.equal(api.settings.blocRunDay, DAY);
+});
+
+test("without a boss the team is closed and the attack still goes out", async () => {
+  const api = loadBloc({ teamButton: { disabled: false }, afterGo: { disabled: false } });
+  await api.tick();
+  assert.deepEqual(api.clicks, ["打开方块队伍", "关闭队伍面板", "攻击"]);
+  assert.equal(api.notes.bloc, "配队并攻击");
+});
+
+test("an unlocked-but-unreachable page is recorded, not retried every tick", async () => {
+  const api = loadBloc({ entry: false });
+  assert.equal(await api.tick(), false);
+  assert.equal(api.settings.blocLockedDay, DAY, "no entrance = not unlocked today");
+  assert.equal(api.clicks.length, 0);
+  assert.equal(api.settings.blocRunDay, "", "and it must not pretend the attack was done");
+});
+
+test("a page that renders no button at all fails loudly instead of silently", async () => {
+  const api = loadBloc({});
+  await assert.rejects(() => api.tick(), /宝可方块页没渲染出按钮/);
+  assert.equal(api.settings.blocRunDay, "", "a half-rendered page must not be recorded as done");
+});
+
+test("a running battle short-circuits before the page is touched", async () => {
+  const api = loadBloc({ go: { disabled: false }, save: { adv: { battle: true } } });
+  assert.equal(await api.tick(), false);
+  assert.equal(api.clicks.length, 0, "never poke the raid page mid-battle");
+  assert.equal(api.settings.blocRunDay, "", "and nothing is recorded");
+  assert.equal(api.settings.blocLockedDay, "", "a battle must not be mistaken for a locked page");
+});
+
+test("a day that is already handled is not touched again", async () => {
+  const done = loadBloc({ go: { disabled: false }, settings: { blocRunDay: DAY } });
+  assert.equal(await done.tick(), false);
+  assert.equal(done.clicks.length, 0, "already attacked today");
+
+  const skipped = loadBloc({ go: { disabled: false }, settings: { blocSkipDay: DAY } });
+  assert.equal(await skipped.tick(), false);
+  assert.equal(skipped.clicks.length, 0, "given up for today");
+
+  // 「未解锁」的闸门不在本函数里，在调度那边 —— 少一道就会天天往团体战页跑一趟。
+  const manage = template.slice(template.indexOf("  async function manageDailyAuto(save) {"), template.indexOf("  function renderDailyList()"));
+  assert.ok(manage.includes("settings.blocLockedDay !== ugParisDay()"), "a locked day must not even be scheduled");
+});
