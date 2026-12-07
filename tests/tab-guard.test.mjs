@@ -20,7 +20,7 @@ function slice(startMarker, endMarker) {
 // 连心跳键和本页 id 一起切出来（TAB_ID 是 const，测试里把它换成固定值，才能造两页相撞）。
 const body = slice("  const TAB_KEY = \"pca.active-tab\";", "  async function tick() {");
 
-function harness(initial, tabId) {
+function harness(initial, tabId, runtimeInit) {
   const store = new Map(Object.entries(initial || {}));
   const logs = [];
   const notifies = [];
@@ -34,7 +34,8 @@ function harness(initial, tabId) {
     String,
     Number,
     Boolean,
-    runtime: {},
+    runtime: runtimeInit || {},
+    settings: { multiTabGuard: true },
     VERSION: "0.22.33",
     log: (message, level) => logs.push({ message, level }),
     notifyUser: (title) => notifies.push(title),
@@ -116,4 +117,24 @@ test("a yielded page cannot ping-pong with the holder", () => {
   assert.equal(h.logs.filter((entry) => entry.message.includes("本页自动让路")).length, 1, "yielding is announced once");
   assert.equal(h.logs.filter((entry) => entry.message.includes("重新接管")).length, 0, "a yielding page must never claim the other is gone");
   assert.equal(h.sandbox.runtime.tabYield, "nzzzzzzzz");
+});
+
+// 真机 2026-12-07 16:31：用户「我确认就一个标签」「不要这个第二个脚本的节流功能」。
+// 只有一个标签页时，多页互斥读到的任何东西都只会被误判成「另一个页面」，
+// 代价是任务被反复暂停、日志每几分钟刷一次。所以默认关：只写心跳，不读、不让路、不暂停。
+test("multi-tab guarding is off by default and then never yields", () => {
+  const h = harness({ "pca.active-tab": JSON.stringify({ id: "nzzzzzzzz", at: Date.now() }) }, "mzzzzzzzz");
+  h.sandbox.settings.multiTabGuard = false;
+  h.sandbox.runtime.mode = "push";
+  for (let round = 0; round < 5; round += 1) h.tabGuard();
+  assert.equal(h.sandbox.runtime.tabYield, null, "a disabled guard must never yield");
+  assert.equal(h.sandbox.runtime.paused, undefined, "and must never pause the task");
+  assert.equal(h.logs.length, 0, "and must stay quiet");
+  // 心跳照写：这是给「真要开两个页面时」的人留的诊断线索。
+  assert.equal(JSON.parse(h.store.get(h.TAB_KEY)).id, "mzzzzzzzz");
+});
+
+test("the guard is opt-in through settings", () => {
+  assert.ok(source.includes("multiTabGuard: false"), "the default must be off");
+  assert.ok(source.includes("if (!settings.multiTabGuard)"), "the switch must gate the whole check");
 });

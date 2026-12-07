@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.38
+// @version      0.22.39
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.38";
+  const VERSION = "0.22.39";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -169,6 +169,7 @@
       autoReloadTitle: "更新与回场",
       autoReloadUpdate: "游戏更新后自动刷新并继续",
       autoResume: "刷新后自动接着跑原来的任务",
+      multiTabGuard: "多页互斥（同一份存档开两个游戏页时，旧的那页自动让路）",
       autoReloadNote: "换包时刷新一次页面，标题页自动点「继续」（登录态还在，等于自动登录），再关掉「欢迎回来」窗口。遇到战斗会等这场打完；一分钟内只刷一次，防止缓存把旧包发回来时来回刷。",
       autoTapFx: "自动跳过孵化等全屏过场",
       autoTapFxNote: "孵化、实验室链接、团体战抽签、礼物、徽章、晶洞这些铺满屏幕的过场，底部写着「点击继续」。原本会一直停在那里等你去点——现在会自动点掉。有游戏自带的「跳过」时先按「跳过」，一次快进完整段。",
@@ -296,6 +297,7 @@
       autoReloadTitle: "Updates & relaunch",
       autoReloadUpdate: "Reload and resume when the game ships a new build",
       autoResume: "Resume the previous task after a reload",
+      multiTabGuard: "Tab guard (when two game tabs share one save, let the older one step aside)",
       autoReloadNote: "Reloads once when the build changes, clicks Continue on the title screen (the session is still there, so this is effectively an auto sign-in) and closes the Welcome back window. It waits for the current battle to end, and reloads at most once a minute so a cached old bundle cannot cause a loop.",
       autoTapFx: "Auto-skip hatching and other full-screen cutscenes",
       autoTapFxNote: "Hatching, lab links, the daily raid draw, gifts, badges and geodes all end on a full-screen layer that says \"Tap to continue\" and waits for you. They are now clicked automatically. When the game offers its own Skip button, that is used first so the whole sequence fast-forwards in one go.",
@@ -361,6 +363,8 @@
     collapsed: true,
     autoReloadUpdate: true,
     autoResume: true,
+    // 多页互斥默认关：只有一个标签页时这套判定只会误伤（见 tabGuard 的注释）。
+    multiTabGuard: false,
     autoTapFx: true,
     gameBuild: "",
     language: "auto",
@@ -5499,34 +5503,41 @@
     }
   }
 
-  // ── 多标签页互斥 ─────────────────────────────────────────────────────
+  // ── 多标签页互斥（默认关）─────────────────────────────────────────────
   // 两个游戏页共用同一个 origin 的 localStorage 和同一份云存档：两边的游戏主循环
-  // 会互相覆盖 lastTick / 队伍 / 进度，助手也各点各的。
-  // 真机 2026-12-05 11:0x：内置浏览器里留了个旧页（0.22.29）在跑，队伍被反复改回去，
-  // 用户的原话是「好像两个脚本打架了」。所以各自写心跳，**id 大（后打开的那页）胜出**，
-  // 另一页自己让路；心跳超过 9 秒没更新就当那页已经关了，能重新接管。
+  // 会互相覆盖 lastTick / 队伍 / 进度，助手也各点各的。所以原本做了「各自写心跳、
+  // id 大的胜出、另一页让路」。
+  //
+  // 但真机 2026-12-07 证明这套在**只有一个标签页**时也会自己打起来（残留心跳 / 被浏览器
+  // 节流的后台页都会让它误判），代价是任务被反复暂停、日志每 5 分钟刷一次「让路 / 接管」。
+  // 用户的话：「我确认就一个标签」「不要这个第二个脚本的节流功能」。
+  // 所以改成默认关：只写心跳不读心跳，任何情况下都不暂停、不让路。真要开两个页面时再手动打开。
   const TAB_KEY = "pca.active-tab";
   const TAB_ID = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
   function tabGuard() {
     const now = Date.now();
+    if (!settings.multiTabGuard) {
+      // 关着的时候连读都不读 —— 读出来的任何东西都只会被误判成「另一个页面」。
+      runtime.tabYield = null;
+      try {
+        localStorage.setItem(TAB_KEY, JSON.stringify({ id: TAB_ID, at: now, version: VERSION, mode: runtime.mode }));
+      } catch { /* 隐身模式可能写不进去，忽略 */ }
+      return;
+    }
     let other = null;
     try { other = JSON.parse(localStorage.getItem(TAB_KEY) || "null"); } catch { other = null; }
-    const alive = Boolean(other && other.id && other.id !== TAB_ID && now - Number(other.at || 0) < 9000);
+    const otherAge = other ? now - Number(other.at || 0) : Infinity;
+    const alive = Boolean(other && other.id && other.id !== TAB_ID && otherAge < 9000);
     if (alive && String(other.id) > TAB_ID) {
       if (runtime.tabYield !== other.id) {
         runtime.tabYield = other.id;
-        log("另一个游戏页也在跑同一份存档（两页一起跑会互相覆盖进度和队伍），本页自动让路", "error");
+        log(`另一个游戏页也在跑同一份存档（${String(other.id).slice(0, 6)} · v${other.version || "?"} · ${Math.round(otherAge / 1000)} 秒前还有心跳），本页自动让路`, "error");
         notifyUser("检测到另一个游戏页", "同一份存档被两个页面同时推进，本页已自动暂停。关掉其中一个页面即可恢复。");
         if (runtime.mode !== "idle") runtime.paused = true;
         renderStatus();
       }
-      // ★ 让路期间**不写心跳**。原来这里照写，等于把自己 id 盖在对方的记录上：
-      // 对方下一轮可能读到自己那份旧记录 → 判「另一页已经不在了」→ 重新接管并再写一次
-      // → 本页又读到它、又让路…… 两边每几秒来回刷一次「让路 / 接管」。
-      // 真机 2026-12-07 14:29:58 / 14:30:08 / 14:32:09 / 14:32:15 那四条日志就是这条循环，
-      // 而用户当时其实**只开着一个网页**（多出来的那份是同一页里的第二个实例）。
-      // 让路页只读不写，持有页才能稳定地续命；持有页真关了，心跳 9 秒过期，这里自然接管。
+      // 让路期间**不写心跳**：写了会把自己 id 盖在对方记录上，两边就会来回刷「让路 / 接管」。
       return;
     }
     if (runtime.tabYield) {
@@ -8368,6 +8379,7 @@
           <div class="pca-card"><h4>${t("autoReloadTitle")}</h4>
             <label class="pca-row"><input type="checkbox" data-setting="autoReloadUpdate" ${settings.autoReloadUpdate ? "checked" : ""}>${t("autoReloadUpdate")}</label>
             <label class="pca-row"><input type="checkbox" data-setting="autoResume" ${settings.autoResume ? "checked" : ""}>${t("autoResume")}</label>
+            <label class="pca-row"><input type="checkbox" data-setting="multiTabGuard" ${settings.multiTabGuard ? "checked" : ""}>${t("multiTabGuard")}</label>
             <div class="pca-note">${t("autoReloadNote")}</div>
             <label class="pca-row"><input type="checkbox" data-setting="autoTapFx" ${settings.autoTapFx ? "checked" : ""}>${t("autoTapFx")}</label>
             <div class="pca-note">${t("autoTapFxNote")}</div></div>
