@@ -7,7 +7,7 @@
 面向 [Poke'Catch](https://pokecatch-online.netlify.app/) 的中英双语 Tampermonkey 助手
 
 <p>
-  <a href="CHANGELOG.md"><img alt="Version 261208.4" src="https://img.shields.io/badge/version-261208.4-blue"></a>
+  <a href="CHANGELOG.md"><img alt="Version 261208.5" src="https://img.shields.io/badge/version-261208.5-blue"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Tampermonkey userscript" src="https://img.shields.io/badge/Tampermonkey-userscript-00485b?logo=tampermonkey">
   <img alt="Simplified Chinese and English" src="https://img.shields.io/badge/UI-简体中文%20%7C%20English-7c3aed">
@@ -31,7 +31,7 @@
 > [!NOTE]
 > **本仓库是 `stdAri/pokecatch-assistant` 的独立分支**，不是上游官方发布。上游停在 v0.17.4（2026-11-21 后无提交），
 > 数据基线早就对不上线上游戏，**装上游版会直接跑不动**。
-> 这里已经独立演进到 `261208.4`：跟到线上当前构建、支持卡洛斯地区、侧栏折叠入口修复、诊断页瘦身、存档导出与图鉴进度。
+> 这里已经独立演进到 `261208.5`：跟到线上当前构建、支持卡洛斯地区、侧栏折叠入口修复、诊断页瘦身、存档导出与图鉴进度。
 > 代码里没有任何保活/心跳/联网逻辑，原作者与许可（MIT）见 `LICENSE`。
 
 ---
@@ -179,12 +179,24 @@ npm run dev
 
 开发版名称以 `Dev:` 开头，并使用独立命名空间。开发时关闭稳定版；日常游玩时关闭开发版，避免两个脚本同时控制游戏。正式安装包由 `npm run build` 生成到 `dist/pokecatch-assistant.user.js`。
 
-自动测试覆盖数据构建、跨地区切章、图鉴队列、天气条件、实时神兽状态、团体战优先与配队、第五队拖拽、果子续用、界面状态及只读存档边界。
+游戏换包之后先做两件事 —— 抓包、核对锚点：
+
+```bash
+# ① 把线上包抓一份（app / css / lang / boot），落到 .cache/live/
+node scripts/snapshot-build.mjs             # 加上 --push 就同步进私有快照仓
+# ② 核对脚本依赖的页面锚点在新包里还在不在（js + css 一起找）
+node scripts/audit-compat.mjs .cache/live/app.<构建号>.js
+```
+
+游戏前端包不入本仓：那是第三方的压缩产物（主包 4.1 MB），公开仓里成堆转发既占体积也容易惹麻烦。
+原始快照存在私有仓 [yu-echo/pokecatch-builds](https://github.com/yu-echo/pokecatch-builds)，
+每份构建一个目录，带 `META.json`（sha256 + 关键计数），主仓这边只留哈希与计数。
+
+自动测试覆盖数据构建、跨地区切章、图鉴队列、天气条件、实时神兽状态、团体战优先与配队、第五队拖拽、果子续用、界面状态、只读存档边界与图鉴进度分桶。
 
 ### 💬 反馈
 
 - 用着有问题欢迎提 issue：[提一个 issue](https://github.com/yu-echo/pokecatch-assistant/issues/new)
-- [🎮 Poke'Catch Discord](https://discord.gg/PZfZw2n3Vr)
 
 出问题时先点诊断页的「复制诊断」，连同那行灰字里的游戏包 / 数据包版本一起贴出来。不要上传存档或令牌。更多说明参见 [SECURITY.md](SECURITY.md) 和 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
@@ -265,7 +277,6 @@ Use `npm run dev` for the separate `Dev:` userscript. Keep the stable and develo
 ### 💬 Feedback
 
 - [Open an issue](https://github.com/yu-echo/pokecatch-assistant/issues/new)
-- [🎮 Poke'Catch Discord](https://discord.gg/PZfZw2n3Vr)
 
 When reporting, hit **Copy diagnostics** and include the grey game-build / data-build line. Never paste your save or tokens. See [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 

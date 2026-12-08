@@ -14,8 +14,9 @@ export function extractPublishedBuilds(source) {
 }
 
 export function extractExpectedBuilds(buildCommand) {
-  const appBuild = buildCommand.match(/pokecatch-app\.([^.\s/]+)\.js/)?.[1];
-  const langBuild = buildCommand.match(/pokecatch-lang-zh-Hans\.([^.\s/]+)\.js/)?.[1];
+  // 命名兼容两种：老的 /tmp/pokecatch-app.<hash>.js 与现在的 .cache/app.<hash>.js
+  const appBuild = buildCommand.match(/(?:pokecatch-)?app\.([^.\s/]+)\.js/)?.[1];
+  const langBuild = buildCommand.match(/(?:pokecatch-)?lang-zh-Hans\.([^.\s/]+)\.js/)?.[1];
   if (!appBuild || !langBuild) throw new Error("package.json 构建命令中缺少兼容资源版本");
   return { appBuild, langBuild };
 }

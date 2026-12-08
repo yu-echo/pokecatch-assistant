@@ -181,9 +181,13 @@ test("a hatch the server refuses backs off instead of hammering the egg", () => 
   assert.ok(tick.includes("pensionHatchBlocked"), "the hatch action must ask the game whether it refused");
   assert.ok(tick.includes("runtime.pensionBlockedUntil = Date.now() + PENSION_HATCH_BLOCK_MS"), "a refusal must start a cooldown");
   assert.ok(tick.indexOf("pensionHatchBlocked") < tick.indexOf("孵化结果卡"), "the refusal must be checked before waiting for the result card");
-  // toast 判据要按节点取，不能拿整页 innerText 去搜（页面上任何地方出现那串字都会误判）
+  // toast 判据要按节点取，不能拿整页 innerText 去搜（页面上任何地方出现那串字都会误判）。
+  // 只认 `.toast`：`#toast` / `[data-toast]` 在游戏包里从来没有过（兼容性自检每次报假缺失），已删。
   const helper = template.slice(template.indexOf("function pensionHatchBlocked()"), template.indexOf("function pensionBlockNote()"));
-  assert.ok(helper.includes('".toast, #toast, [data-toast]"'), "the toast must be read from its own container");
+  const selectorStart = helper.indexOf("querySelectorAll(");
+  const selector = helper.slice(selectorStart, selectorStart + 80);
+  assert.ok(selector.includes('".toast"'), "the toast must be read from its own container");
+  assert.equal(selector.includes("data-toast"), false, "别再把不存在的属性选择器写回去");
   assert.ok(helper.includes("无法连接服务器"), "the offline wording must be recognised");
   assert.ok(template.includes('penBlockedOffline:') && template.includes('penBlockedAuth:'), "the panel must explain the refusal");
   // 闸门：被拦下时不再去点

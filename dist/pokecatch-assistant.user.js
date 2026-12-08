@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261208.4
+// @version      261208.5
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -24,7 +24,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261208.4";
+  const VERSION = "261208.5";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -224,7 +224,7 @@
       roamers: "徘徊神兽", fixedLegendaryHeading: "固定地点与其他传说／幻兽", roamerNote: "收集遵循上方地区范围。实时徘徊目标优先，未出现时挑战满足条件的固定地点。",
       teamCopy: "阵容与队伍复制", lockTeam: "锁定第五队，不自动覆盖", team: "队伍", copy: "复制", regenerate: "重新生成当前目标阵容",
       guideTeam: "攻略阵容（按章节自动上阵）",
-      guideHint: "开启后「重新生成阵容」直接按内置攻略上阵；推图卡关时先试攻略阵容，成员不齐就自动切到图鉴收集。攻略只覆盖 Ch.0–82。",
+      guideHint: "开启后「重新生成阵容」直接按内置攻略上阵；推图卡关时先试攻略阵容，成员不齐就自动切到图鉴收集。攻略覆盖 Ch.0–96（卡洛斯只收录到第 96 章，97–101 章没有攻略）。",
       guideRoute: "攻略路线",
       guideRouteAuto: "自动（按地区 + 手里的御三家）",
       guideNoRow: "这一章不在攻略覆盖范围内",
@@ -355,7 +355,7 @@
       roamers: "Roaming legendaries", fixedLegendaryHeading: "Fixed locations and other Legendary or Mythical Pokémon", roamerNote: "Uses the selected regions. Active roamers take priority, then available fixed encounters.",
       teamCopy: "Team recommendation and copy", lockTeam: "Lock Team 5; never overwrite it", team: "Team", copy: "Copy", regenerate: "Regenerate team for current target",
       guideTeam: "Guide teams (auto line-up per chapter)",
-      guideHint: "With this on, \"Regenerate\" applies the built-in guide team. When the story push cannot clear a chapter it tries the guide team first, and switches to Pokédex collection if members are missing. The guide covers Ch.0–82 only.",
+      guideHint: "With this on, \"Regenerate\" applies the built-in guide team. When the story push cannot clear a chapter it tries the guide team first, and switches to Pokédex collection if members are missing. The guide covers Ch.0–96 (Kalos only up to chapter 96; 97–101 have no guide).",
       guideRoute: "Guide route",
       guideRouteAuto: "Auto (region + the starter you actually own)",
       guideNoRow: "This chapter is outside the guide's coverage",
@@ -8118,7 +8118,9 @@
   const PENSION_HATCH_BLOCK_MS = 10 * 60_000;
 
   function pensionHatchBlocked() {
-    const text = [...document.querySelectorAll(".toast, #toast, [data-toast]")]
+    // 游戏的提示条只有 .toast 这一类；`#toast` / `[data-toast]` 是早期猜的，包里从来没有，
+    // 留着只是让兼容性自检每次报一条假缺失，删掉。
+    const text = [...document.querySelectorAll(".toast")]
       .map((node) => node.textContent || "")
       .join(" ");
     if (!text) return "";

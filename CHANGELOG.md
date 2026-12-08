@@ -1,5 +1,88 @@
 # Changelog
 
+## 261208.5 — 2026-12-08
+
+用户：
+
+> 这个（pokecatch-assistant-dist）没啥用了可以删除吗；我还想把游戏包文件都备份到仓库，方便快照对比，你抓一份新版本再核对下脚本功能
+
+> 第二个 dis 去掉，核对这个 readme 过时内容
+
+### 一、旧分发仓：先桥接，再归档，没有直接删
+
+`pokecatch-assistant-dist` 现在是死的，但**不能一刀删**：`261208.2` 及更早的安装，`@updateURL` 指的就是
+那个仓里的 `pokecatch-assistant.user.js`。直接删 = 那些安装从此再也收不到更新（静默 404）。
+
+做法：
+
+1. 把 `261208.5` 推成那个仓里的「桥接版」—— 它自己的 `@updateURL` 已经指向主仓 `main/dist`；
+   老安装只要查一次更新，就跳到主仓，从此跟着主仓走（Tampermonkey 会把整份元数据一起换掉）。
+2. README 改成弃用说明，description 写清楚去向。
+3. 仓库 **归档**（只读，不可再提交）。
+
+实测桥接生效：那个仓的 raw 现在返回 `@version 261208.5`，`@updateURL` 是主仓地址。
+确认没人在用旧版后要彻底删，随时可以。
+
+### 二、游戏包快照进私有仓 `yu-echo/pokecatch-builds`
+
+原始包不进主仓：`app.<hash>.js` 4.1 MB、`css` 800 KB，都是第三方的压缩产物，公开仓里成堆转发
+既占体积也容易惹麻烦。改成**私有快照仓**：
+
+```
+builds/<appBuild>-<langBuild>/
+  boot.js · app.<appBuild>.js · app.<cssBuild>.css · lang-zh-Hans.<langBuild>.js
+  META.json       抓取时间 + 每个文件 bytes/sha256 + 关键计数
+index.json        所有快照的索引
+```
+
+新增 `scripts/snapshot-build.mjs`：自己从 `boot.js` 解析当前四个哈希 → 下载 → 落 `.cache/live/` →
+`--push` 时传进私仓（内容相同就跳过，不产生空提交），顺手更新 `index.json`。
+
+`sanity`：`META.json` 的 `summary` 只数稳定标记（每只物种一条 `captureRate:`、每处 `region:"`、
+`MOVES`/`HABITATS`/`EVOLUTIONS` 三张表是否存在）—— 包内是压缩后的 JS 字面量而不是 JSON，
+按结构猜正则会天天空，按标记数才不会。
+
+### 三、新增 `scripts/audit-compat.mjs`：换包后核对锚点
+
+把模板里依赖的 id / `data-*` / 类名全抠出来，逐条到新包里找。写这个脚本踩了两个坑：
+
+| 坑 | 后果 | 处理 |
+| --- | --- | --- |
+| 注释里提到的选择器也被抠出来 | `[data-season]`、`data-toast` 假缺失 | 抽取前先剥 `//` 与 `/* */` |
+| 大量 id 根本不在 JS 里 | 第一版报 18 条假缺失 | 这个游戏的块结构大量动态生成，`#modal-root` `#arena` `#screen-adventure` 只在 **CSS** 的 `#xxx` 里 —— 必须把 `app.<hash>.js` 与 `app.<hash>.css` 拼起来找 |
+
+现在对当前包 **全部命中**，结论一行：`全部命中，脚本与这份包对得上`。
+
+另清掉一处真·死代码：`pensionHatchBlocked` 原来查 `.toast, #toast, [data-toast]`，
+后两个在包里从来没有过，只删了这一个属性选择器（`.toast` 保留），并改掉对应断言。
+
+### 四、抓包核对结果：线上没变
+
+```
+boot.js            …  app=bd2af65dff  lang=0087f1dd1b  css=1ee61de78f  window.BUILD=36a57471c9
+app  sha256 bd2af65dff0cab0f…  4,118,377 B   ← 与本地基线逐字节相同
+lang sha256 0087f1dd1b107fac…    414,463 B   ← 同上
+```
+
+用**刚从线上抓的**包重建，产物与已发布的 `261208.4` 逐字节一致（md5 `0bf2abc4…`）；
+`node scripts/check-game-version.mjs` 输出 `PokeCatch 版本未变化：bd2af65dff:0087f1dd1b`。
+即：当前基线准确，脚本不需要兼容性改动。
+
+### 五、README 过时内容清理
+
+| 原文 | 现状 | 改成 |
+| --- | --- | --- |
+| 反馈里挂 `Poke'Catch Discord` 邀请（中英各一处） | 与本项目无关，链接挂了也说不清 | 删掉，只留 issue |
+| 攻略「只覆盖 Ch.0–82」 | `GUIDE_TEAMS` 实际到 **Ch.96**（含卡洛斯 84/87–92/96），97–101 没有 | 改成 Ch.0–96 并说明卡洛斯只有前段 |
+| `npm run build` 指向 `/private/tmp/pokecatch-app.6cf4932077.js` | macOS 临时路径 + 早就不用的构建号，Windows 上直接跑不动 | 改成 `.cache/app.bd2af65dff.js .cache/lang-zh-Hans.0087f1dd1b.js` |
+| 章节计数、标签页数量、私人仓措辞 | 已在前两版改过 | 复核一遍，无残留 |
+| 安装/更新地址、版号 | 主仓 `main/dist` + `261208.5` | 同步 |
+
+`check-game-version.mjs` 的哈希提取正则同时接受 `pokecatch-app.<hash>.js`（老路径）与 `app.<hash>.js`（现在），
+否则改了构建命令这条监控就哑了。
+
+测试 279 条全绿（改了 1 条 toast 断言）。
+
 ## 261208.4 — 2026-12-08（公开仓库）
 
 用户：
