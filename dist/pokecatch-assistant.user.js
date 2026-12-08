@@ -219,7 +219,7 @@
       targetNote: "只会加入尚未捕获、且在所选范围内存在获取地点的目标；剧情未解锁时可由全收集推图逐步解锁，按填写顺序优先。",
       collectionQueue: "当前待抓队列", queueEmpty: "当前没有可立即捕获的自动目标", waitingCondition: "等待条件", moneyFarm: "刷钱等待天气",
       storyLocked: "剧情尚未解锁",
-      dexProgress: "图鉴进度", dexCopyMissing: "复制缺失编号", dexComplete: "图鉴已满", dexOtherRegion: "其他",
+      dexProgress: "图鉴进度", dexCopyMissing: "复制缺失编号", dexComplete: "图鉴已满", dexOtherRegion: "其他来源",
       dexCopied: "缺失编号已复制", dexNothingLeft: "图鉴已满，没有缺失编号",
       roamers: "徘徊神兽", fixedLegendaryHeading: "固定地点与其他传说／幻兽", roamerNote: "收集遵循上方地区范围。实时徘徊目标优先，未出现时挑战满足条件的固定地点。",
       teamCopy: "阵容与队伍复制", lockTeam: "锁定第五队，不自动覆盖", team: "队伍", copy: "复制", regenerate: "重新生成当前目标阵容",
@@ -350,7 +350,7 @@
       targetNote: "Only uncaught targets with a location in scope are added. Story-locked locations can be unlocked by collection story advancement.",
       collectionQueue: "Current catch queue", queueEmpty: "No automatic target is immediately available", waitingCondition: "Waiting for conditions", moneyFarm: "Farming money while waiting for weather",
       storyLocked: "Story not yet unlocked",
-      dexProgress: "Pokédex progress", dexCopyMissing: "Copy missing numbers", dexComplete: "Pokédex complete", dexOtherRegion: "Other",
+      dexProgress: "Pokédex progress", dexCopyMissing: "Copy missing numbers", dexComplete: "Pokédex complete", dexOtherRegion: "Other sources",
       dexCopied: "Missing numbers copied", dexNothingLeft: "Pokédex is complete; nothing missing",
       roamers: "Roaming legendaries", fixedLegendaryHeading: "Fixed locations and other Legendary or Mythical Pokémon", roamerNote: "Uses the selected regions. Active roamers take priority, then available fixed encounters.",
       teamCopy: "Team recommendation and copy", lockTeam: "Lock Team 5; never overwrite it", team: "Team", copy: "Copy", regenerate: "Regenerate team for current target",
@@ -1040,20 +1040,55 @@
 
   // ── 图鉴进度 ────────────────────────────────────────────────────────────
   // 图鉴 906 只，真正想知道的是「还差哪些、哪个地区差得最多」。
-  // 游戏没给每只标地区，所以按「第一次出现在哪一章」推断：扫一遍 102 章，扫完缓存住。
+  // 游戏没给每只标地区，只能倒推，四条线索按优先级叠：
+  //   ① 章节步骤里的地区 → 那块地（area）→ 该地遭遇表里的物种
+  //   ② 栖息表（按天气分桶，键是「地点名|area+area」）用 area 反查地区
+  //   ③ 神兽/幻兽区自带 region
+  //   ④ 进化链继承：只在进化形态里出现的靠亲代带过去
+  // 四轮之后仍有 190 只落不下（礼物、化石、活动赠送），归到「其他来源」——
+  // 与其硬猜，不如让那格空着说实话。
   let dexRegionCache = null;
   let dexProgressCache = null;
 
   function dexRegionMap() {
     if (dexRegionCache) return dexRegionCache;
+    const areaRegion = new Map();
     dexRegionCache = new Map();
+    const assign = (id, region) => {
+      if (id && region && DATA.species[id] && !dexRegionCache.has(id)) dexRegionCache.set(id, region);
+    };
     for (const item of [...DATA.chapters].sort((a, b) => a.index - b.index)) {
       for (const step of item.steps || []) {
-        for (const raw of step.species || []) {
-          const id = Number(typeof raw === "object" ? raw.id : raw);
-          if (id && DATA.species[id] && !dexRegionCache.has(id)) dexRegionCache.set(id, item.region);
+        for (const area of step.areas || []) {
+          if (!areaRegion.has(area)) areaRegion.set(area, item.region);
+          for (const row of DATA.encounters?.[area] || []) assign(Number(row?.[0]), item.region);
+        }
+        for (const raw of step.species || []) assign(Number(typeof raw === "object" ? raw.id : raw), item.region);
+      }
+    }
+    for (const [key, table] of Object.entries(DATA.habitats || {})) {
+      const region = (key.split("|")[1] || "").split("+").map((area) => areaRegion.get(area)).find(Boolean);
+      if (!region) continue;
+      for (const bucket of Object.values(table || {})) {
+        for (const id of Object.keys(bucket || {})) assign(Number(id), region);
+      }
+    }
+    for (const zone of DATA.specialZones || []) assign(Number(zone.id), zone.region);
+    // 进化链最多四跳（含超进化/分支），跑两轮够用，写四轮是给以后加形态留的余量
+    for (let pass = 0; pass < 4; pass += 1) {
+      let added = 0;
+      for (const [from, options] of Object.entries(DATA.evolutions || {})) {
+        const region = dexRegionCache.get(Number(from));
+        if (!region) continue;
+        for (const option of options || []) {
+          const to = Number(option?.to);
+          if (to && DATA.species[to] && !dexRegionCache.has(to)) {
+            dexRegionCache.set(to, region);
+            added += 1;
+          }
         }
       }
+      if (!added) break;
     }
     return dexRegionCache;
   }
