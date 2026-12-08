@@ -57,7 +57,7 @@ test("a team that can still grow is reported as info, not as an error", () => {
   assert.ok(apply.includes('log(runtime.teamStatus, growing ? "info" : "error");'), "nor is the 未应用 status line");
   assert.ok(apply.includes("只没到本地区上限 Lv."), "and it says how many are still under the cap");
   // 没有存档读不到等级时不能崩，只能保守当"卡住"（红字）。
-  assert.ok(apply.includes("if (save) recordDebugDecision"), "the save may be null");
+  assert.ok(apply.includes("const capInfo = save ? teamBelowCap(save, plan.mons) : null;"), "the save may be null");
 });
 
 test("the dead-end log says the team is still growing, not that it is stuck", () => {

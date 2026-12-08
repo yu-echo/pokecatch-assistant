@@ -5,6 +5,8 @@ import { defineConfig } from "vite";
 import monkey from "vite-plugin-monkey";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+// 版本号只认 package.json 一处，别在这儿再抄一遍
+const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
 const templatePath = path.join(root, "src/template.user.js");
 const distPath = path.join(root, "dist/pokecatch-assistant.user.js");
 const metadataPattern = /^\/\/ ==UserScript==[\s\S]*?\/\/ ==\/UserScript==\s*/;
@@ -47,7 +49,7 @@ export default defineConfig({
       userscript: {
         name: "Dev: PokeCatch Assistant / 全图鉴与推图助手",
         namespace: "local.pokecatch.assistant.dev",
-        version: "0.22.41",
+        version: pkgVersion,
         description: "Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。",
         match: [
           "https://pokecatch-online.netlify.app/*",

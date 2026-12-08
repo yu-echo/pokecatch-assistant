@@ -136,19 +136,22 @@ test("underground decisions behave", () => {
   assert.deepEqual(api.ugWatchDecision(null, now, 0), { look: false, reason: "locked" });
 });
 
-// 诊断页：日志是主体，放最上面；其余设置折起来。
+// 诊断页：日志是主体，工具按钮挤在日志卡的标题行，自检结果收在下面的折叠块里。
 test("the diagnostics tab leads with a tall log pane", () => {
   const panel = block('data-tabpanel="diagnostics"', 'const host = document.querySelector(".topbar .tb-sep");');
   const logIndex = panel.indexOf('id="pca-log"');
-  const foldIndex = panel.indexOf('class="pca-daily-more pca-diag-more"');
-  assert.ok(logIndex > 0 && foldIndex > 0, "both the log and the folded settings must exist");
+  const foldIndex = panel.indexOf('id="pca-selfcheck-box"');
+  assert.ok(logIndex > 0 && foldIndex > 0, "日志和自检折叠块都要在");
   assert.ok(logIndex < foldIndex, "the log comes first — it is what people actually read");
-  assert.ok(!panel.includes('<h4>${t("logs")}</h4><div id="pca-log" class="pca-log"></div></div>\n        </div>'), "the log is no longer the last card");
-  // 折叠区里四张卡都还在，只是默认收起来。
-  for (const title of ["notifications", "debugMode", "diagnostic", "projectLinks"]) {
-    assert.ok(panel.includes(`t("${title}")`), `${title} card must survive the fold`);
-  }
   assert.ok(panel.includes('class="pca-card pca-log-card"'), "the log card carries its own sizing class");
+  assert.ok(panel.includes('class="pca-tools"'), "工具按钮挤在标题行，不单占一片");
+  for (const act of ["copydiag", "selfcheck", "selfcheck-copy"]) {
+    assert.ok(panel.includes(`data-act="${act}"`), `${act} 按钮必须还在`);
+  }
+  // 瘦身之后这几张卡不许回潮
+  for (const gone of ['t("notifications")', 't("debugMode")', 't("projectLinks")', "pca-diag-more\" open"]) {
+    assert.equal(panel.includes(gone), false, `${gone} 不该再出现在诊断页`);
+  }
   assert.ok(template.includes(".pca-log-card .pca-log{max-height:min(56vh,440px)"), "the log pane is tall");
   assert.ok(template.includes("runtime.logs.slice(0, 60)"), "and shows more than 25 lines");
 });

@@ -24,6 +24,22 @@ const langSource = await readBuildSource(langPath);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const template = fs.readFileSync(path.join(root, "src/template.user.js"), "utf8");
 
+// 版本号是「YYMMDD.当日序号」，只认 package.json 一处。
+// 这里挡住三类漂移：文件头 @version、代码里的 VERSION 常量、package.json 互不相同。
+{
+  const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
+  const headerVersion = template.match(/^\/\/ @version\s+(\S+)\s*$/m)?.[1];
+  const constantVersion = template.match(/const VERSION = "([^"]+)"/)?.[1];
+  if (!/^\d{6}\.\d+$/.test(pkgVersion)) {
+    throw new Error(`package.json 版本 ${pkgVersion} 不是 YYMMDD.N 格式（例：261208.1）`);
+  }
+  if (headerVersion !== pkgVersion || constantVersion !== pkgVersion) {
+    throw new Error(
+      `版本号不一致：package.json=${pkgVersion} / @version=${headerVersion} / VERSION=${constantVersion}`,
+    );
+  }
+}
+
 function extractLiteral(marker, open, close) {
   const start = bundle.indexOf(marker);
   if (start < 0) throw new Error(`marker not found: ${marker}`);

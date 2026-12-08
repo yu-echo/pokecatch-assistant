@@ -7,8 +7,7 @@
 面向 [Poke'Catch](https://pokecatch-online.netlify.app/) 的中英双语 Tampermonkey 助手
 
 <p>
-  <a href="https://github.com/stdAri/pokecatch-assistant/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/stdAri/pokecatch-assistant/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="CHANGELOG.md"><img alt="Version 0.22.41" src="https://img.shields.io/badge/version-0.22.41-blue"></a>
+  <a href="CHANGELOG.md"><img alt="Version 261208.1" src="https://img.shields.io/badge/version-261208.1-blue"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Tampermonkey userscript" src="https://img.shields.io/badge/Tampermonkey-userscript-00485b?logo=tampermonkey">
   <img alt="Simplified Chinese and English" src="https://img.shields.io/badge/UI-简体中文%20%7C%20English-7c3aed">
@@ -20,6 +19,7 @@
   <a href="#english">English</a> ·
   <a href="#安装私人版"><strong>🚀 安装</strong></a> ·
   <a href="docs/说明书.html"><strong>📖 使用说明书</strong></a> ·
+  <a href="docs/攻略阵容.md"><strong>🗺️ 攻略阵容表</strong></a> ·
   <a href="CHANGELOG.md">📋 更新日志</a>
 </p>
 
@@ -29,10 +29,10 @@
 > 当前为实验性 Beta。它是玩家制作的非官方工具，与 Poke'Catch 作者、Nintendo、Game Freak、Creatures 或 The Pokémon Company 无关。
 
 > [!NOTE]
-> **本仓库是私人构建（yu-echo/pokecatch-assistant）**，非上游官方发布。相对上游 0.17.4 的差异只有四条：
-> 资源基线跟到线上当前构建 `app.6cf4932077`；构建脚本按属性名匹配、不再绑定混淆命名空间；
-> 去掉 `@updateURL`/`@downloadURL`（私人仓库无法匿名拉取，避免被上游版本覆盖）；`@match` 增加 `pokecatch-online.app`。
-> 代码里没有任何保活/心跳/联网逻辑，原作者与许可（MIT）见 `LICENSE` 与上游仓库。
+> **本仓库是私人构建（yu-echo/pokecatch-assistant）**，不是上游官方发布。上游 `stdAri/pokecatch-assistant`
+> 停在 v0.17.4（2026-11-21 后无提交），数据基线早就对不上线上游戏，**装上游版会直接跑不动**。
+> 这里已经独立演进到 `261208.1`：跟到线上当前构建、支持卡洛斯地区、侧栏折叠入口修复、诊断页瘦身。
+> 代码里没有任何保活/心跳/联网逻辑，原作者与许可（MIT）见 `LICENSE`。
 
 ---
 
@@ -66,9 +66,14 @@
 | 🥚 培育屋蛋闪预测 | 位于“培育屋”页，按游戏原生哈希（`trainer.since:id` + 蛋序号）本地推算当前孵化栏与未来 N 颗蛋的闪光结果、亲本和产蛋时间；可对比“把某位换成闪光个体”或“再喂靛莓果”的效果 | 纯计算只读，不写存档、不点游戏按钮；已用游戏包内原函数交叉验证 |
 | ⛏️ 地下通道情报 | 位于“地下”页，按游戏内置掉落权重表推算收益，跟踪远征进度，并按洞窟主题给出配队建议 | 纯计算只读（要真动手就打开下方“每日自动”，默认关闭）；数值为期望值，实际掉落由游戏结算 |
 | 🤖 每日自动（地下 / 培育屋） | 自动领取已完成的远征、用游戏自带“优化”配队再派出、次数还有却满槽时买一个槽位、顺手全开晶洞；培育屋自动孵化（含图鉴卡确认）、按需喂靛莓果 | 只用游戏自己的按钮，不写存档；推图 / 收集 / 神兽在跑时不动手；地下**当天派几趟自己记账**（防“跑完退次数”导致的无限切页），培育屋到点优先；失败连挂 2 次退 2 分钟 |
-| 🩺 诊断与保护 | 记录任务、目标、位置和日志；未知游戏版本会警告，存档结构或关键页面不兼容时安全暂停 |
-| 🧪 战斗调试 | 默认关闭；按一次完整章节挑战记录配队、节点、伤害、剩余状态与结果，可导出 JSON，数据仅存于插件 IndexedDB |
-| 🐙 项目与反馈 | 标题栏可直接打开 GitHub；诊断页标明作者并提供源码与问题反馈入口 |
+| 🩺 诊断与保护 | 诊断页只留日志，工具按钮挤在标题行（复制诊断 / 自检 / 复制结果）；正常时那行灰字就是「游戏包 + 数据包」版本，出错才转红；未知游戏版本会警告，存档结构或关键页面不兼容时安全暂停 |
+| 🐙 源码入口 | 标题栏 GitHub 图标直达本仓库（`yu-echo/pokecatch-assistant`），诊断页底部标版本与作者 |
+
+### 🗺️ 攻略阵容表
+
+六个地区的推图阵容整理在 [`docs/攻略阵容.md`](docs/攻略阵容.md)：按「地区 → 路线（草主/火主/水主）→ 章节区间 / 参考等级 / 六只出场顺序」排列，共 16 条路线 123 行。
+
+这份文档和脚本里的 `GUIDE_TEAMS` 是**双向绑定**的：`tests/guides-doc.test.mjs` 逐行比对，改了一边没改另一边会直接失败，并指出「哪个地区哪条路线的第几行」。改攻略的流程写在文档末尾。
 
 ### 🎯 四种自动任务
 
@@ -91,19 +96,6 @@
 
 升级时重复同一动作即可（新版会覆盖旧版，设置保存在 `pca.settings.v1`，不会丢）。
 
-### 🚀 安装（上游公开版）
-
-日常游玩请使用 GitHub 稳定版。它完整保存在 Tampermonkey 中，刷新页面或重启浏览器都不依赖本地开发服务。
-
-1. 在 Edge 安装 Tampermonkey。
-2. 点击 [一键安装 PokeCatch 助手](https://raw.githubusercontent.com/stdAri/pokecatch-assistant/main/dist/pokecatch-assistant.user.js)。
-3. 在 Tampermonkey 安装页面检查脚本名称与权限，然后保存。
-4. 刷新 Poke'Catch；游戏顶部状态栏会出现“PokéCatch 助手”。
-
-如果 GitHub Raw 的 `main` 分支缓存异常，可使用当前版本的固定安装地址：[安装 PokeCatch 助手 v0.17.4](https://raw.githubusercontent.com/stdAri/pokecatch-assistant/ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js)。该地址绑定到真实不可变的 v0.17.4 实现提交，不受 `main` 分支缓存影响；后续自动更新仍由脚本内的 `@updateURL` 获取最新稳定版。
-
-如果浏览器没有自动打开安装页，也可以在 Tampermonkey 中新建脚本，将 [`dist/pokecatch-assistant.user.js`](dist/pokecatch-assistant.user.js) 的完整内容粘贴并保存。
-
 首次使用建议先保持所有果子开关关闭，用非关键存档确认推图、收集和团体战流程符合预期，再逐项启用。
 
 ### 🛡️ 安全边界
@@ -119,17 +111,20 @@
 游戏几乎每天换混淆包，资源基线过期时面板会提示「未知版本」。三步跟到最新：
 
 ```bash
-# 1. 看线上当前构建号
+# 1. 看线上当前构建号（会打印 app.xxxxxxxxxx.js / lang-zh-Hans.xxxxxxxxxx.js）
 curl -s https://pokecatch-online.pages.dev/boot.js | grep -o "app\.[a-z0-9]*\.js\|lang-zh-Hans\.[a-z0-9]*\.js"
 
-# 2. 下载（换成上一步得到的文件名）
-curl -O https://pokecatch-online.pages.dev/bundle/app.6cf4932077.js
-curl -O https://pokecatch-online.pages.dev/bundle/lang-zh-Hans.41c9f7ee07.js
+# 2. 下载（换成上一步拿到的文件名）
+curl -O https://pokecatch-online.pages.dev/bundle/app.<构建号>.js
+curl -O https://pokecatch-online.pages.dev/bundle/lang-zh-Hans.<构建号>.js
 
-# 3. 重建 + 自检
-node scripts/build.mjs app.6cf4932077.js lang-zh-Hans.41c9f7ee07.js
+# 3. 改版本号 + 重建 + 自检
+#    package.json 的 version 改成「YYMMDD.当日序号」，例如换包当天第一版就是 261209.1
+node scripts/build.mjs app.<构建号>.js lang-zh-Hans.<构建号>.js
 npm test && npm run check
 ```
+
+版本号是**单点**的：只改 `package.json`，构建脚本会校验文件头 `@version` 与代码里的 `VERSION` 是否跟它一致，不一致直接报错，不会带着两个版本号发出去。
 
 `npm test` 里 `generated data matches the inspected game build` 会核对 build 号与物种数；官方新增形态时把预期值一并更新即可。
 构建脚本按属性名（`.POKEDEX=`、`.STATUS=`）匹配，不再绑定 `a./s./i.` 这类混淆变量，小版本更新通常不用改代码。
@@ -155,14 +150,12 @@ npm run dev
 
 自动测试覆盖数据构建、跨地区切章、图鉴队列、天气条件、实时神兽状态、团体战优先与配队、第五队拖拽、果子续用、界面状态及只读存档边界。
 
-### 💬 反馈与社区
+### 💬 反馈
 
-- [🐛 报告 Bug](https://github.com/stdAri/pokecatch-assistant/issues/new?template=bug_report.yml)
-- [💡 提出功能建议](https://github.com/stdAri/pokecatch-assistant/issues/new?template=feature_request.yml)
-- [❓ 询问使用问题](https://github.com/stdAri/pokecatch-assistant/issues/new?template=question.yml)
+- 私人仓库，issue 只有本人可见：[提一个 issue](https://github.com/yu-echo/pokecatch-assistant/issues/new)
 - [🎮 Poke'Catch Discord](https://discord.gg/PZfZw2n3Vr)
 
-反馈问题时只需提供助手面板生成的诊断内容，不要上传存档或令牌。更多说明参见 [SECURITY.md](SECURITY.md) 和 [CONTRIBUTING.md](CONTRIBUTING.md)。在官方社区发布或推广自动化工具前，请先向管理员确认对应频道和规则。
+出问题时先点诊断页的「复制诊断」，连同那行灰字里的游戏包 / 数据包版本一起贴出来。不要上传存档或令牌。更多说明参见 [SECURITY.md](SECURITY.md) 和 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ### 📄 许可证
 
@@ -196,12 +189,11 @@ npm run dev
 | 👥 Team tools | Locks or regenerates Team 5, supports manual takeover and preset copying, and uses the game's native drag interaction |
 | ♻️ Duplicate retention | Enables or disables Keep duplicates by region while respecting the game's shared evolution-family setting |
 | 🍓 Berry automation | Provides per-berry switches and reserves, and renews enabled battle buffs using the game clock |
-| 🪟 Bilingual interface | Simplified Chinese / English, eight tabs, a native top-bar summary, and an optional draggable, resizable floating window |
+| 🪟 Bilingual interface | Simplified Chinese / English, nine tabs, a native top-bar summary, and an optional draggable, resizable floating window |
 | ⛏️ Underground intel | Lives under Underground, forecasts loot from the game's own drop-weight tables, tracks active expedition progress, and ranks mons per cave theme | Read-only by itself (the Daily auto switches below do the clicking, off by default); figures are expected values and the game still rolls the real drops |
 | 🤖 Daily auto (Underground / Day Care) | Collects finished expeditions, re-teams with the game's own Optimise and sends again, buys one bay when runs are left but every bay is busy, cracks all geodes; hatches ready eggs and feeds a Belue Berry only when it flips the result | Clicks the game's own buttons and never writes the save; stays out while push / collect / roaming runs, at most once per 15 s; one bay purchase per day |
-| 🩺 Diagnostics and safeguards | Warns on an unverified game build, and pauses safely when the save structure or critical page controls are incompatible |
-| 🧪 Battle debugging | Off by default; records one complete chapter attempt with team decisions, nodes, damage, remaining state, and outcome in extension-only IndexedDB, with JSON export |
-| 🐙 Project & feedback | Opens GitHub from the title bar; the Diagnostics tab identifies the author and links to the source and issue form |
+| 🩺 Diagnostics and safeguards | The tab is just the log, with copy / self-check / copy-result buttons inline in the card header; the grey line under it is the live game-build + data-build version and turns red on error; unknown builds warn, incompatible saves or missing controls pause safely |
+| 🐙 Source | The GitHub icon in the title bar opens this private repo (`yu-echo/pokecatch-assistant`); the diagnostics footer prints version and author |
 
 ### 🎯 Automation modes
 
@@ -216,12 +208,13 @@ Fixed encounters start with the saved zone team. Use **Edit zone team** to make 
 
 ### 🚀 Installation
 
-1. Install Tampermonkey in Edge.
-2. Open the [PokeCatch Assistant userscript](https://raw.githubusercontent.com/stdAri/pokecatch-assistant/main/dist/pokecatch-assistant.user.js).
-3. Review the script name and permissions, then confirm installation.
-4. Refresh Poke'Catch; “PokeCatch Assistant” appears in the game's top bar.
+This is a private build; the upstream `stdAri/pokecatch-assistant` stopped at v0.17.4 and no longer matches the live game. Three ways to install the local file (see the Chinese section above for details):
 
-For an immutable fallback when GitHub Raw caches the `main` branch, use [PokeCatch Assistant v0.16.1](https://raw.githubusercontent.com/stdAri/pokecatch-assistant/fe212d1263400d7c4746b70845d7f9716d8977c1/dist/pokecatch-assistant.user.js). Automatic updates still use the script's `@updateURL`.
+1. **Paste** the contents of `dist/pokecatch-assistant.user.js` into a new Tampermonkey script.
+2. **Local server**: `python -m http.server 8765`, then open `http://127.0.0.1:8765/dist/pokecatch-assistant.user.js`.
+3. **Drag** the file into the browser window.
+
+Settings live in `pca.settings.v1`, so upgrading keeps your configuration.
 
 ### 🛡️ Safety
 
@@ -238,14 +231,12 @@ npm run check
 
 Use `npm run dev` for the separate `Dev:` userscript. Keep the stable and development userscripts from running at the same time.
 
-### 💬 Feedback and community
+### 💬 Feedback
 
-- [🐛 Report a bug](https://github.com/stdAri/pokecatch-assistant/issues/new?template=bug_report.yml)
-- [💡 Request a feature](https://github.com/stdAri/pokecatch-assistant/issues/new?template=feature_request.yml)
-- [❓ Ask a question](https://github.com/stdAri/pokecatch-assistant/issues/new?template=question.yml)
+- [Open an issue](https://github.com/yu-echo/pokecatch-assistant/issues/new) (private repo, visible to the owner only)
 - [🎮 Poke'Catch Discord](https://discord.gg/PZfZw2n3Vr)
 
-Do not include save data or tokens in reports. See [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+When reporting, hit **Copy diagnostics** and include the grey game-build / data-build line. Never paste your save or tokens. See [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### 📄 License
 

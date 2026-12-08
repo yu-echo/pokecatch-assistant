@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.41
+// @version      261208.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,8 +20,10 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.41";
-  const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
+  const VERSION = "261208.1";
+  // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
+  // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
+  const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
   // 新旧包各构建一遍再 diff，全文件只有 appBuild / langBuild 两个字段不同。
@@ -240,10 +242,9 @@
       duplicateKeepIdle: "尚未执行", duplicateKeepConfirmOn: "逐编号检查并为选中地区的宝可梦开启“保留重复”？", duplicateKeepConfirmOff: "逐编号检查并关闭选中地区宝可梦的“保留重复”？",
       berryTitle: "战斗增益果子（全部默认关闭）", reserve: "最低保留数量", berryNote: "右侧数字为最低保留量；普通与金色捕获果同时开启时优先金色。",
       stock: "库存", pensionBerryTitle: "培育屋专用果子", pensionBerryButton: "前往培育屋使用", pensionBerryNote: "这些果子只显示效果和库存，需要在培育屋满足条件时手动使用；助手不会自动消耗。",
-      notifications: "通知", sound: "页面提示音", desktop: "桌面通知", diagnostic: "诊断", noError: "无异常", copyDiagnostic: "复制诊断", logs: "日志", diagnosticMore: "通知 / 调试 / 诊断 / 项目链接",
-      projectLinks: "项目与反馈", author: "作者", githubProject: "查看 GitHub", reportIssue: "反馈问题", issueNote: "遇到问题时，建议先复制上方诊断信息，再到 GitHub 提交 Issue。",
-      debugMode: "战斗调试模式", debugModeNote: "默认关闭。开启后按一次完整章节挑战记录配队决策、节点、敌我状态、伤害与结果；只存于浏览器 IndexedDB，不写入游戏存档。", debugLimit: "最多保留", debugRuns: "最近挑战", debugExport: "导出 JSON", debugClear: "清空记录", debugEmpty: "暂无调试记录", debugEnabled: "调试记录已开启", debugDisabled: "调试记录已关闭",
-      selfCheck: "自检", selfCheckNote: "只读，不碰页面也不改设置。把页面、进度、任务、队伍、每日任务、地下和当日记账一次摊开，卡住时贴给别人就能定位。", selfCheckRun: "跑一次自检", selfCheckCopy: "复制结果", selfCheckEmpty: "还没跑过。",
+      notifications: "通知", sound: "页面提示音", desktop: "桌面通知", diagnostic: "诊断", noError: "无异常", copyDiagnostic: "复制诊断", logs: "日志",
+      author: "作者",
+      selfCheck: "自检", selfCheckResult: "自检结果", selfCheckNote: "只读，不碰页面也不改设置。把页面、进度、任务、队伍、每日任务、地下和当日记账一次摊开，卡住时贴给别人就能定位。", selfCheckRun: "跑一次自检", selfCheckCopy: "复制结果", selfCheckEmpty: "还没跑过。",
       statusTitle: "当前任务状态", task: "任务", target: "目标", place: "位置", attempts: "尝试", buffs: "增益", fifthTeam: "第五队", idle: "空闲", notGenerated: "未生成",
       notAppeared: "未出现", caught: "已捕获", appearing: "出现中", minutes: "分", moveUp: "上移", moveDown: "下移",
       targetPrompt: "输入编号或名称后，这里会显示对应的宝可梦。", unknownPokemon: "无对应宝可梦", available: "可加入",
@@ -371,9 +372,8 @@
       berryTitle: "Battle berries (all off by default)", reserve: "Minimum reserve", berryNote: "The number on the right is the reserve. Golden Razz is preferred when both catch berries are enabled.",
       stock: "Stock", pensionBerryTitle: "Day Care berries", pensionBerryButton: "Open Day Care", pensionBerryNote: "These berries show their effects and stock here, but must be used manually in the Day Care. The assistant never auto-consumes them.",
       notifications: "Notifications", sound: "Page sound", desktop: "Desktop notifications", diagnostic: "Diagnostics", noError: "No errors", copyDiagnostic: "Copy diagnostics", logs: "Logs", diagnosticMore: "Notifications / debug / diagnostics / links",
-      projectLinks: "Project & feedback", author: "Author", githubProject: "View GitHub", reportIssue: "Report an issue", issueNote: "When reporting a problem, copy the diagnostics above first and include them in the GitHub issue.",
-      debugMode: "Battle debug mode", debugModeNote: "Off by default. Records team decisions, nodes, combat state, damage and outcomes for one complete chapter attempt. Data stays in browser IndexedDB and never enters the game save.", debugLimit: "Keep at most", debugRuns: "Recent attempts", debugExport: "Export JSON", debugClear: "Clear records", debugEmpty: "No debug records yet", debugEnabled: "Debug recording enabled", debugDisabled: "Debug recording disabled",
-      selfCheck: "Self-check", selfCheckNote: "Read-only: it never touches the page and never changes a setting. Dumps the screen, progress, task, team, dailies, Underground and today's bookkeeping in one block, so a stuck run can be diagnosed from a paste.", selfCheckRun: "Run self-check", selfCheckCopy: "Copy result", selfCheckEmpty: "Not run yet.",
+      author: "Author",
+      selfCheck: "Self-check", selfCheckResult: "Self-check result", selfCheckNote: "Read-only: it never touches the page and never changes a setting. Dumps the screen, progress, task, team, dailies, Underground and today's bookkeeping in one block, so a stuck run can be diagnosed from a paste.", selfCheckRun: "Run self-check", selfCheckCopy: "Copy result", selfCheckEmpty: "Not run yet.",
       statusTitle: "Current task", task: "Mode", target: "Target", place: "Location", attempts: "Attempts", buffs: "Buffs", fifthTeam: "Team 5", idle: "Idle", notGenerated: "Not generated",
       notAppeared: "Not active", caught: "Caught", appearing: "Active", minutes: "min", moveUp: "Move up", moveDown: "Move down",
       targetPrompt: "Enter a Pokédex number or name to preview the target.", unknownPokemon: "No matching Pokémon", available: "Available",
@@ -407,8 +407,6 @@
     candidatePool: { enabled: false, minPower: 500, uids: [] },
     desktopNotifications: false,
     soundNotifications: true,
-    debugBattle: false,
-    debugLimit: 20,
     pensionForecast: 12,
     ugFrom: 1,
     ugTo: 300,
@@ -538,10 +536,6 @@
     dailyRaidCompletedDate: null,
     dailyRaidActiveRegion: null,
     dailyRaidRetryAt: 0,
-    debugRun: null,
-    debugRecent: [],
-    debugObserver: null,
-    debugFlushTimer: null,
     // 自检结果：按钮点完留一份，复制和复查都用它，不用再算一遍。
     selfCheck: "",
     // 页面漂到非冒险页的起点时刻（0 = 现在就在冒险页）。
@@ -588,7 +582,6 @@
       const loaded = mergeDeep(DEFAULT_SETTINGS, JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"));
       loaded.candidatePool = normalizeCandidatePool(loaded.candidatePool);
       if (!["all", "team", "box"].includes(loaded.buddyScope)) loaded.buddyScope = "all";
-      if (![20, 50, 100].includes(Number(loaded.debugLimit))) loaded.debugLimit = 20;
       return loaded;
     } catch {
       return structuredClone(DEFAULT_SETTINGS);
@@ -711,233 +704,6 @@
     log(`${phase}：${runtime.error.observed}`, "error");
     notifyUser("PokeCatch 助手已安全暂停", `${phase}：${runtime.error.observed}`);
     renderStatus();
-  }
-
-  const DEBUG_DB_NAME = "pokecatch-assistant-debug";
-  const DEBUG_STORE = "chapter-runs";
-  let debugDbPromise = null;
-
-  function debugDb() {
-    if (!debugDbPromise) {
-      debugDbPromise = new Promise((resolve, reject) => {
-        const request = indexedDB.open(DEBUG_DB_NAME, 1);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(DEBUG_STORE)) {
-            const store = db.createObjectStore(DEBUG_STORE, { keyPath: "id" });
-            store.createIndex("startedAt", "startedAt");
-          }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error("IndexedDB unavailable"));
-      });
-    }
-    return debugDbPromise;
-  }
-
-  function debugRequest(request) {
-    return new Promise((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error || new Error("IndexedDB request failed"));
-    });
-  }
-
-  async function readDebugRuns() {
-    const db = await debugDb();
-    const tx = db.transaction(DEBUG_STORE, "readonly");
-    const rows = await debugRequest(tx.objectStore(DEBUG_STORE).getAll());
-    return rows.sort((a, b) => b.startedAt - a.startedAt);
-  }
-
-  async function trimDebugRuns() {
-    const rows = await readDebugRuns();
-    const stale = rows.slice(Number(settings.debugLimit) || 20);
-    if (!stale.length) return;
-    const db = await debugDb();
-    const tx = db.transaction(DEBUG_STORE, "readwrite");
-    for (const row of stale) tx.objectStore(DEBUG_STORE).delete(row.id);
-  }
-
-  async function persistDebugRun(run = runtime.debugRun) {
-    if (!run) return;
-    const db = await debugDb();
-    const tx = db.transaction(DEBUG_STORE, "readwrite");
-    tx.objectStore(DEBUG_STORE).put(structuredClone(run));
-    await new Promise((resolve, reject) => {
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error || new Error("IndexedDB write failed"));
-      tx.onabort = () => reject(tx.error || new Error("IndexedDB write aborted"));
-    });
-    await trimDebugRuns();
-    await refreshDebugRecent();
-  }
-
-  function scheduleDebugFlush() {
-    clearTimeout(runtime.debugFlushTimer);
-    runtime.debugFlushTimer = setTimeout(() => {
-      runtime.debugFlushTimer = null;
-      persistDebugRun().catch((error) => log(`调试记录保存失败：${error.message}`, "error"));
-    }, 400);
-  }
-
-  function debugTeamSnapshot(save) {
-    return (save.teamSets?.list?.[4] || save.team || []).map((uid) => {
-      const mon = save.mons.find((candidate) => candidate.uid === uid);
-      return mon && { uid: String(mon.uid), id: Number(mon.id), level: Number(mon.level), shiny: !!mon.shiny, rank: Number(mon.rank || 0) };
-    }).filter(Boolean);
-  }
-
-  function debugBattleSnapshot(save) {
-    const battle = save.adv?.battle;
-    const brief = (entry) => entry && ({
-      id: Number(entry.id ?? entry.species ?? entry),
-      level: Number(entry.level ?? entry.lv ?? 0) || null,
-      hp: Number(entry.hp ?? entry.curHp ?? entry.currentHp ?? 0) || null,
-      maxHp: Number(entry.maxHp ?? entry.max ?? 0) || null,
-      status: entry.status || null,
-    });
-    return {
-      at: Date.now(),
-      chapter: Number(save.adv.chapter),
-      node: Number(save.adv.node || 0),
-      deaths: Number(save.adv.deaths || 0),
-      kind: battle?.kind || battle?.type || null,
-      enemies: [...(battle?.enemies || []), ...(battle?.foes || [])].map(brief).filter(Boolean),
-      allies: (battle?.allies || battle?.team || []).map(brief).filter(Boolean),
-      log: document.querySelector("#battle-log")?.textContent?.trim().slice(0, 300) || "",
-    };
-  }
-
-  function appendDebugEvent(type, data = {}) {
-    if (!settings.debugBattle || !runtime.debugRun) return;
-    runtime.debugRun.events.push({ at: Date.now(), type, ...data });
-    if (runtime.debugRun.events.length > 5_000) runtime.debugRun.events.splice(0, runtime.debugRun.events.length - 5_000);
-    scheduleDebugFlush();
-  }
-
-  function startDebugRun(save, reason = "start") {
-    const item = chapter(save.adv.chapter);
-    runtime.debugRun = {
-      id: `${Date.now()}-${save.adv.chapter}-${Math.random().toString(36).slice(2, 8)}`,
-      startedAt: Date.now(),
-      endedAt: null,
-      chapter: Number(save.adv.chapter),
-      chapterName: item?.name || String(save.adv.chapter),
-      gameBuild: gameBuild(),
-      dataBuild: DATA.appBuild,
-      reason,
-      result: "running",
-      startNode: Number(save.adv.node || 0),
-      lastNode: Number(save.adv.node || 0),
-      startDeaths: Number(save.adv.deaths || 0),
-      lastDeaths: Number(save.adv.deaths || 0),
-      badgesAtStart: [...(save.adv.badges || [])],
-      team: debugTeamSnapshot(save),
-      decisions: [],
-      events: [{ at: Date.now(), type: "challenge-start", reason, state: debugBattleSnapshot(save) }],
-    };
-    scheduleDebugFlush();
-  }
-
-  async function finishDebugRun(result, extra = {}) {
-    const run = runtime.debugRun;
-    if (!run) return;
-    clearTimeout(runtime.debugFlushTimer);
-    runtime.debugFlushTimer = null;
-    run.endedAt = Date.now();
-    run.result = result;
-    run.events.push({ at: Date.now(), type: "challenge-end", result, ...extra });
-    runtime.debugRun = null;
-    await persistDebugRun(run);
-  }
-
-  async function captureDebugState(save) {
-    if (!settings.debugBattle) {
-      if (runtime.debugRun) await finishDebugRun("debug-disabled");
-      return;
-    }
-    if (!runtime.debugRun) startDebugRun(save);
-    const run = runtime.debugRun;
-    if (Number(save.adv.chapter) !== run.chapter) {
-      await finishDebugRun("chapter-changed", { nextChapter: Number(save.adv.chapter) });
-      startDebugRun(save, "chapter-changed");
-      return;
-    }
-    const node = Number(save.adv.node || 0);
-    const deaths = Number(save.adv.deaths || 0);
-    const badge = chapter(run.chapter)?.boss?.badge;
-    if (badge && !run.badgesAtStart.includes(badge) && save.adv.badges?.includes(badge)) {
-      await finishDebugRun("badge-earned", { badge, state: debugBattleSnapshot(save) });
-      return;
-    }
-    if (node < run.lastNode || deaths > run.lastDeaths) {
-      await finishDebugRun(deaths > run.lastDeaths ? "team-defeated" : "chapter-restarted", { state: debugBattleSnapshot(save) });
-      startDebugRun(save, "retry");
-      return;
-    }
-    const snapshot = debugBattleSnapshot(save);
-    const signature = JSON.stringify([snapshot.node, snapshot.kind, snapshot.enemies, snapshot.allies, snapshot.log]);
-    if (signature !== run.lastSnapshot) {
-      run.events.push({ at: Date.now(), type: "state", state: snapshot });
-      run.lastSnapshot = signature;
-      scheduleDebugFlush();
-    }
-    run.lastNode = node;
-    run.lastDeaths = deaths;
-  }
-
-  function recordDebugDecision(plan, save, context) {
-    if (!settings.debugBattle || !runtime.debugRun || !plan) return;
-    runtime.debugRun.decisions.push({
-      at: Date.now(),
-      context,
-      team: plan.details,
-      signature: plan.signature,
-      simulation: plan.simulation ? {
-        clear: plan.simulation.clear,
-        reachedLeader: plan.simulation.reachedLeader,
-        completed: plan.simulation.completed,
-        total: plan.simulation.total,
-        remainingHp: plan.simulation.remainingHp,
-        failedAt: plan.simulation.failedAt,
-      } : null,
-      chapter: Number(save?.adv?.chapter),
-    });
-    scheduleDebugFlush();
-  }
-
-  async function refreshDebugRecent() {
-    try {
-      runtime.debugRecent = (await readDebugRuns()).slice(0, 5).map((run) => ({ id: run.id, chapterName: run.chapterName, startedAt: run.startedAt, result: run.result }));
-    } catch {
-      runtime.debugRecent = [];
-    }
-    const root = document.querySelector("#pca-debug-runs");
-    if (root) root.innerHTML = runtime.debugRecent.length
-      ? runtime.debugRecent.map((run) => `<div>${new Date(run.startedAt).toLocaleString()} · ${escapeHtml(run.chapterName)} · ${escapeHtml(run.result)}</div>`).join("")
-      : t("debugEmpty");
-  }
-
-  async function exportDebugRuns() {
-    const rows = await readDebugRuns();
-    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), version: VERSION, runs: rows }, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = Object.assign(document.createElement("a"), { href: url, download: `pokecatch-debug-${new Date().toISOString().replace(/[:.]/g, "-")}.json` });
-    link.dispatchEvent(new MouseEvent("click"));
-    setTimeout(() => URL.revokeObjectURL(url), 1_000);
-  }
-
-  async function clearDebugRuns() {
-    const db = await debugDb();
-    const tx = db.transaction(DEBUG_STORE, "readwrite");
-    tx.objectStore(DEBUG_STORE).clear();
-    await new Promise((resolve, reject) => {
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error || new Error("IndexedDB clear failed"));
-      tx.onabort = () => reject(tx.error || new Error("IndexedDB clear aborted"));
-    });
-    runtime.debugRecent = [];
-    await refreshDebugRecent();
   }
 
   // ── 自检 ────────────────────────────────────────────────────────────────
@@ -1091,24 +857,6 @@
     runtime.selfCheck = report;
     if (root) root.textContent = report;
     return report;
-  }
-
-  function observeDebugBattle() {
-    runtime.debugObserver?.disconnect();
-    const arena = document.querySelector("#arena");
-    if (!arena) return;
-    runtime.debugObserver = new MutationObserver((mutations) => {
-      if (!settings.debugBattle || !runtime.debugRun) return;
-      for (const mutation of mutations) {
-        for (const node of mutation.addedNodes || []) {
-          if (node.nodeType !== 1) continue;
-          const damageNodes = node.matches?.(".dmg") ? [node] : [...(node.querySelectorAll?.(".dmg") || [])];
-          for (const damage of damageNodes) appendDebugEvent("damage", { text: damage.textContent?.trim().slice(0, 40) || "", className: damage.className });
-        }
-        if (mutation.target?.closest?.("#battle-log")) appendDebugEvent("battle-log", { text: document.querySelector("#battle-log")?.textContent?.trim().slice(0, 300) || "" });
-      }
-    });
-    runtime.debugObserver.observe(arena, { subtree: true, childList: true, characterData: true });
   }
 
   function notifyUser(title, body) {
@@ -2754,7 +2502,6 @@
     runtime.teamStatus = `推荐完成：${reason}`;
     let save = null;
     try { save = readSave(); } catch { /* ignore */ }
-    if (save) recordDebugDecision(plan, save, reason);
     // 没过不代表白打：队里还有没顶到上限的，撞一次就涨一次经验（联盟 ×2.0~2.4）。
     // 这种情况按普通信息记，别拿红字吓人；只有全员顶上限才是真卡住。
     const capInfo = save ? teamBelowCap(save, plan.mons) : null;
@@ -5605,7 +5352,6 @@
         renderStatus();
         return;
       }
-      try { await captureDebugState(readSave()); } catch (error) { log(`调试状态采集失败：${error.message}`, "error"); }
       renderStatus();
       return;
     }
@@ -5673,7 +5419,6 @@
         renderStatus();
         return;
       }
-      await captureDebugState(save);
       // 每日地下 / 培育屋先跑：它只切视图，和"每日团体战进行中"不冲突，
       // 放在 raid 早退之前，否则活跃的团体战会让它整天轮不到。
       if (!runtime.paused && !runtime.error && await manageDailyAuto(save)) {
@@ -7495,7 +7240,7 @@
     // 完成判据看存档（`candy.played` = 开跑那天、`run` 为空），不再依赖"我们有没有去看过页面"。
     // 推图 / 收集在跑、又不是"每日优先"挡着的时候，糖果是让路的 ——
     // 真机 2026-12-05：用户问「为啥糖果没跑」，面板却只写「今天还没跑」，谁也不解释原因。
-    // 0.22.41 起脚本一启动就先做每日（见 dailyHoldTick），那种情况下这一行改说「每日优先」。
+    // 261208.1 起脚本一启动就先做每日（见 dailyHoldTick），那种情况下这一行改说「每日优先」。
     const candyDone = candyDoneToday(save) || settings.candyPlayedDay === day || settings.candySkipDay === day;
     const candyBusy = runtime.mode !== "idle" && !runtime.dailyHold;
     add("candy", t("dailyCandy"), "autoCandy", candyDone,
@@ -8289,7 +8034,7 @@
   // ── 每日优先：糖果 / 团体战 / 方块 挡在推图·收集前面 ─────────────────────
   // 用户原话：「每日糖果工厂，每日团体站，每日宝可方块都要优先跑，脚本启动的，
   // 优先完成这些每日再执行目标比如推图，收集等等」。
-  // 0.22.41 之前这三件只排在 idle 分支里，`busyMode` 分支只放行培育屋和地下 ——
+  // 261208.1 之前这三件只排在 idle 分支里，`busyMode` 分支只放行培育屋和地下 ——
   // 一旦推图在跑，它们整天都轮不到，清单还替这句打圆场写「等推图 / 收集停下来就跑」。
   //
   // 为什么不能"插队"、只能"挡住目标"：推图期间 `adv.battle` 几乎恒为真（2026-12-05 实测，
@@ -8407,7 +8152,7 @@
     //    等级一变 pushTick 就会重算阵容 —— 挡掉它等于永远没有翻盘的机会。
     // 让路条件见下面那条注释：只有 `pending` 和弹窗，不包括 `adv.battle`。
     //
-    // 每日优先（0.22.41）：目标刚开跑、当天的糖果 / 团体战 / 方块还没做完时，
+    // 每日优先（261208.1）：目标刚开跑、当天的糖果 / 团体战 / 方块还没做完时，
     // 这一路先不算"忙"——把屏幕让出来按 idle 那套顺序跑每日，跑完再回去接着推。
     const hold = dailyHoldTick(save);
     const busyMode = runtime.mode !== "idle" && !hold;
@@ -8553,6 +8298,15 @@
       .pca-log-card{margin:8px 0 0}
       .pca-log-card .pca-log{max-height:min(56vh,440px);min-height:220px;background:#fbfcfe;border:1px solid #eef1f6;border-radius:7px;padding:6px 7px}
       .pca-diag-more{margin-top:10px}
+/* 诊断页：日志是主体，工具按钮挤在卡片标题行右侧，别单占一片。 */
+.pca-log-card h4{display:flex;align-items:center;gap:6px}
+.pca-tools{margin-left:auto;display:flex;gap:5px}
+.pca-mini{padding:2px 7px;font-size:11px;border-radius:6px;line-height:1.5}
+.pca-diag-line{margin:0 0 6px;word-break:break-word}
+.pca-diag-line.error{color:#d9483b}
+.pca-diag-foot{margin:8px 0 0;color:#98a0b3;font-size:11px;text-align:right}
+.pca-diag-foot a{color:#5b7cc9;text-decoration:none}
+.pca-diag-foot a:hover{text-decoration:underline}
       .pca-daily-item b{font-weight:600;color:#1f2430}
       .pca-daily-item small{margin-left:auto;color:#7a8399;font-size:11px}
       .pca-daily-item .pca-daily-tick{width:16px;text-align:center;color:#c3cbd9}
@@ -8597,7 +8351,7 @@
     panel.innerHTML = `
       <button type="button" class="pca-native-bar" data-act="collapse" aria-expanded="${!settings.collapsed}" aria-label="${t("expand")}"><span class="pca-native-brand">PokéCatch</span><span class="pca-native-item">${t("task")}<b data-status="mode">${t("idle")}</b></span><span class="pca-native-item pca-native-target">${t("target")}<b data-status="target">—</b></span><span class="pca-native-item pca-native-progress">${t("progress")}<b data-status="attempts">0</b></span><span class="pca-native-open">${t("expand")}</span></button>
       <div class="pca-modal"><button type="button" class="pca-modal-shade" data-act="collapse" aria-label="${t("collapse")}"></button><section class="pca-dialog" role="dialog" aria-modal="true" aria-label="${t("assistant")}">
-      <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver">v${VERSION}</span><a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="${t("author")}: stdAri · GitHub" aria-label="${t("author")}: stdAri · GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
+      <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver" title="${t("data")} ${DATA.appBuild}">v${VERSION}</span><a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="yu-echo/pokecatch-assistant" aria-label="yu-echo/pokecatch-assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
           ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
@@ -8612,6 +8366,10 @@
             <div class="pca-note">${t("autoReloadNote")}</div>
             <label class="pca-row"><input type="checkbox" data-setting="autoTapFx" ${settings.autoTapFx ? "checked" : ""}>${t("autoTapFx")}</label>
             <div class="pca-note">${t("autoTapFxNote")}</div></div>
+          <div class="pca-card"><h4>${t("notifications")}</h4>
+            <label class="pca-row"><input type="checkbox" data-setting="soundNotifications" ${settings.soundNotifications ? "checked" : ""}>${t("sound")}</label>
+            <label class="pca-row"><input type="checkbox" data-setting="desktopNotifications" ${settings.desktopNotifications ? "checked" : ""}>${t("desktop")}</label>
+          </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "collect" ? "active" : ""}" role="tabpanel" data-tabpanel="collect">
           <div class="pca-card"><h4>${t("selectCollection")}</h4>
@@ -8721,20 +8479,16 @@
           </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "diagnostics" ? "active" : ""}" role="tabpanel" data-tabpanel="diagnostics">
-          <div class="pca-card pca-log-card"><h4>${t("logs")}</h4><div id="pca-log" class="pca-log"></div></div>
-          <details class="pca-daily-more pca-diag-more"><summary>${t("diagnosticMore")}</summary>
-            <div class="pca-card"><h4>${t("notifications")}</h4><label class="pca-row"><input type="checkbox" data-setting="soundNotifications" ${settings.soundNotifications ? "checked" : ""}>${t("sound")}</label><label class="pca-row"><input type="checkbox" data-setting="desktopNotifications" ${settings.desktopNotifications ? "checked" : ""}>${t("desktop")}</label></div>
-            <div class="pca-card"><h4>${t("debugMode")}</h4>
-              <label class="pca-row"><input type="checkbox" data-setting="debugBattle" ${settings.debugBattle ? "checked" : ""}>${t("debugMode")}</label>
-              <div class="pca-note">${t("debugModeNote")}</div>
-              <div class="pca-row"><label for="pca-debug-limit">${t("debugLimit")}</label><select id="pca-debug-limit" class="pca-select pca-grow" data-select-setting="debugLimit">${[20, 50, 100].map((value) => `<option value="${value}" ${Number(settings.debugLimit) === value ? "selected" : ""}>${value}</option>`).join("")}</select></div>
-              <h4>${t("debugRuns")}</h4><div id="pca-debug-runs" class="pca-note">${t("debugEmpty")}</div>
-              <div class="pca-row"><button class="pca-btn" data-act="debug-export">${t("debugExport")}</button><button class="pca-btn danger" data-act="debug-clear">${t("debugClear")}</button></div>
-            </div>
-            <div class="pca-card"><h4>${t("diagnostic")}</h4><div id="pca-error" class="pca-note">${t("noError")}</div><div class="pca-row"><button class="pca-btn" data-act="copydiag">${t("copyDiagnostic")}</button></div></div>
-            <div class="pca-card"><h4>${t("selfCheck")}</h4><div class="pca-note">${t("selfCheckNote")}</div><div class="pca-row"><button class="pca-btn primary" data-act="selfcheck">${t("selfCheckRun")}</button><button class="pca-btn" data-act="selfcheck-copy">${t("selfCheckCopy")}</button></div><pre id="pca-selfcheck" class="pca-selfcheck">${t("selfCheckEmpty")}</pre></div>
-            <div class="pca-card"><h4>${t("projectLinks")}</h4><div class="pca-note">${t("author")}: <b>stdAri</b></div><div class="pca-row"><a class="pca-btn pca-link-btn" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer">${t("githubProject")}</a><a class="pca-btn primary pca-link-btn" href="${ISSUES_URL}" target="_blank" rel="noopener noreferrer">${t("reportIssue")}</a></div><div class="pca-note">${t("issueNote")}</div></div>
+          <div class="pca-card pca-log-card">
+            <h4>${t("logs")}<span class="pca-tools"><button class="pca-btn pca-mini" data-act="copydiag">${t("copyDiagnostic")}</button><button class="pca-btn pca-mini" data-act="selfcheck">${t("selfCheck")}</button><button class="pca-btn pca-mini" data-act="selfcheck-copy">${t("selfCheckCopy")}</button></span></h4>
+            <div id="pca-error" class="pca-note pca-diag-line">${t("noError")}</div>
+            <div id="pca-log" class="pca-log"></div>
+          </div>
+          <details class="pca-diag-more" id="pca-selfcheck-box"><summary>${t("selfCheckResult")}</summary>
+            <div class="pca-note">${t("selfCheckNote")}</div>
+            <pre id="pca-selfcheck" class="pca-selfcheck">${t("selfCheckEmpty")}</pre>
           </details>
+          <div class="pca-diag-foot">${t("author")}: <a href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer">yu-echo/pokecatch-assistant</a></div>
         </div>
       </div></section></div>`;
     const host = document.querySelector(".topbar .tb-sep");
@@ -8785,15 +8539,16 @@
       else if (action === "copydiag") navigator.clipboard.writeText(JSON.stringify(runtime.error || { status: t("noError"), build: gameBuild() }, null, 2));
       else if (action === "selfcheck") {
         renderSelfCheck();
-        log("自检完成，结果在诊断页下方");
+        // 结果收在折叠块里，点完自己摊开，不然点了像没反应
+        const box = panel.querySelector("#pca-selfcheck-box");
+        if (box) box.open = true;
+        log("自检完成，结果已展开");
       } else if (action === "selfcheck-copy") {
         const text = runtime.selfCheck || renderSelfCheck();
         navigator.clipboard.writeText(text)
           .then(() => log("自检结果已复制"))
           .catch((error) => log(`复制自检结果失败：${error.message}`, "error"));
       }
-      else if (action === "debug-export") exportDebugRuns().catch((error) => log(`调试记录导出失败：${error.message}`, "error"));
-      else if (action === "debug-clear") clearDebugRuns().catch((error) => log(`调试记录清空失败：${error.message}`, "error"));
     });
 
     panel.addEventListener("input", (event) => {
@@ -8855,15 +8610,6 @@
             runtime.target = null;
             runtime.targetPlan = null;
             runtime.teamPlan = null;
-          }
-        }
-        if (setting === "debugBattle") {
-          log(settings.debugBattle ? t("debugEnabled") : t("debugDisabled"));
-          if (settings.debugBattle) {
-            try { startDebugRun(readSave(), "debug-enabled"); } catch { /* game save may not be ready yet */ }
-            observeDebugBattle();
-          } else if (runtime.debugRun) {
-            finishDebugRun("debug-disabled").catch((error) => log(`调试记录保存失败：${error.message}`, "error"));
           }
         }
         // 攻略开关一勾/一撤，重新生成阵容走的就是另一条路；把降级链的十分钟记账
@@ -8940,11 +8686,6 @@
         if (holder) holder.dataset.signature = "";
         renderUndergroundPanel();
       }
-      if (selectSetting === "debugLimit") {
-        settings.debugLimit = [20, 50, 100].includes(Number(event.target.value)) ? Number(event.target.value) : 20;
-        saveSettings();
-        trimDebugRuns().then(refreshDebugRecent).catch((error) => log(`调试记录整理失败：${error.message}`, "error"));
-      }
       const region = event.target.dataset.region;
       if (region) {
         settings.customRegions = event.target.checked
@@ -8963,7 +8704,6 @@
     });
     renderStatus();
     renderLog();
-    refreshDebugRecent();
     if (settings.activeTab === "training") renderCandidatePool();
     if (settings.activeTab === "pension") renderPensionPanel();
     if (settings.activeTab === "underground") renderUndergroundPanel();
@@ -9615,7 +9355,14 @@
     const buddyStatus = panel.querySelector("#pca-buddy-status");
     if (buddyStatus) buddyStatus.textContent = runtime.buddyStatus || buddyStatusText(save);
     panel.querySelectorAll("[data-berry-stock]").forEach((node) => { node.textContent = String(save?.items?.[node.dataset.berryStock] || 0); });
-    panel.querySelector("#pca-error").textContent = runtime.error ? `${runtime.error.phase}: ${runtime.error.observed}\n${t("suggestion")}: ${runtime.error.suggestion}` : `${t("noError")} · ${t("game")} ${gameBuild()} · ${t("data")} ${DATA.appBuild}`;
+    const errorLine = panel.querySelector("#pca-error");
+    if (errorLine) {
+      errorLine.textContent = runtime.error
+        ? `${runtime.error.phase}: ${runtime.error.observed}\n${t("suggestion")}: ${runtime.error.suggestion}`
+        : `${t("noError")} · ${t("game")} ${gameBuild()} · ${t("data")} ${DATA.appBuild}`;
+      // 正常态是灰色版本行，出错才转红 —— 一眼能分出「有没出事」
+      errorLine.classList.toggle("error", Boolean(runtime.error));
+    }
     renderRoamingPriority();
     renderCollectionScope(save);
     renderCollectionQueue();
@@ -9669,9 +9416,7 @@
   function init() {
     renderPanel();
     offerResume();
-    observeDebugBattle();
     observeFixedFightLog();
-    refreshDebugRecent();
     runtime.timer = setInterval(tick, 900);
     const timeline = document.querySelector("#timeline");
     if (timeline) {

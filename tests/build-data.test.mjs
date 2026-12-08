@@ -94,22 +94,27 @@ test("generated data matches the inspected game build", () => {
   );
 });
 
-test("userscript and development metadata share version 0.22.41", () => {
-  assert.equal(packageJson.version, "0.22.41");
-  assert.ok(source.includes("// @version      0.22.41"));
-  assert.ok(source.includes('const VERSION = "0.22.41"'));
-  assert.ok(viteConfig.includes('version: "0.22.41"'));
+test("版本号是 YYMMDD.N，且以 package.json 为唯一来源", () => {
+  // 「261208.1」= 2026-12-08 当天第 1 版。纯数字分段，Tampermonkey 比较不会翻车
+  // （带字母的 v10 / v9 会被按字符串比，v10 < v9 会被判成降级）。
+  assert.match(packageJson.version, /^\d{6}\.\d+$/, "package.json 版本必须是 YYMMDD.N");
+  const headerVersion = source.match(/^\/\/ @version\s+(\S+)$/m)?.[1];
+  const constantVersion = source.match(/const VERSION = "([^"]+)"/)?.[1];
+  assert.equal(headerVersion, packageJson.version, "文件头 @version 必须跟 package.json 一致");
+  assert.equal(constantVersion, packageJson.version, "代码里的 VERSION 必须跟 package.json 一致");
+  // vite 配置不再抄一份版本号，改为运行时从 package.json 读
+  assert.equal(/version: "[\d.]/.test(viteConfig), false, "vite.config.mjs 不许写死版本号");
+  assert.ok(viteConfig.includes("version: pkgVersion"));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
   assert.ok(viteConfig.includes('namespace: "local.pokecatch.assistant.dev"'));
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
-  const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.22.41-blue"));
-  assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
-  assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
-  assert.ok(changelog.includes("## 0.17.4"));
+  assert.ok(readme.includes("version-261208.1-blue"));
+  // 上游停在 v0.17.4，数据基线早就不对；README 不许再出现「一键安装上游版」这种会把人带坑里的说法
+  assert.equal(readme.includes("raw.githubusercontent.com/stdAri"), false, "README 不该再指向已停更的上游");
+  assert.ok(readme.includes("yu-echo/pokecatch-assistant"));
 });
 
 test("compatibility verifies known bundles and allows structurally compatible unknown bundles", () => {
@@ -292,13 +297,20 @@ test("chapter optimization worker computes off-thread payloads before team appli
   assert.ok(source.includes("后台配队期间章节或候选发生变化"));
 });
 
-test("battle debugging is opt-in, bounded, exportable, and separate from the game save", () => {
-  assert.ok(source.includes("debugBattle: false"));
-  assert.ok(source.includes('const DEBUG_DB_NAME = "pokecatch-assistant-debug"'));
-  assert.ok(source.includes('data-act="debug-export"'));
-  assert.ok(source.includes('data-act="debug-clear"'));
-  assert.ok(source.includes("[20, 50, 100]"));
-  assert.ok(source.includes("recordDebugDecision(plan, save, reason)"));
+// 2026-12-08：战斗调试模式整套删除（IndexedDB 记录 + 导出 + 面板入口都在）。
+// 它原本是给上游作者调战斗 bug 用的，私人使用里从没打开过，留在诊断页只是占地方。
+test("battle debugging stays removed from the shipped script", () => {
+  for (const leftover of [
+    'const DEBUG_DB_NAME = "pokecatch-assistant-debug"',
+    'data-act="debug-export"',
+    'data-act="debug-clear"',
+    "recordDebugDecision(",
+    "captureDebugState(",
+    "settings.debugBattle",
+  ]) {
+    assert.equal(source.includes(leftover), false, `${leftover} 不该再出现`);
+  }
+  assert.equal(source.includes("indexedDB.open"), false, "助手不碰 IndexedDB");
 });
 
 test("league chapters use the shared Pokemon League map entry", () => {
@@ -1009,14 +1021,15 @@ test("assistant UI supports automatic, Chinese, and English language selection",
   assert.equal(languageFunctions.t("startPush"), "Start story");
 });
 
-test("assistant exposes the author, GitHub project, and issue feedback links", () => {
-  assert.ok(source.includes('const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant"'));
+test("项目链接指向私人仓库，不再署名上游", () => {
+  assert.ok(source.includes('const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant"'));
   assert.ok(source.includes('const ISSUES_URL = `${PROJECT_URL}/issues/new`'));
   assert.ok(source.includes('class="pca-project-icon"'));
-  assert.ok(source.includes('${t("author")}: stdAri · GitHub'));
-  assert.ok(source.includes('${t("projectLinks")}'));
-  assert.ok(source.includes('${t("githubProject")}'));
-  assert.ok(source.includes('${t("reportIssue")}'));
+  assert.ok(source.includes('title="yu-echo/pokecatch-assistant"'));
+  // 上游署名与那套「项目与反馈」卡片已经随诊断页瘦身一起删掉
+  assert.equal(source.includes("stdAri · GitHub"), false);
+  assert.equal(source.includes('t("projectLinks")'), false);
+  assert.equal(source.includes('t("reportIssue")'), false);
   assert.ok(source.includes('target="_blank" rel="noopener noreferrer"'));
 });
 

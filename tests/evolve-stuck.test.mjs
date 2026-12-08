@@ -49,10 +49,10 @@ test("the cutscene tapper nudges pointerdown, because the game waits for it", ()
 test("a busy tick still clears the cutscene that is blocking it", () => {
   const busyHead = block("    if (runtime.busy) {", "    try {\n      // 丢档 / 花宝石这种确认框");
   assert.ok(busyHead.includes("tapThroughFx({ force: true })"), "a busy tick must still clear the overlay");
-  assert.ok(
-    busyHead.indexOf("tapThroughFx({ force: true })") < busyHead.indexOf("captureDebugState"),
-    "clearing the overlay comes before anything else",
-  );
+  // 过场必须排在这一段的第一位，点完就 renderStatus 收工；中间不许再插别的动作。
+  const clearAt = busyHead.indexOf("tapThroughFx({ force: true })");
+  const renderAt = busyHead.indexOf("renderStatus()");
+  assert.ok(renderAt > clearAt, "clearing the overlay comes before anything else");
 
   // force 才能越过 busy；普通调用不许越。
   const tap = block("  async function tapThroughFx(", "  // ── 礼物 / 选择界面");
