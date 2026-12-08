@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261208.9
+// @version      261208.10
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261208.9";
+  const VERSION = "261208.10";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -731,21 +731,49 @@
   // 出事那一刻留一份战场快照 —— 顶替掉被删掉的那套 227 行 IndexedDB 记录。
   // 区别在「按需」：只在 diagnostic 触发时抓一次，进 runtime.error 跟着「复制诊断」走，
   // 不写 IndexedDB、不挂常驻 observer、不留历史。够回答「这一仗到底怎么崩的」。
+  //
+  // ★ 宁可少一条也不许塞 NaN：真机 2026-12-08 的诊断里出现过 enemies[1].name = "NaN" ——
+  //   那一行既没有 id / species，也没有能当名字用的文本，Number(undefined) 就成了 NaN，
+  //   再被 String() 写成字符串 "NaN"。现在认不出的行直接跳过，原文留在 unparsed 里。
   function battleSnapshot(save) {
     const battle = save?.adv?.battle || {};
+    const rawText = (entry) => {
+      if (typeof entry === "string") return entry.trim();
+      try { return JSON.stringify(entry) || String(entry); } catch { return String(entry); }
+    };
     const brief = (entry) => {
-      if (!entry) return null;
-      const id = Number(entry.id ?? entry.species ?? entry);
+      if (entry == null || entry === "") return null;
+      const source = typeof entry === "object"
+        ? (entry.id ?? entry.species ?? entry.key ?? entry.name)
+        : entry;
+      const id = Number(source);
+      const usable = Number.isFinite(id) && id > 0;
+      const label = (usable ? species(id)?.n || String(id) : "")
+        || (typeof source === "string" ? source.trim() : "");
+      if (!label) return null;
       return {
-        name: species(id)?.n || String(id),
+        name: label,
+        id: usable ? id : null,
         lv: Number(entry.level ?? entry.lv ?? 0) || null,
         hp: Number(entry.hp ?? entry.curHp ?? 0) || null,
         max: Number(entry.maxHp ?? entry.max ?? 0) || null,
-        status: entry.status || null,
+        status: (typeof entry === "object" && entry.status) || null,
       };
     };
-    const enemies = [...(battle.enemies || []), ...(battle.foes || [])].map(brief).filter(Boolean);
-    const allies = (battle.allies || battle.team || []).map(brief).filter(Boolean);
+    const collect = (list) => {
+      const parsed = [];
+      const skipped = [];
+      for (const entry of Array.isArray(list) ? list : []) {
+        const item = brief(entry);
+        if (item) parsed.push(item);
+        else if (entry != null) skipped.push(rawText(entry).slice(0, 160));
+      }
+      return { parsed, skipped };
+    };
+    const enemySide = collect([...(battle.enemies || []), ...(battle.foes || [])]);
+    const allySide = collect(battle.allies || battle.team || []);
+    const { parsed: enemies } = enemySide;
+    const { parsed: allies } = allySide;
     const logText = document.querySelector("#battle-log")?.textContent?.trim() || "";
     if (!enemies.length && !allies.length && !logText) return null;
     return {
@@ -754,6 +782,10 @@
       deaths: Number(save?.adv?.deaths || 0),
       enemies,
       allies,
+      // 认不出来的原始行留几行原文，下次能直接看出游戏那边换成了什么结构
+      ...(enemySide.skipped.length || allySide.skipped.length
+        ? { unparsed: { enemies: enemySide.skipped.slice(0, 4), allies: allySide.skipped.slice(0, 4) } }
+        : {}),
       // 只留最后 12 行 —— 崩的那一下几乎总在末尾
       log: logText.split("\n").slice(-12).join("\n"),
     };

@@ -1,5 +1,46 @@
 # Changelog
 
+## 261208.10 — 2026-12-08
+
+两件事：跟到游戏的新包 `d013573e60`，以及诊断里那条 `name: "NaN"`。
+
+### 跟包 `bd2af65dff → d013573e60`
+
+23:01 游戏自己换了包（助手日志那行 `游戏版本 d013573e60 尚未验证` 就是这个）。逐字段对比新旧 DATA：
+
+| 项 | 变化 |
+|---|---|
+| `chapters` | **0 章有变化** —— 102 章、等级上限、`ace`、步骤全一致（所以 261208.9 的 everyCap 修正照旧成立，密阿雷市还是 22） |
+| `battle` | 一条没变（`maxLevel` / `levelGap` / `gymDamage` / `gymTrainers` 全同） |
+| `species` / `moves` / `specialZones` | 无变化（906 种） |
+| `habitats` | **朋友狩猎区重排**：`Safari des Amis` 的 base 从 197 个物种缩到 94，权重也换了 |
+
+`package.json` 的 build 命令指向新包，`COMPATIBLE_APP_BUILDS` 基线随之变成 `d013573e60`（旧的自动退化成「未验证但结构兼容」）。
+
+### 诊断里的 `NaN`
+
+```
+"enemies": [ { "name": "小拉达", ... }, { "name": "NaN", ... } ]
+```
+
+`battleSnapshot` 里原来是：
+
+```js
+const id = Number(entry.id ?? entry.species ?? entry);
+name: species(id)?.n || String(id)      // entry 没有 id → Number(undefined) → NaN → "NaN"
+```
+
+改成认不出就跳过、原文留底：
+
+| 项 | 之前 | 现在 |
+|---|---|---|
+| 没有 id/species 的行 | `name: "NaN"` 混进列表 | 整条跳过 |
+| 认不出的原文 | 丢了 | 进 `unparsed.enemies / unparsed.allies`（各留 4 条，160 字符） |
+| 文本型条目（`"小拉达 Lv.21"`） | `NaN` | 原样当名字，`id: null` |
+| 数字 id | `String(id)` 兜底 | 保留，另给 `id` 字段方便比对 |
+
+下次再出现认不出的行，诊断里能直接看到游戏把结构换成了什么。
+
 ## 261208.9 — 2026-12-08
 
 卡洛斯 · 第2章 密阿雷市（第17/26步）真机报的：

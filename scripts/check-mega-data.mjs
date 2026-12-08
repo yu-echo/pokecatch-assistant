@@ -29,7 +29,7 @@ let depth = 0, end = start;
 for (; end < bundle.length; end += 1) { if (bundle[end] === "{") depth += 1; else if (bundle[end] === "}") { depth -= 1; if (!depth) { end += 1; break; } } }
 const DATA = JSON.parse(bundle.slice(start, end));
 
-const lang = read(".cache/live/lang-zh-Hans.0087f1dd1b.js");
+const lang = read(".cache/live/lang-zh-Hans.2051fa74c5.js");
 const stones = new Set([...lang.matchAll(/"([^"]+?)进化石(?:Ｘ|Ｙ)?"/g)].map((m) => m[1]));
 
 // 形态名的两种写法：`喷火龙 (超级X)` 与 `超梦 (Méga X)`（后者没翻译）
