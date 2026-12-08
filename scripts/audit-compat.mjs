@@ -45,7 +45,9 @@ const ids = [...new Set([...template.matchAll(/querySelector(?:All)?\(\s*"#([A-Z
 
 // ② 按 data-* 找的节点（筛掉助手面板自己的 data-act / data-setting 之类）
 const ownAttrs = ["act", "setting", "status", "tab", "tabpanel", "grp", "region", "berry-stock",
-  "select-setting", "number-setting", "roamer", "auto-hint", "guide-hint", "zone"];
+  "select-setting", "number-setting", "roamer", "auto-hint", "guide-hint", "zone",
+  // 助手自己的更新提示：横幅 / 徽章 / 折叠栏标记，游戏包里当然没有
+  "update-bar", "update-text", "update-native"];
 const dataAttrs = [...new Set([...template.matchAll(/\[data-([a-z0-9-]+)/g)].map((m) => m[1]))]
   .filter((name) => !ownAttrs.includes(name));
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261208.6
+// @version      261208.7
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -9,6 +9,7 @@
 // @run-at       document-idle
 // @grant        GM_notification
 // @grant        GM_xmlhttpRequest
+// @grant        GM_openInTab
 // @homepageURL  https://github.com/yu-echo/pokecatch-assistant
 // @updateURL    https://raw.githubusercontent.com/yu-echo/pokecatch-assistant/main/dist/pokecatch-assistant.user.js
 // @downloadURL  https://raw.githubusercontent.com/yu-echo/pokecatch-assistant/main/dist/pokecatch-assistant.user.js
@@ -24,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261208.6";
+  const VERSION = "261208.7";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -34,6 +35,8 @@
   const UPDATE_URL = "https://raw.githubusercontent.com/yu-echo/pokecatch-assistant/main/dist/pokecatch-assistant.user.js";
   const UPDATE_CACHE_KEY = "pca.update-check.v1";
   const UPDATE_GAP = 6 * 60 * 60_000; // 六小时最多查一次，别每开一页就发请求
+  // 「以后再说」按版本号记：忽略的是这一版，下一版出来照样提示。
+  const UPDATE_DISMISS_KEY = "pca.update-dismissed.v1";
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
   // 新旧包各构建一遍再 diff，全文件只有 appBuild / langBuild 两个字段不同。
   // 逐字比对过 —— 长度、30 个关键选择器/字段的出现次数全部相同，只有混淆器的
@@ -258,6 +261,10 @@
       notifications: "通知", sound: "页面提示音", desktop: "桌面通知", diagnostic: "诊断", noError: "无异常", copyDiagnostic: "复制诊断", logs: "日志",
       author: "作者",
       selfCheck: "自检", selfCheckResult: "自检结果", updateAvailable: "有新版本，点这里去更新", checkUpdate: "查更新", exportSave: "存档", exportSaveNote: "只读导出游戏存档（JSON 下载），助手不会写回游戏。", selfCheckNote: "只读，不碰页面也不改设置。把页面、进度、任务、队伍、每日任务、地下和当日记账一次摊开，卡住时贴给别人就能定位。", selfCheckRun: "跑一次自检", selfCheckCopy: "复制结果", selfCheckEmpty: "还没跑过。",
+      updateBanner: "已发布新版本 {v}（当前 v{c}）", updateNow: "更新", updateLater: "以后再说",
+      updateAutoOpen: "发现新版本就自动打开安装页",
+      updateAutoOpenNote: "刷新页面时自动查一次；打开的是安装页，由 Tampermonkey 装。不装也不影响——旧版本照常能用到你愿意更新为止。",
+      autoCheckingUpdate: "刷新即检查更新…",
       statusTitle: "当前任务状态", task: "任务", target: "目标", place: "位置", attempts: "尝试", buffs: "增益", fifthTeam: "第五队", idle: "空闲", notGenerated: "未生成",
       notAppeared: "未出现", caught: "已捕获", appearing: "出现中", minutes: "分", moveUp: "上移", moveDown: "下移",
       targetPrompt: "输入编号或名称后，这里会显示对应的宝可梦。", unknownPokemon: "无对应宝可梦", available: "可加入",
@@ -391,6 +398,10 @@
       notifications: "Notifications", sound: "Page sound", desktop: "Desktop notifications", diagnostic: "Diagnostics", noError: "No errors", copyDiagnostic: "Copy diagnostics", logs: "Logs", diagnosticMore: "Notifications / debug / diagnostics / links",
       author: "Author",
       selfCheck: "Self-check", selfCheckResult: "Self-check result", updateAvailable: "New version available — click to update", checkUpdate: "Check updates", exportSave: "Save", exportSaveNote: "Read-only export of the game save (JSON download). The assistant never writes it back.", selfCheckNote: "Read-only: it never touches the page and never changes a setting. Dumps the screen, progress, task, team, dailies, Underground and today's bookkeeping in one block, so a stuck run can be diagnosed from a paste.", selfCheckRun: "Run self-check", selfCheckCopy: "Copy result", selfCheckEmpty: "Not run yet.",
+      updateBanner: "Version {v} is out (you have v{c})", updateNow: "Update", updateLater: "Not now",
+      updateAutoOpen: "Open the install page when a new version appears",
+      updateAutoOpenNote: "Checked once on every page load; the install page is opened in a tab and Tampermonkey takes it from there. Skipping it is fine — the old version keeps working.",
+      autoCheckingUpdate: "Checking for updates on load…",
       statusTitle: "Current task", task: "Mode", target: "Target", place: "Location", attempts: "Attempts", buffs: "Buffs", fifthTeam: "Team 5", idle: "Idle", notGenerated: "Not generated",
       notAppeared: "Not active", caught: "Caught", appearing: "Active", minutes: "min", moveUp: "Move up", moveDown: "Move down",
       targetPrompt: "Enter a Pokédex number or name to preview the target.", unknownPokemon: "No matching Pokémon", available: "Available",
@@ -404,6 +415,9 @@
   const DEFAULT_SETTINGS = {
     collapsed: true,
     autoReloadUpdate: true,
+    // 默认只提示不主动开新标签：正在打的时候突然弹一个安装页很烦。
+    // 想全自动的人自己勾上，勾了才会在发现新版时打开安装页（装不装还是 Tampermonkey 那一关）。
+    autoOpenUpdate: false,
     autoResume: true,
     // 多页互斥默认关：只有一个标签页时这套判定只会误伤（见 tabGuard 的注释）。
     multiTabGuard: false,
@@ -562,6 +576,10 @@
     selfCheck: "",
     // 远端最新版本号（拿不到就是 null）；比 VERSION 新才在头部挂提示。
     remoteVersion: null,
+    // 用户点过「以后再说」的版本号（按版本记，下一版照样提示）
+    updateDismissed: "",
+    // 已经自动打开过安装页的版本号，同一个版本只自动开一次
+    updateOpenedFor: "",
     // 存档体型/健康度缓存（每 tick 都要显示，靠指纹挡住重复 parse）
     saveFootprint: null,
     // 页面漂到非冒险页的起点时刻（0 = 现在就在冒险页）。
@@ -977,12 +995,21 @@
       } catch { /* 配额满了就算了，下次还会再查 */ }
 
       if (latest && versionNewer(latest, VERSION)) {
-        if (latest !== cache?.latest) log(`发现新版本 ${latest}（当前 ${VERSION}）：点面板顶部「↑ ${latest}」更新`);
+        if (latest !== cache?.latest) {
+          log(`发现新版本 ${latest}（当前 ${VERSION}）：面板顶部「↑ ${latest}」或顶部横幅的「更新」都能装；不装也照常用旧版`);
+        }
+        // 开关打开、这一版也没被「以后再说」忽略过 —— 直接把安装页开出来。
+        // 同一个版本只自动开一次，别每次刷新都弹。
+        if (settings.autoOpenUpdate && runtime.updateOpenedFor !== latest && runtime.updateDismissed !== latest) {
+          runtime.updateOpenedFor = latest;
+          openUpdatePage({ auto: true });
+        }
       } else if (force && latest) {
         log(`已是最新：${VERSION}`);
       } else if (force) {
         log("更新源里没找到版本号", "error");
       }
+      syncUpdateUi();
       renderStatus();
       return latest;
     } catch (error) {
@@ -1156,6 +1183,76 @@
     if (!latest || !versionNewer(latest, VERSION)) return "";
     // 点它 = 打开公开仓的 raw，Tampermonkey 会直接弹安装页
     return `<a class="pca-update" href="${UPDATE_URL}" target="_blank" rel="noopener noreferrer" title="${t("updateAvailable")}">↑ ${latest}</a>`;
+  }
+
+  // 有新版本、而且用户没点过「以后再说」的才是「该提示」。
+  // 头部那个小徽章不受忽略影响 —— 想更新时随时找得到；横幅才是会打扰人的那个。
+  function updateBannerWanted() {
+    const latest = runtime.remoteVersion;
+    return Boolean(latest && versionNewer(latest, VERSION) && runtime.updateDismissed !== latest);
+  }
+
+  // 打开安装页。Tampermonkey 那边才有权决定装不装 —— 脚本能做的就是把它送到用户面前。
+  // 旧版本在这之前一直照常跑，所以这不是「必须点」的东西。
+  function openUpdatePage({ auto = false } = {}) {
+    const latest = runtime.remoteVersion || "最新版";
+    log(auto
+      ? `已自动打开安装页（${latest}）；装完刷新页面即可，不装就继续用 v${VERSION}`
+      : `打开安装页（${latest}）：装完刷新页面生效，不装就继续用 v${VERSION}`);
+    try {
+      if (typeof GM_openInTab === "function") {
+        GM_openInTab(UPDATE_URL, { active: !auto, insert: true, setParent: true });
+        return;
+      }
+    } catch { /* 没 grant 就退回 window.open */ }
+    try { window.open(UPDATE_URL, "_blank", "noopener,noreferrer"); } catch { /* 被拦就只留日志 */ }
+  }
+
+  function dismissUpdate() {
+    const latest = runtime.remoteVersion;
+    if (!latest) return;
+    runtime.updateDismissed = latest;
+    try { localStorage.setItem(UPDATE_DISMISS_KEY, latest); } catch { /* 存不下就只在本次生效 */ }
+    syncUpdateUi();
+    log(`已忽略 ${latest} 的更新提示，继续用 v${VERSION}（下一版出来会再提醒）`);
+  }
+
+  // 头部徽章 + 顶部横幅。遥测拿到的版本号是异步的，renderPanel 早就把 HTML 砌完了，
+  // 所以这块必须能事后补 —— 原来徽章只存在于 renderPanel 的那份模板里，
+  // 于是日志写着「点面板顶部 ↑26xxxx.x」而顶部根本没有那个东西（用户 2026-12-08 报的就是这个）。
+  function syncUpdateUi() {
+    const panel = document.getElementById(PANEL_ID);
+    if (!panel) return;
+    const slot = panel.querySelector(".pca-update-slot");
+    const badge = updateBadgeHtml();
+    if (slot && slot.dataset.sig !== badge) {
+      slot.dataset.sig = badge;
+      slot.innerHTML = badge;
+    }
+    // 折叠起来时（默认就是折叠的）弹窗整个不显示，头部徽章也看不见 ——
+    // 所以顶着那条窄栏也得挂个「↑新版」，不然提示等于没做。
+    const native = panel.querySelector("[data-update-native]");
+    if (native) {
+      const showNative = updateBannerWanted();
+      native.hidden = !showNative;
+      const text = showNative ? `↑ ${runtime.remoteVersion}` : "";
+      if (native.textContent !== text) native.textContent = text;
+    }
+    const bar = panel.querySelector("[data-update-bar]");
+    if (!bar) return;
+    const show = updateBannerWanted();
+    bar.hidden = !show;
+    if (!show) return;
+    const text = t("updateBanner").replace("{v}", runtime.remoteVersion).replace("{c}", VERSION);
+    if (bar.dataset.text !== text) {
+      bar.dataset.text = text;
+      const label = bar.querySelector("[data-update-text]");
+      if (label) label.textContent = text;
+      const now = bar.querySelector('[data-act="update-now"]');
+      if (now) now.textContent = t("updateNow");
+      const later = bar.querySelector('[data-act="update-later"]');
+      if (later) later.textContent = t("updateLater");
+    }
   }
 
   function notifyUser(title, body) {
@@ -8655,6 +8752,15 @@
 /* 有新版本时头部那个小橙标：点一下直接进 Tampermonkey 安装页 */
 .pca-update{margin-left:2px;padding:1px 6px;border-radius:5px;background:#fff3e0;border:1px solid #f0c08a;color:#b4630a;font-size:11px;text-decoration:none;white-space:nowrap}
 .pca-update:hover{background:#ffe8cd;color:#8f4d05}
+/* 更新横幅：头部下面一条通栏，出现时才有高度，平常不占地方 */
+.pca-update-bar{display:flex;align-items:center;gap:8px;padding:7px 12px;background:#fff8ee;border-bottom:1px solid #f3d7ae;color:#8a5310;font-size:12px}
+.pca-update-bar[hidden]{display:none}
+.pca-update-bar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pca-update-bar .pca-btn{flex:0 0 auto}
+.pca-update-slot{display:inline-flex;align-items:center;flex:0 0 auto}
+/* 折叠栏上的更新标记：折叠时弹窗不显示，只有这一条窄栏能挂提示 */
+.pca-native-update{color:#b4630a;font-weight:700}
+.pca-native-update[hidden]{display:none}
 /* 图鉴进度：一行一个地区，数字右对齐；缺得多的挂橙色，满了挂灰色对勾 */
 .pca-dex-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px;font-size:12px;font-weight:600}
 .pca-dex-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:baseline;padding:2px 0;font-size:12px;border-top:1px solid rgba(140,150,170,.14)}
@@ -8704,9 +8810,10 @@
     panel.id = PANEL_ID;
     panel.className = `${settings.collapsed ? "collapsed" : ""}`;
     panel.innerHTML = `
-      <button type="button" class="pca-native-bar" data-act="collapse" aria-expanded="${!settings.collapsed}" aria-label="${t("expand")}"><span class="pca-native-brand">PokéCatch</span><span class="pca-native-item">${t("task")}<b data-status="mode">${t("idle")}</b></span><span class="pca-native-item pca-native-target">${t("target")}<b data-status="target">—</b></span><span class="pca-native-item pca-native-progress">${t("progress")}<b data-status="attempts">0</b></span><span class="pca-native-open">${t("expand")}</span></button>
+      <button type="button" class="pca-native-bar" data-act="collapse" aria-expanded="${!settings.collapsed}" aria-label="${t("expand")}"><span class="pca-native-brand">PokéCatch</span><span class="pca-native-item">${t("task")}<b data-status="mode">${t("idle")}</b></span><span class="pca-native-item pca-native-target">${t("target")}<b data-status="target">—</b></span><span class="pca-native-item pca-native-progress">${t("progress")}<b data-status="attempts">0</b></span><span class="pca-native-item pca-native-update" data-update-native hidden></span><span class="pca-native-open">${t("expand")}</span></button>
       <div class="pca-modal"><button type="button" class="pca-modal-shade" data-act="collapse" aria-label="${t("collapse")}"></button><section class="pca-dialog" role="dialog" aria-modal="true" aria-label="${t("assistant")}">
-      <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver" title="${t("data")} ${DATA.appBuild}">v${VERSION}</span>${updateBadgeHtml()}<a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="yu-echo/pokecatch-assistant" aria-label="yu-echo/pokecatch-assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
+      <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver" title="${t("data")} ${DATA.appBuild}">v${VERSION}</span><span class="pca-update-slot">${updateBadgeHtml()}</span><a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="yu-echo/pokecatch-assistant" aria-label="yu-echo/pokecatch-assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
+      <div class="pca-update-bar" data-update-bar hidden><span data-update-text>${t("updateBanner").replace("{v}", "—").replace("{c}", VERSION)}</span><button class="pca-btn pca-mini" data-act="update-now">${t("updateNow")}</button><button class="pca-btn pca-mini" data-act="update-later">${t("updateLater")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
           ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
@@ -8846,6 +8953,10 @@
             <div class="pca-note">${t("selfCheckNote")}</div>
             <pre id="pca-selfcheck" class="pca-selfcheck">${t("selfCheckEmpty")}</pre>
           </details>
+          <details class="pca-diag-more"><summary>${t("checkUpdate")}</summary>
+            <label class="pca-row"><input type="checkbox" data-setting="autoOpenUpdate" ${settings.autoOpenUpdate ? "checked" : ""}>${t("updateAutoOpen")}</label>
+            <div class="pca-note">${t("updateAutoOpenNote")}</div>
+          </details>
           <div class="pca-diag-foot">${t("author")}: <a href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer">yu-echo/pokecatch-assistant</a></div>
         </div>
       </div></section></div>`;
@@ -8908,6 +9019,10 @@
           .catch((error) => log(`复制自检结果失败：${error.message}`, "error"));
       } else if (action === "checkupdate") {
         checkRemoteVersion({ force: true }).catch((error) => log(`检查更新失败：${error.message}`, "error"));
+      } else if (action === "update-now") {
+        openUpdatePage();
+      } else if (action === "update-later") {
+        dismissUpdate();
       } else if (action === "exportsave") {
         try { exportSaveFile(); } catch (error) { log(`导出存档失败：${error.message}`, "error"); }
       } else if (action === "dexcopy") {
@@ -9743,6 +9858,9 @@
     renderCollectionQueue();
     if (settings.activeTab === "pension") renderPensionPanel();
     if (settings.activeTab === "underground") renderUndergroundPanel();
+    // 版本号是异步拿到的，renderPanel 早就砌完了，所以每次刷状态都补一次徽章 / 横幅。
+    // 有 dataset.sig 挡着，没变化时不碰 DOM。
+    syncUpdateUi();
   }
 
   function renderLog() {
@@ -9790,12 +9908,15 @@
 
   function init() {
     renderPanel();
+    // 上次点过「以后再说」的版本号：按版本记，下一版照样提示。
+    try { runtime.updateDismissed = localStorage.getItem(UPDATE_DISMISS_KEY) || ""; } catch { runtime.updateDismissed = ""; }
     offerResume();
     observeFixedFightLog();
     runtime.timer = setInterval(tick, 900);
-    // 每次脚本起来都自己比一次版本（六小时内不重复发请求）。
-    // 拖 20 秒是为了别跟游戏自己的启动加载抢带宽；失败就静默，不影响推图。
-    setTimeout(() => { checkRemoteVersion().catch(() => {}); }, 20_000);
+    // 每次刷新页面进来就先查一次版本（force：绕开六小时节流）。
+    // 拖 1.2 秒只是让首屏和游戏自己的加载先走完，不是"等半分钟再说"——
+    // 原来拖 20 秒，用户开游戏那一下就以为脚本不检查更新。
+    setTimeout(() => { checkRemoteVersion({ force: true }).catch(() => {}); }, 1_200);
     const timeline = document.querySelector("#timeline");
     if (timeline) {
       let queued = false;
