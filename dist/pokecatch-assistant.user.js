@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261208.7
+// @version      261208.8
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261208.7";
+  const VERSION = "261208.8";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -2447,23 +2447,51 @@
     );
   }
 
+  // 关掉盟友选择弹窗。不关的话它一直盖着界面 —— 后面每一次点击都会落在遮罩上，
+  // 于是「超时」变成了「一直超时」。
+  async function closeAllyPicker() {
+    const dialog = document.querySelector("#modal-root.open .raid-dlg");
+    if (!dialog) return;
+    const close = dialog.querySelector(".dc-x") || document.querySelector("#modal-root.open .modal-actions .btn");
+    if (close) {
+      try { await pacedClick(close, "关闭盟友选择"); } catch { /* 点不到就算了，下面还会等它消失 */ }
+    }
+    await waitFor(() => !document.querySelector("#modal-root.open .raid-dlg"), { timeout: 3_000, label: "关闭盟友选择" })
+      .catch(() => {});
+  }
+
   async function selectFirstDailyRaidAllies(root, region) {
     for (let slot = 0; slot < 2; slot += 1) {
+      // ★ 已经选好的槽位不要点开。点开的是「更换」对话框，里面只列**没被另一槽选走**的人：
+      // 名单短的时候一个都不剩，`wt()` 直接返回空段 → 对话框里没有任何 `[data-pick]`，
+      // 我们就干等到超时。真机 2026-12-08 19:05 的「等待第一个可用团体战盟友超时」就是这个。
+      // 盟友齐了就别碰，satisfies 「只补缺的那一个」。
+      if (readSave().raids?.pick?.[region]?.[slot]) continue;
       const slotButton = await waitFor(
         () => root.querySelector(`[data-raid-slot="${region}|${slot}"]`),
         { label: language() === "en" ? `raid ally slot ${slot + 1}` : `团体战盟友槽${slot + 1}` },
       );
-      await pacedClick(slotButton, language() === "en" ? `raid ally slot ${slot + 1}` : `团体战盟友槽${slot + 1}`);
-      const first = await waitFor(
-        () => document.querySelector("#modal-root.open .raid-dlg [data-pick]"),
-        { label: language() === "en" ? "first available raid ally" : "第一个可用团体战盟友" },
-      );
-      await pacedClick(first, language() === "en" ? "first available raid ally" : "第一个可用团体战盟友");
+      let pick = null;
+      // 名单是空的还可能只是「盟友数据还没拉下来」：关掉弹窗、等一下、再点开一次。
+      for (let attempt = 0; attempt < 2 && !pick; attempt += 1) {
+        await pacedClick(slotButton, language() === "en" ? `raid ally slot ${slot + 1}` : `团体战盟友槽${slot + 1}`);
+        pick = await waitFor(
+          () => document.querySelector("#modal-root.open .raid-dlg [data-pick]"),
+          { timeout: 5_000, label: language() === "en" ? "first available raid ally" : "第一个可用团体战盟友" },
+        ).catch(() => null);
+        if (!pick) {
+          await closeAllyPicker();
+          if (attempt === 0) await sleep(1_200);
+        }
+      }
+      if (!pick) return false;
+      await pacedClick(pick, language() === "en" ? "first available raid ally" : "第一个可用团体战盟友");
       await waitFor(
         () => Boolean(readSave().raids?.pick?.[region]?.[slot]),
         { label: language() === "en" ? `raid ally ${slot + 1} selection` : `团体战盟友${slot + 1}选择` },
       );
     }
+    return true;
   }
 
   function finishDailyRaidCheck(date, message) {
@@ -2601,50 +2629,75 @@
       }
 
       const region = available.dataset.raidGo;
-      runtime.dailyRaidActiveRegion = region;
-      await optimizeDailyRaidTeam(root, region);
-      await selectFirstDailyRaidAllies(root, region);
-      const setup = raidSetupStatus(readSave(), region);
-      if (setup.team.length < 2) {
-        diagnostic(t("dailyRaid"), new Error(`${t("raidTeamMissing")}（${t(region)}）`), {
-          suggestion: language() === "en"
-            ? "The Raids page is open. Configure its two-Pokemon team, then restart the automatic task."
-            : "已停在团体战页面；配置该地区的2人团体战队伍后，重新启动自动任务。",
-        });
-        return;
+      try {
+        await launchDailyRaid(root, region);
+      } catch (error) {
+        // 团体战是每天一次的软任务：配队 / 点开打，任何一步没走通都只推迟，不牵连主线。
+        // 原来这里直接往外抛，主循环把它记成「安全暂停」，整条收集就停在那儿等人手动点
+        // （真机 2026-12-08 19:05 的「等待第一个可用团体战盟友超时」）。
+        runtime.dailyRaidActiveRegion = null;
+        deferDailyRaidCheck(language() === "en"
+          ? `Daily raid did not start (${error.message}); keeping the current task and retrying in five minutes`
+          : `每日团体战没开起来（${error.message}），先接着当前任务，5 分钟后再试`);
       }
-      if (setup.allies.length < 2) {
-        diagnostic(t("dailyRaid"), new Error(`${t("raidAlliesMissing")}（${t(region)}）`), {
-          suggestion: language() === "en"
-            ? "The Raids page is open. Choose two allies there, then restart the automatic task."
-            : "已停在团体战页面；选择2名盟友后，重新启动自动任务。",
-        });
-        return;
-      }
-
-      const go = await waitFor(
-        () => [...root.querySelectorAll(`[data-raid-go="${region}"]`)].find((button) => !button.disabled),
-        { label: language() === "en" ? "daily raid start button" : "每日团体战开始按钮" },
-      );
-      await pacedClick(go, language() === "en" ? "start daily raid" : "开始每日团体战");
-      const outcome = await waitFor(
-        () => readSave().adv?.event?.raid
-          || document.querySelector("#modal-root.open .modal-actions .btn.primary")
-          || document.querySelector("#evt-pick.open, #modal-root.open .raid-dlg"),
-        { timeout: 10_000, label: language() === "en" ? "daily raid start" : "每日团体战启动" },
-      );
-      if (outcome instanceof Element && outcome.matches("#modal-root.open .modal-actions .btn.primary")) {
-        await pacedClick(outcome, language() === "en" ? "confirm daily raid" : "确认开始团体战");
-      } else if (outcome instanceof Element) {
-        throw new Error(language() === "en" ? "The raid setup is no longer valid; configure it again on the Raids page" : "团体战配置已失效，请在团体战页面重新配置");
-      }
-      const event = await waitFor(
-        () => readSave().adv?.event?.raid && readSave().adv.event,
-        { timeout: 10_000, label: language() === "en" ? "enter daily raid" : "进入每日团体战" },
-      );
-      runtime.dailyRaidActiveRegion = event.reg || region;
-      log(language() === "en" ? `Daily raid started: ${t(region)}` : `已优先开始每日团体战：${t(region)}`);
     });
+  }
+
+  // 队伍 → 盟友 → 开打。缺什么补什么，一处不对就往外抛，由调用方统一推迟。
+  async function launchDailyRaid(root, region) {
+    runtime.dailyRaidActiveRegion = region;
+    // 队伍和盟友分开补。原来不管三七二十一先点一遍盟友槽，
+    // 已经选好的槽位点开的是「更换」对话框，名单一短就是空的 → 只能超时。
+    await optimizeDailyRaidTeam(root, region);
+    const before = raidSetupStatus(readSave(), region);
+    if (before.allies.length < 2) {
+      const picked = await selectFirstDailyRaidAllies(root, region);
+      if (!picked) {
+        throw new Error(language() === "en" ? "the ally list is empty" : "盟友名单是空的");
+      }
+    }
+    const setup = raidSetupStatus(readSave(), region);
+    if (setup.team.length < 2) {
+      runtime.dailyRaidActiveRegion = null;
+      diagnostic(t("dailyRaid"), new Error(`${t("raidTeamMissing")}（${t(region)}）`), {
+        suggestion: language() === "en"
+          ? "The Raids page is open. Configure its two-Pokemon team, then restart the automatic task."
+          : "已停在团体战页面；配置该地区的2人团体战队伍后，重新启动自动任务。",
+      });
+      return;
+    }
+    if (setup.allies.length < 2) {
+      runtime.dailyRaidActiveRegion = null;
+      diagnostic(t("dailyRaid"), new Error(`${t("raidAlliesMissing")}（${t(region)}）`), {
+        suggestion: language() === "en"
+          ? "The Raids page is open. Choose two allies there, then restart the automatic task."
+          : "已停在团体战页面；选择2名盟友后，重新启动自动任务。",
+      });
+      return;
+    }
+
+    const go = await waitFor(
+      () => [...root.querySelectorAll(`[data-raid-go="${region}"]`)].find((button) => !button.disabled),
+      { label: language() === "en" ? "daily raid start button" : "每日团体战开始按钮" },
+    );
+    await pacedClick(go, language() === "en" ? "start daily raid" : "开始每日团体战");
+    const outcome = await waitFor(
+      () => readSave().adv?.event?.raid
+        || document.querySelector("#modal-root.open .modal-actions .btn.primary")
+        || document.querySelector("#evt-pick.open, #modal-root.open .raid-dlg"),
+      { timeout: 10_000, label: language() === "en" ? "daily raid start" : "每日团体战启动" },
+    );
+    if (outcome instanceof Element && outcome.matches("#modal-root.open .modal-actions .btn.primary")) {
+      await pacedClick(outcome, language() === "en" ? "confirm daily raid" : "确认开始团体战");
+    } else if (outcome instanceof Element) {
+      throw new Error(language() === "en" ? "The raid setup is no longer valid; configure it again on the Raids page" : "团体战配置已失效，请在团体战页面重新配置");
+    }
+    const event = await waitFor(
+      () => readSave().adv?.event?.raid && readSave().adv.event,
+      { timeout: 10_000, label: language() === "en" ? "enter daily raid" : "进入每日团体战" },
+    );
+    runtime.dailyRaidActiveRegion = event.reg || region;
+    log(language() === "en" ? `Daily raid started: ${t(region)}` : `已优先开始每日团体战：${t(region)}`);
   }
 
   function leagueChapters(chapterIndex) {

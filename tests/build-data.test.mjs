@@ -887,12 +887,23 @@ test("daily raids run before automatic tasks and keep their dedicated team", () 
   assert.ok(source.includes('save.eventTeams?.[`raid:${region}`]'));
   const raidFlow = sourceFunctionText("prioritizeDailyRaid");
   assert.equal(raidFlow.includes("configurePreset"), false, "daily raids must not overwrite Team 5");
-  assert.ok(raidFlow.indexOf("await optimizeDailyRaidTeam(root, region)")
-    < raidFlow.indexOf("await selectFirstDailyRaidAllies(root, region)"));
-  assert.ok(raidFlow.indexOf("await selectFirstDailyRaidAllies(root, region)")
-    < raidFlow.indexOf("await pacedClick(go"));
+  // 配队 / 选盟友 / 开打挪进 launchDailyRaid，外面用 try/catch 兜住：
+  // 任何一步没走通都只是「5 分钟后再试」，不再把整条任务按成安全暂停（2026-12-08 19:05）。
+  assert.ok(raidFlow.includes("await launchDailyRaid(root, region)"), "开打流程必须包在 try 里");
+  const launch = sourceFunctionText("launchDailyRaid");
+  assert.ok(launch.indexOf("await optimizeDailyRaidTeam(root, region)")
+    < launch.indexOf("await selectFirstDailyRaidAllies(root, region)"));
+  assert.ok(launch.indexOf("await selectFirstDailyRaidAllies(root, region)")
+    < launch.indexOf("await pacedClick(go"));
   assert.ok(sourceFunctionText("optimizeDailyRaidTeam").includes("#evt-pick.open #evt-opt"));
-  assert.ok(sourceFunctionText("selectFirstDailyRaidAllies").includes("#modal-root.open .raid-dlg [data-pick]"));
+  const allyPicker = sourceFunctionText("selectFirstDailyRaidAllies");
+  assert.ok(allyPicker.includes("#modal-root.open .raid-dlg [data-pick]"));
+  // 已经选好的槽位不能再点开：「更换」对话框里只剩没被另一槽选走的人，名单一短就是空的。
+  assert.ok(allyPicker.includes("if (readSave().raids?.pick?.[region]?.[slot]) continue;"),
+    "filled ally slots must be skipped instead of reopened");
+  assert.ok(allyPicker.includes("await closeAllyPicker();"), "an empty picker has to be closed before giving up");
+  assert.ok(allyPicker.includes("attempt < 2"), "the empty list is retried once — the roster may still be loading");
+  assert.ok(allyPicker.includes("return false"), "and it reports failure instead of throwing");
   assert.ok(raidFlow.includes('root.querySelector(".rc-card, .rc-det[data-rc], [data-p]")'));
   assert.equal(raidFlow.includes('root.querySelector(".rc-card, [data-p], .pg-empty")'), false);
   assert.ok(raidFlow.includes("dailyRaidEntryState(root)"));
