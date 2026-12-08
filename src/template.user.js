@@ -7010,15 +7010,24 @@
     return { group, inner };
   }
 
+  // 折叠状态的唯一权威来源是 `.nav-grp-in[inert]`：
+  // 游戏那边一个函数统管全部（app bd2af65dff：be() → `inner.inert = !open`）。
+  // class 上的 `open` / `sheet` 只是宽/窄屏两套样式的开关，窄屏根本不加 `open`，
+  // 拿它当判据会在窄屏下误判成「永远折叠」，然后反复点标题把分组点开又点关。
+  function navGroupCollapsed(nav) {
+    if (!nav?.inner) return false;
+    if (typeof nav.inner.inert === "boolean") return nav.inner.inert;
+    return !nav.group.classList.contains("open");
+  }
+
   async function expandNavGroup(element) {
     const nav = navGroupOf(element);
     if (!nav) return true;
     const head = nav.group.querySelector(".nav-grp-h");
     if (!head) return true;
-    const blocked = () => Boolean(nav.inner?.inert) || !nav.group.classList.contains("open");
-    if (!blocked()) return true;
+    if (!navGroupCollapsed(nav)) return true;
     await pacedClick(head, "展开侧栏分组");
-    const opened = await waitFor(() => (blocked() ? null : true), { label: "侧栏分组展开", timeout: 3_000 })
+    const opened = await waitFor(() => (navGroupCollapsed(nav) ? null : true), { label: "侧栏分组展开", timeout: 3_000 })
       .catch(() => false);
     if (!opened) return false;
     // 展开有 .2s 过渡，等它落定再点，免得点到动画中间。
