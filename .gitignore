@@ -12,5 +12,3 @@ lang-*.js
 docs/.preview*
 .cache/
 
-# 公开分发版（发布时临时生成，不入库）
-dist/public/

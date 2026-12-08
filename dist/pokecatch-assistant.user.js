@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261208.2
+// @version      261208.3
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -9,9 +9,9 @@
 // @run-at       document-idle
 // @grant        GM_notification
 // @grant        GM_xmlhttpRequest
-// @homepageURL  https://github.com/yu-echo/pokecatch-assistant-dist
-// @updateURL    https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js
-// @downloadURL  https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js
+// @homepageURL  https://github.com/yu-echo/pokecatch-assistant
+// @updateURL    https://raw.githubusercontent.com/yu-echo/pokecatch-assistant/main/dist/pokecatch-assistant.user.js
+// @downloadURL  https://raw.githubusercontent.com/yu-echo/pokecatch-assistant/main/dist/pokecatch-assistant.user.js
 // ==/UserScript==
 
 (() => {
@@ -24,14 +24,14 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261208.2";
+  const VERSION = "261208.3";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
-  // 自动更新：@updateURL 指公开分发仓（只有构建产物），源码仍在上面那个私库。
+  // 自动更新：@updateURL 指本仓库 main 上的 dist 产物（仓库是公开的，raw 不需要令牌）。
   // 除了等 Tampermonkey 自己查，脚本每次启动也会自己去比对一次版本号（见 checkRemoteVersion）。
-  const UPDATE_URL = "https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js";
+  const UPDATE_URL = "https://raw.githubusercontent.com/yu-echo/pokecatch-assistant/main/dist/pokecatch-assistant.user.js";
   const UPDATE_CACHE_KEY = "pca.update-check.v1";
   const UPDATE_GAP = 6 * 60 * 60_000; // 六小时最多查一次，别每开一页就发请求
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -219,6 +219,8 @@
       targetNote: "只会加入尚未捕获、且在所选范围内存在获取地点的目标；剧情未解锁时可由全收集推图逐步解锁，按填写顺序优先。",
       collectionQueue: "当前待抓队列", queueEmpty: "当前没有可立即捕获的自动目标", waitingCondition: "等待条件", moneyFarm: "刷钱等待天气",
       storyLocked: "剧情尚未解锁",
+      dexProgress: "图鉴进度", dexCopyMissing: "复制缺失编号", dexComplete: "图鉴已满", dexOtherRegion: "其他",
+      dexCopied: "缺失编号已复制", dexNothingLeft: "图鉴已满，没有缺失编号",
       roamers: "徘徊神兽", fixedLegendaryHeading: "固定地点与其他传说／幻兽", roamerNote: "收集遵循上方地区范围。实时徘徊目标优先，未出现时挑战满足条件的固定地点。",
       teamCopy: "阵容与队伍复制", lockTeam: "锁定第五队，不自动覆盖", team: "队伍", copy: "复制", regenerate: "重新生成当前目标阵容",
       guideTeam: "攻略阵容（按章节自动上阵）",
@@ -253,7 +255,7 @@
       stock: "库存", pensionBerryTitle: "培育屋专用果子", pensionBerryButton: "前往培育屋使用", pensionBerryNote: "这些果子只显示效果和库存，需要在培育屋满足条件时手动使用；助手不会自动消耗。",
       notifications: "通知", sound: "页面提示音", desktop: "桌面通知", diagnostic: "诊断", noError: "无异常", copyDiagnostic: "复制诊断", logs: "日志",
       author: "作者",
-      selfCheck: "自检", selfCheckResult: "自检结果", updateAvailable: "有新版本，点这里去更新", checkUpdate: "查更新", selfCheckNote: "只读，不碰页面也不改设置。把页面、进度、任务、队伍、每日任务、地下和当日记账一次摊开，卡住时贴给别人就能定位。", selfCheckRun: "跑一次自检", selfCheckCopy: "复制结果", selfCheckEmpty: "还没跑过。",
+      selfCheck: "自检", selfCheckResult: "自检结果", updateAvailable: "有新版本，点这里去更新", checkUpdate: "查更新", exportSave: "存档", exportSaveNote: "只读导出游戏存档（JSON 下载），助手不会写回游戏。", selfCheckNote: "只读，不碰页面也不改设置。把页面、进度、任务、队伍、每日任务、地下和当日记账一次摊开，卡住时贴给别人就能定位。", selfCheckRun: "跑一次自检", selfCheckCopy: "复制结果", selfCheckEmpty: "还没跑过。",
       statusTitle: "当前任务状态", task: "任务", target: "目标", place: "位置", attempts: "尝试", buffs: "增益", fifthTeam: "第五队", idle: "空闲", notGenerated: "未生成",
       notAppeared: "未出现", caught: "已捕获", appearing: "出现中", minutes: "分", moveUp: "上移", moveDown: "下移",
       targetPrompt: "输入编号或名称后，这里会显示对应的宝可梦。", unknownPokemon: "无对应宝可梦", available: "可加入",
@@ -348,6 +350,8 @@
       targetNote: "Only uncaught targets with a location in scope are added. Story-locked locations can be unlocked by collection story advancement.",
       collectionQueue: "Current catch queue", queueEmpty: "No automatic target is immediately available", waitingCondition: "Waiting for conditions", moneyFarm: "Farming money while waiting for weather",
       storyLocked: "Story not yet unlocked",
+      dexProgress: "Pokédex progress", dexCopyMissing: "Copy missing numbers", dexComplete: "Pokédex complete", dexOtherRegion: "Other",
+      dexCopied: "Missing numbers copied", dexNothingLeft: "Pokédex is complete; nothing missing",
       roamers: "Roaming legendaries", fixedLegendaryHeading: "Fixed locations and other Legendary or Mythical Pokémon", roamerNote: "Uses the selected regions. Active roamers take priority, then available fixed encounters.",
       teamCopy: "Team recommendation and copy", lockTeam: "Lock Team 5; never overwrite it", team: "Team", copy: "Copy", regenerate: "Regenerate team for current target",
       guideTeam: "Guide teams (auto line-up per chapter)",
@@ -382,7 +386,7 @@
       stock: "Stock", pensionBerryTitle: "Day Care berries", pensionBerryButton: "Open Day Care", pensionBerryNote: "These berries show their effects and stock here, but must be used manually in the Day Care. The assistant never auto-consumes them.",
       notifications: "Notifications", sound: "Page sound", desktop: "Desktop notifications", diagnostic: "Diagnostics", noError: "No errors", copyDiagnostic: "Copy diagnostics", logs: "Logs", diagnosticMore: "Notifications / debug / diagnostics / links",
       author: "Author",
-      selfCheck: "Self-check", selfCheckResult: "Self-check result", updateAvailable: "New version available — click to update", checkUpdate: "Check updates", selfCheckNote: "Read-only: it never touches the page and never changes a setting. Dumps the screen, progress, task, team, dailies, Underground and today's bookkeeping in one block, so a stuck run can be diagnosed from a paste.", selfCheckRun: "Run self-check", selfCheckCopy: "Copy result", selfCheckEmpty: "Not run yet.",
+      selfCheck: "Self-check", selfCheckResult: "Self-check result", updateAvailable: "New version available — click to update", checkUpdate: "Check updates", exportSave: "Save", exportSaveNote: "Read-only export of the game save (JSON download). The assistant never writes it back.", selfCheckNote: "Read-only: it never touches the page and never changes a setting. Dumps the screen, progress, task, team, dailies, Underground and today's bookkeeping in one block, so a stuck run can be diagnosed from a paste.", selfCheckRun: "Run self-check", selfCheckCopy: "Copy result", selfCheckEmpty: "Not run yet.",
       statusTitle: "Current task", task: "Mode", target: "Target", place: "Location", attempts: "Attempts", buffs: "Buffs", fifthTeam: "Team 5", idle: "Idle", notGenerated: "Not generated",
       notAppeared: "Not active", caught: "Caught", appearing: "Active", minutes: "min", moveUp: "Move up", moveDown: "Move down",
       targetPrompt: "Enter a Pokédex number or name to preview the target.", unknownPokemon: "No matching Pokémon", available: "Available",
@@ -549,6 +553,8 @@
     selfCheck: "",
     // 远端最新版本号（拿不到就是 null）；比 VERSION 新才在头部挂提示。
     remoteVersion: null,
+    // 存档体型/健康度缓存（每 tick 都要显示，靠指纹挡住重复 parse）
+    saveFootprint: null,
     // 页面漂到非冒险页的起点时刻（0 = 现在就在冒险页）。
     // strandedAdventure 靠它计时，90 秒还没回来就强制切回去。
     awaySince: 0,
@@ -975,6 +981,130 @@
       runtime.remoteVersion = cache?.latest || null;
       return null;
     }
+  }
+
+  // ── 存档备份 ────────────────────────────────────────────────────────────
+  // 只读：把 localStorage 里那份 gachamon-save-v1 导出成 JSON 下载，顺手报一下体型和关键计数。
+  // 助手从不写存档，所以这里也不会写；游戏哪天回档/吞档，至少手里有一份能对着看的快照。
+  function saveFootprint() {
+    let raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch { return null; }
+    if (!raw) return null;
+    // 每 tick 都要显示这行，但全文 JSON.parse 几 MB 会卡（900ms 一次）。
+    // 用「长度 + 尾部 64 字符」当指纹，没变就直接复用上次结果。
+    const fingerprint = `${raw.length}:${raw.slice(-64)}`;
+    if (runtime.saveFootprint?.fingerprint === fingerprint) return runtime.saveFootprint.value;
+
+    const bytes = new TextEncoder().encode(raw).length;
+    let save = null;
+    try { save = JSON.parse(raw); } catch { save = null; }
+    const value = {
+      bytes,
+      healthy: Boolean(save?.adv && Array.isArray(save?.mons) && Array.isArray(save?.team) && save?.dex),
+      mons: Array.isArray(save?.mons) ? save.mons.length : null,
+      dex: save?.dex ? Object.keys(save.dex).length : null,
+      team: Array.isArray(save?.team) ? save.team.length : null,
+      chapter: save?.adv?.chapter ?? null,
+    };
+    runtime.saveFootprint = { fingerprint, value };
+    return value;
+  }
+
+  function exportSaveFile() {
+    let raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch { raw = null; }
+    if (!raw) throw new Error("找不到游戏存档");
+
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      assistant: VERSION,
+      gameBuild: gameBuild(),
+      dataBuild: DATA.appBuild,
+      note: "只读快照。助手不会写回游戏，需要恢复请自行在控制台写回 localStorage。",
+      save: JSON.parse(raw),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T-]/g, "");
+    const link = Object.assign(document.createElement("a"), {
+      href: url,
+      download: `pokecatch-save-${stamp}.json`,
+    });
+    // 走 dispatchEvent 而不是程序化 click()，全文件只留 pacedClick 里那一处
+    link.dispatchEvent(new MouseEvent("click"));
+    setTimeout(() => URL.revokeObjectURL(url), 1_000);
+
+    const size = (new TextEncoder().encode(raw).length / 1024).toFixed(0);
+    log(`存档已导出（${size} KB）`);
+  }
+
+  // ── 图鉴进度 ────────────────────────────────────────────────────────────
+  // 图鉴 906 只，真正想知道的是「还差哪些、哪个地区差得最多」。
+  // 游戏没给每只标地区，所以按「第一次出现在哪一章」推断：扫一遍 102 章，扫完缓存住。
+  let dexRegionCache = null;
+  let dexProgressCache = null;
+
+  function dexRegionMap() {
+    if (dexRegionCache) return dexRegionCache;
+    dexRegionCache = new Map();
+    for (const item of [...DATA.chapters].sort((a, b) => a.index - b.index)) {
+      for (const step of item.steps || []) {
+        for (const raw of step.species || []) {
+          const id = Number(typeof raw === "object" ? raw.id : raw);
+          if (id && DATA.species[id] && !dexRegionCache.has(id)) dexRegionCache.set(id, item.region);
+        }
+      }
+    }
+    return dexRegionCache;
+  }
+
+  function dexProgress(save) {
+    if (!save?.dex) return null;
+    // 每 tick 都调，用「dex 条目数 / 已捕获数」当指纹，没变就直接给上次的结果。
+    const fingerprint = `${Object.keys(save.dex).length}/${Object.keys(save.dex).filter((id) => Number(save.dex[id]?.caught || 0) > 0).length}`;
+    if (dexProgressCache?.fingerprint === fingerprint) return dexProgressCache.value;
+
+    const regions = dexRegionMap();
+    const buckets = new Map(REGION_ORDER.map((key) => [key, { caught: 0, total: 0 }]));
+    const other = { caught: 0, total: 0 };
+    const missing = [];
+    for (const key of Object.keys(DATA.species)) {
+      const id = Number(key);
+      const bucket = buckets.get(regions.get(id)) || other;
+      bucket.total += 1;
+      if (isCaught(save, id)) bucket.caught += 1;
+      else missing.push(id);
+    }
+    const total = Object.keys(DATA.species).length;
+    const value = { total, caught: total - missing.length, buckets, other, missing: missing.sort((a, b) => a - b) };
+    dexProgressCache = { fingerprint, value };
+    return value;
+  }
+
+  function renderDexProgress(save) {
+    const root = document.querySelector("#pca-dex-progress");
+    if (!root) return;
+    const info = dexProgress(save);
+    if (!info) {
+      root.innerHTML = `<div class="pca-note">—</div>`;
+      return;
+    }
+    const percent = info.total ? Math.round((info.caught / info.total) * 100) : 0;
+    const rows = REGION_ORDER
+      .map((key) => [key, info.buckets.get(key)])
+      .concat(info.other.total ? [[null, info.other]] : [])
+      .filter(([, bucket]) => bucket && bucket.total)
+      .map(([key, bucket]) => {
+        const left = bucket.total - bucket.caught;
+        const tail = left
+          ? `<span class="pca-dex-gap">${language() === "en" ? `${left} left` : `缺 ${left}`}</span>`
+          : `<span class="pca-dex-done">✓</span>`;
+        return `<div class="pca-dex-row"><span>${escapeHtml(key ? t(key) : t("dexOtherRegion"))}</span><span>${bucket.caught} / ${bucket.total}</span>${tail}</div>`;
+      }).join("");
+    const head = info.missing.length
+      ? `<button class="pca-btn pca-mini" data-act="dexcopy">${t("dexCopyMissing")}</button>`
+      : `<span class="pca-dex-done">${t("dexComplete")}</span>`;
+    root.innerHTML = `<div class="pca-dex-head"><span>${info.caught} / ${info.total} · ${percent}%</span>${head}</div>${rows}`;
   }
 
   function updateBadgeHtml() {
@@ -8435,6 +8565,13 @@
 /* 有新版本时头部那个小橙标：点一下直接进 Tampermonkey 安装页 */
 .pca-update{margin-left:2px;padding:1px 6px;border-radius:5px;background:#fff3e0;border:1px solid #f0c08a;color:#b4630a;font-size:11px;text-decoration:none;white-space:nowrap}
 .pca-update:hover{background:#ffe8cd;color:#8f4d05}
+/* 图鉴进度：一行一个地区，数字右对齐；缺得多的挂橙色，满了挂灰色对勾 */
+.pca-dex-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px;font-size:12px;font-weight:600}
+.pca-dex-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:baseline;padding:2px 0;font-size:12px;border-top:1px solid rgba(140,150,170,.14)}
+.pca-dex-row:first-of-type{border-top:0}
+.pca-dex-row span:nth-child(2){color:#4a5164;font-variant-numeric:tabular-nums}
+.pca-dex-gap{color:#b4630a;font-size:11px;font-variant-numeric:tabular-nums}
+.pca-dex-done{color:#5a9b72;font-size:11px}
       .pca-daily-item b{font-weight:600;color:#1f2430}
       .pca-daily-item small{margin-left:auto;color:#7a8399;font-size:11px}
       .pca-daily-item .pca-daily-tick{width:16px;text-align:center;color:#c3cbd9}
@@ -8500,6 +8637,9 @@
           </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "collect" ? "active" : ""}" role="tabpanel" data-tabpanel="collect">
+          <div class="pca-card"><h4>${t("dexProgress")}</h4>
+            <div id="pca-dex-progress" class="pca-dex-list"><div class="pca-note">—</div></div>
+          </div>
           <div class="pca-card"><h4>${t("selectCollection")}</h4>
             <div class="pca-task-grid"><button class="pca-btn primary pca-task-btn" data-act="collect">${t("dexCollection")}</button><button class="pca-btn primary pca-task-btn" data-act="roaming">${t("roamOnly")}</button><button class="pca-btn primary pca-task-btn" data-act="combined">${t("combined")}</button></div>
             <div class="pca-row pca-controls"><button class="pca-btn" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
@@ -8608,7 +8748,7 @@
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "diagnostics" ? "active" : ""}" role="tabpanel" data-tabpanel="diagnostics">
           <div class="pca-card pca-log-card">
-            <h4>${t("logs")}<span class="pca-tools"><button class="pca-btn pca-mini" data-act="copydiag">${t("copyDiagnostic")}</button><button class="pca-btn pca-mini" data-act="selfcheck">${t("selfCheck")}</button><button class="pca-btn pca-mini" data-act="selfcheck-copy">${t("selfCheckCopy")}</button><button class="pca-btn pca-mini" data-act="checkupdate">${t("checkUpdate")}</button></span></h4>
+            <h4>${t("logs")}<span class="pca-tools"><button class="pca-btn pca-mini" data-act="copydiag">${t("copyDiagnostic")}</button><button class="pca-btn pca-mini" data-act="selfcheck">${t("selfCheck")}</button><button class="pca-btn pca-mini" data-act="selfcheck-copy">${t("selfCheckCopy")}</button><button class="pca-btn pca-mini" data-act="checkupdate">${t("checkUpdate")}</button><button class="pca-btn pca-mini" data-act="exportsave" title="${t("exportSaveNote")}">${t("exportSave")}</button></span></h4>
             <div id="pca-error" class="pca-note pca-diag-line">${t("noError")}</div>
             <div id="pca-log" class="pca-log"></div>
           </div>
@@ -8678,6 +8818,16 @@
           .catch((error) => log(`复制自检结果失败：${error.message}`, "error"));
       } else if (action === "checkupdate") {
         checkRemoteVersion({ force: true }).catch((error) => log(`检查更新失败：${error.message}`, "error"));
+      } else if (action === "exportsave") {
+        try { exportSaveFile(); } catch (error) { log(`导出存档失败：${error.message}`, "error"); }
+      } else if (action === "dexcopy") {
+        let info = null;
+        try { info = dexProgress(readSave()); } catch { info = null; }
+        const ids = info?.missing || [];
+        if (!ids.length) log(t("dexNothingLeft"));
+        else navigator.clipboard.writeText(ids.map((id) => `#${id}`).join(","))
+          .then(() => log(`${t("dexCopied")}（${ids.length}）`))
+          .catch((error) => log(`复制缺失编号失败：${error.message}`, "error"));
       }
     });
 
@@ -9487,14 +9637,19 @@
     panel.querySelectorAll("[data-berry-stock]").forEach((node) => { node.textContent = String(save?.items?.[node.dataset.berryStock] || 0); });
     const errorLine = panel.querySelector("#pca-error");
     if (errorLine) {
+      const foot = saveFootprint();
+      const saveNote = foot
+        ? ` · ${(foot.bytes / 1024).toFixed(0)} KB${foot.healthy ? "" : "（结构异常）"}`
+        : "";
       errorLine.textContent = runtime.error
         ? `${runtime.error.phase}: ${runtime.error.observed}\n${t("suggestion")}: ${runtime.error.suggestion}`
-        : `${t("noError")} · ${t("game")} ${gameBuild()} · ${t("data")} ${DATA.appBuild}`;
+        : `${t("noError")} · ${t("game")} ${gameBuild()} · ${t("data")} ${DATA.appBuild}${saveNote}`;
       // 正常态是灰色版本行，出错才转红 —— 一眼能分出「有没出事」
       errorLine.classList.toggle("error", Boolean(runtime.error));
     }
     renderRoamingPriority();
     renderCollectionScope(save);
+    renderDexProgress(save);
     renderCollectionQueue();
     if (settings.activeTab === "pension") renderPensionPanel();
     if (settings.activeTab === "underground") renderUndergroundPanel();

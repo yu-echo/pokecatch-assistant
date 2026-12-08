@@ -44,8 +44,8 @@ const template = fs.readFileSync(path.join(root, "src/template.user.js"), "utf8"
   if (updateUrl.includes("stdAri") || /\/raw\/[0-9a-f]{40}\//.test(updateUrl)) {
     throw new Error(`@updateURL 不可用：${updateUrl}`);
   }
-  if (!updateUrl.includes("pokecatch-assistant-dist")) {
-    throw new Error(`@updateURL 必须指向公开分发仓：${updateUrl}`);
+  if (!updateUrl.includes("yu-echo/pokecatch-assistant/main/dist/")) {
+    throw new Error(`@updateURL 必须指向本仓库 main 上的 dist：${updateUrl}`);
   }
 }
 

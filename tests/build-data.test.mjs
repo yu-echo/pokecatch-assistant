@@ -112,7 +112,7 @@ test("版本号是 YYMMDD.N，且以 package.json 为唯一来源", () => {
   assert.equal(updateUrl, downloadUrl, "两个地址保持一致");
   assert.equal(
     updateUrl,
-    "https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js",
+    "https://raw.githubusercontent.com/yu-echo/pokecatch-assistant/main/dist/pokecatch-assistant.user.js",
   );
   assert.equal(updateUrl.includes("stdAri"), false, "不许再指回已停更的上游");
   assert.equal(/\/raw\/[0-9a-f]{40}\//.test(updateUrl), false, "别钉死 commit sha，否则永远拉同一版");

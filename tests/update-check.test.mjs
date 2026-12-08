@@ -37,7 +37,7 @@ test("更新检查走自己的公开仓，且只取头部、有节流", () => {
   const updateUrl = source.match(/^\/\/ @updateURL\s+(\S+)$/m)?.[1];
   assert.ok(updateUrl, "没有 @updateURL");
   assert.ok(source.includes(`const UPDATE_URL = "${updateUrl}"`), "常量里的地址必须和 @updateURL 一致");
-  assert.ok(source.includes("// @homepageURL  https://github.com/yu-echo/pokecatch-assistant-dist"), "主页图标指向分发仓");
+  assert.ok(source.includes("// @homepageURL  https://github.com/yu-echo/pokecatch-assistant"), "主页图标指向本仓库");
   assert.ok(source.includes("// @grant        GM_xmlhttpRequest"), "跨域取头部需要 GM_xmlhttpRequest");
   // 只取前 1KB，别为了看一眼版本号把 1.2MB 拉下来
   assert.ok(source.includes('Range: "bytes=0-1024"'), "必须用 Range 只取头部");
