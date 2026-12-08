@@ -8,6 +8,8 @@
 // @match        https://pokecatch-online.app/*
 // @run-at       document-idle
 // @grant        GM_notification
+// @updateURL    https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js
+// @downloadURL  https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js
 // ==/UserScript==
 
 (() => {
@@ -684,6 +686,37 @@
     renderLog();
   }
 
+  // 出事那一刻留一份战场快照 —— 顶替掉被删掉的那套 227 行 IndexedDB 记录。
+  // 区别在「按需」：只在 diagnostic 触发时抓一次，进 runtime.error 跟着「复制诊断」走，
+  // 不写 IndexedDB、不挂常驻 observer、不留历史。够回答「这一仗到底怎么崩的」。
+  function battleSnapshot(save) {
+    const battle = save?.adv?.battle || {};
+    const brief = (entry) => {
+      if (!entry) return null;
+      const id = Number(entry.id ?? entry.species ?? entry);
+      return {
+        name: species(id)?.n || String(id),
+        lv: Number(entry.level ?? entry.lv ?? 0) || null,
+        hp: Number(entry.hp ?? entry.curHp ?? 0) || null,
+        max: Number(entry.maxHp ?? entry.max ?? 0) || null,
+        status: entry.status || null,
+      };
+    };
+    const enemies = [...(battle.enemies || []), ...(battle.foes || [])].map(brief).filter(Boolean);
+    const allies = (battle.allies || battle.team || []).map(brief).filter(Boolean);
+    const logText = document.querySelector("#battle-log")?.textContent?.trim() || "";
+    if (!enemies.length && !allies.length && !logText) return null;
+    return {
+      chapter: Number(save?.adv?.chapter),
+      node: Number(save?.adv?.node || 0),
+      deaths: Number(save?.adv?.deaths || 0),
+      enemies,
+      allies,
+      // 只留最后 12 行 —— 崩的那一下几乎总在末尾
+      log: logText.split("\n").slice(-12).join("\n"),
+    };
+  }
+
   function diagnostic(phase, error, extra = {}) {
     let save = null;
     try { save = readSave(); } catch { /* ignore */ }
@@ -697,6 +730,7 @@
       observed: extra.observed || String(error?.message || error),
       retryCount: extra.retryCount || 0,
       gameVersion: gameBuild(),
+      battle: battleSnapshot(save),
       safeStopped: true,
       suggestion: extra.suggestion || "暂停后重新打开相应页面；若游戏刚更新，请更新助手数据。",
     };

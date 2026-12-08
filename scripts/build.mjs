@@ -38,6 +38,15 @@ const template = fs.readFileSync(path.join(root, "src/template.user.js"), "utf8"
       `版本号不一致：package.json=${pkgVersion} / @version=${headerVersion} / VERSION=${constantVersion}`,
     );
   }
+  // 自动更新源只能是「只放产物的公开仓」；指回上游或钉死 sha 都会让更新静默失效
+  const updateUrl = template.match(/^\/\/ @updateURL\s+(\S+)$/m)?.[1];
+  if (!updateUrl) throw new Error("模板缺少 @updateURL，Tampermonkey 不会自动更新");
+  if (updateUrl.includes("stdAri") || /\/raw\/[0-9a-f]{40}\//.test(updateUrl)) {
+    throw new Error(`@updateURL 不可用：${updateUrl}`);
+  }
+  if (!updateUrl.includes("pokecatch-assistant-dist")) {
+    throw new Error(`@updateURL 必须指向公开分发仓：${updateUrl}`);
+  }
 }
 
 function extractLiteral(marker, open, close) {

@@ -105,9 +105,17 @@ test("版本号是 YYMMDD.N，且以 package.json 为唯一来源", () => {
   // vite 配置不再抄一份版本号，改为运行时从 package.json 读
   assert.equal(/version: "[\d.]/.test(viteConfig), false, "vite.config.mjs 不许写死版本号");
   assert.ok(viteConfig.includes("version: pkgVersion"));
-  // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
-  assert.equal(source.includes("// @updateURL"), false);
-  assert.equal(source.includes("// @downloadURL"), false);
+  // 自动更新走「只放构建产物的公开仓」，源码私库不外露；不许指回已停更的上游
+  const updateUrl = source.match(/^\/\/ @updateURL\s+(\S+)$/m)?.[1];
+  const downloadUrl = source.match(/^\/\/ @downloadURL\s+(\S+)$/m)?.[1];
+  assert.ok(updateUrl && downloadUrl, "没有 @updateURL / @downloadURL，Tampermonkey 就不会自动更新");
+  assert.equal(updateUrl, downloadUrl, "两个地址保持一致");
+  assert.equal(
+    updateUrl,
+    "https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js",
+  );
+  assert.equal(updateUrl.includes("stdAri"), false, "不许再指回已停更的上游");
+  assert.equal(/\/raw\/[0-9a-f]{40}\//.test(updateUrl), false, "别钉死 commit sha，否则永远拉同一版");
   assert.ok(viteConfig.includes('namespace: "local.pokecatch.assistant.dev"'));
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");

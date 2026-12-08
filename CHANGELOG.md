@@ -150,7 +150,35 @@
 
 所以以后改攻略的流程是：改 md → `npm test` 报错 → 照提示同步 `GUIDE_TEAMS` → 全绿。
 
-### 十一、测试
+### 十一、发布链路：私库写码，公库发版（别人也能一键装）
+
+要「别人能快捷访问」又「私库保持私有」，唯一可行的拆法是**把源码和产物分开**：
+
+```
+yu-echo/pokecatch-assistant       私有：源码 + 注释 + 测试 + 攻略 + 变更记录
+        ↓ build → make-public（剥注释）→ publish
+yu-echo/pokecatch-assistant-dist  公开：只放一个 .user.js + 说明
+        ↓
+raw.githubusercontent.com / cdn.jsdelivr.net  → 别人一键装 & 自动更新
+```
+
+- `scripts/make-public.mjs`：自己写的词法剥离器（跳过字符串 / 模板字符串 / 正则），只删注释、**换行全保留**。1,298,992 → 1,229,160 B，省 69,832 B。
+- 验证方式不是「看着对」：把公开版临时替换成 `dist` 跑了一遍全量测试，**271 条通过**，唯一失败的是「dist 必须与模板逐字一致」那条 —— 它本来就在比对文本。
+- `scripts/publish.mjs`：推到公开仓（Contents API），发布前会检查公开版里有没有残留内部注释。
+- 脚本头补回 `@updateURL` / `@downloadURL`，指向公开仓的 raw（不带 commit sha，否则永远拉同一版）。
+- 先试过 secret gist：能拉，但 CDN 缓存要等、大文件支持一般，弃用并删掉。
+
+**必须说清的一点**：脚本要装进别人浏览器，代码就是全给的 —— 打开 Tampermonkey 就能看全文。这个架构保住的是**私库**（源码、测试、攻略、这些变更记录），不是代码本身。
+
+### 十二、诊断里补一份战场快照
+
+战斗调试那 227 行删掉之后，有个真空白：出问题时看不到「这一仗怎么崩的」。
+
+补一个 30 行的 `battleSnapshot(save)`，只在 `diagnostic()` 触发时抓**一次**：章节 / 节点 / 战败次数 / 敌方阵容（名字、等级、血量、异常状态）/ 我方阵容 / 战斗日志最后 12 行，塞进 `runtime.error.battle`，跟着「复制诊断」走。
+
+区别在按需：不写 IndexedDB、不挂常驻 observer、不留历史。
+
+### 十三、测试
 
 - 266 → **272 条全绿**（新增 `tests/kalos.test.mjs` 三条 + `tests/guides-doc.test.mjs` 三条）。
 - 随新数据更新 8 处旧断言：图鉴 906、栖息地表 265、`bd2af65dff` 基线、`prison-bottle`、

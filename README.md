@@ -86,15 +86,49 @@
 
 固定地点使用你当前保存的专属队伍。挑战时可以点「手动换队」，调整后随游戏下一次整队生效。同一队伍连败三场后，助手才根据已启用的候选池、有效 BST 和出战规则自动轮换，并优先参考游戏的「最常选用」成员。对战塔船票、蛋和世界首领奖励仍按游戏各自的流程获取。
 
-### 🚀 安装（私人版）
+### 🚀 安装
 
-私人仓库的 raw 地址需要令牌，Tampermonkey 拉不到，所以不要用 `@updateURL` 自动更新，改用下面任一方式：
+**一键装（推荐，任何人都能装）**
 
-1. **粘贴**：打开 Tampermonkey → 添加新脚本 → 清空 → 粘贴 `dist/pokecatch-assistant.user.js` 全文 → 保存。
-2. **本地服务器**：在仓库根目录 `python -m http.server 8765`，浏览器打开 `http://127.0.0.1:8765/dist/pokecatch-assistant.user.js`，Tampermonkey 会弹安装页。
-3. **拖拽**：把 `dist/pokecatch-assistant.user.js` 直接拖进浏览器窗口。
+```
+https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js
+```
 
-升级时重复同一动作即可（新版会覆盖旧版，设置保存在 `pca.settings.v1`，不会丢）。
+浏览器打开这个地址 → Tampermonkey 弹安装页 → 点「安装」→ 刷新游戏页。
+
+国内直连 Raw 不稳时用 jsDelivr 镜像：
+
+```
+https://cdn.jsdelivr.net/gh/yu-echo/pokecatch-assistant-dist@main/pokecatch-assistant.user.js
+```
+
+**自动更新**：脚本头部带 `@updateURL` 指向上面那个公开仓，Tampermonkey 会定期检查；想立刻更新就在面板里点「检查更新」。
+
+**本地开发版**（带注释，只有自己用）：`dist/pokecatch-assistant.user.js`，粘贴或拖进浏览器窗口都行。
+
+### 🏗️ 发布架构：私库写码，公库发版
+
+```
+yu-echo/pokecatch-assistant        ← 私有：源码 + 注释 + 测试 + 攻略 + 变更记录
+        │  node scripts/build.mjs
+        │  node scripts/make-public.mjs   （剥注释，产出 dist/public）
+        │  node scripts/publish.mjs       （推公开仓）
+        ▼
+yu-echo/pokecatch-assistant-dist   ← 公开：只放一个 .user.js + 说明
+        │
+        ▼
+raw / jsDelivr → 别人一键装 & 自动更新
+```
+
+要跟一次新版，三条命令：
+
+```bash
+node scripts/build.mjs .cache/app.<构建号>.js .cache/lang-zh-Hans.<构建号>.js
+node scripts/make-public.mjs
+node scripts/publish.mjs
+```
+
+`make-public.mjs` 只删注释、不动逻辑（换行全保留，出问题行号能对上）。发布前临时拿公开版替换 `dist` 跑过一次全量测试，271 条通过，唯一失败的是「dist 必须与模板逐字一致」那条 —— 它本来就在比对文本。
 
 首次使用建议先保持所有果子开关关闭，用非关键存档确认推图、收集和团体战流程符合预期，再逐项启用。
 
