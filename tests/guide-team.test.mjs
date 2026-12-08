@@ -47,14 +47,17 @@ const ROUTE_KINDS = ["草主", "火主", "水主"];
 
 // ── 数据 ────────────────────────────────────────────────────────────────
 
-test("the guide covers five regions and fifteen routes", () => {
-  assert.deepEqual(Object.keys(guides), ["kanto", "johto", "hoenn", "sinnoh", "unova"]);
+test("the guide covers six regions and sixteen routes", () => {
+  // 卡洛斯（2026-12-08 新地区）目前只有一条「火主」路线：用户给的攻略原文只写了
+  // 「✨ 请选火主」，没有草主 / 水主版本，缺的那两条不是漏写。
+  assert.deepEqual(Object.keys(guides), ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"]);
   let routes = 0;
   let rows = 0;
   const short = [];
   for (const [region, table] of Object.entries(guides)) {
     assert.ok(table.starter && typeof table.starter === "object", `${region} must name its starters`);
     for (const kind of ROUTE_KINDS) {
+      if (!table[kind] && region === "kalos") continue;
       assert.ok(Array.isArray(table[kind]), `${region} · ${kind} missing`);
       assert.ok(table.starter[kind], `${region} · ${kind} starter name missing`);
       routes += 1;
@@ -66,15 +69,16 @@ test("the guide covers five regions and fifteen routes", () => {
       }
     }
   }
-  assert.equal(routes, 15);
-  // 攻略只覆盖 Ch.0–82（神奥 65 之后接合众 66，番外与精英联盟不在表内）。
-  assert.equal(rows, 115);
+  assert.equal(routes, 16);
+  // 攻略覆盖 Ch.0–82（神奥 65 之后接合众 66，番外与精英联盟不在表内）+ 卡洛斯 84–101。
+  assert.equal(rows, 123);
   // 只有合众开局那三行是 5 只 —— 攻略原文就这么写的（开局还没解锁第六只）。
   // 少一只也不影响上阵：resolved.missing 只统计"表里有、手里没有"的，缺位不会被当成缺人。
   assert.deepEqual(short, [
     "unova · 草主 66-66: 5",
     "unova · 火主 66-66: 5",
     "unova · 水主 66-66: 5",
+    "kalos · 火主 84-86: 5",
   ]);
 });
 
@@ -85,7 +89,7 @@ test("every guide name resolves to a species in the shipped data", () => {
   const dupInRow = [];
   for (const [region, table] of Object.entries(guides)) {
     for (const kind of ROUTE_KINDS) {
-      for (const row of table[kind]) {
+      for (const row of table[kind] || []) {
         if (new Set(row.t).size !== row.t.length) dupInRow.push(`${region} · ${kind} ${row.c.join("-")}`);
         for (const name of row.t) {
           if (!names.has(name)) missing.push(`${region} · ${kind}: ${name}`);
@@ -103,7 +107,7 @@ test("no guide row asks for a level above that chapter's badge cap", () => {
   const over = [];
   for (const [region, table] of Object.entries(guides)) {
     for (const kind of ROUTE_KINDS) {
-      for (const row of table[kind]) {
+      for (const row of table[kind] || []) {
         let cap = 0;
         for (let index = row.c[0]; index <= row.c[1]; index += 1) {
           cap = Math.max(cap, Number(data.chapters[index]?.levelCap || 0));
@@ -121,7 +125,7 @@ test("the chapter ranges stay inside their own region", () => {
   const wrong = [];
   for (const [region, table] of Object.entries(guides)) {
     for (const kind of ROUTE_KINDS) {
-      for (const row of table[kind]) {
+      for (const row of table[kind] || []) {
         for (let index = row.c[0]; index <= row.c[1]; index += 1) {
           if (data.chapters[index]?.region !== region) wrong.push(`${region} · ${kind} @ ${index}`);
         }

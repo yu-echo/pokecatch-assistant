@@ -19,6 +19,10 @@ function block(startMarker, endMarker) {
 // 根因在游戏包里：团体战首页那几张大卡片（`<button class="rh-hb candy" data-raid-page="candy">`）
 // 只在 We==="home" 时渲染，进了子页整块 innerHTML 被换掉。所以「先找卡片再点」在
 // "已经停在子页"时必然等不到。下面的假 DOM 复刻这个结构。
+//
+// bd2af65dff（2026-12-08）之后**没有 `[data-raid-page="home"]` 返回按钮了**，回首页改成
+// 「再点一次侧栏活动入口」：App.show 即使当前就在这一页也会重跑 raid.enter()，
+// 而 enter() 写的是 `page = Ge || "home"`，子页因此被重置回首页。
 function navHarness() {
   const nodes = {};
   const clicks = [];
@@ -46,6 +50,8 @@ function navHarness() {
       throw new Error(\`等待\${label}超时\`);
     };
     const openGameScreen = async () => true;
+    const findScreenButton = (key) => (key === "raid" ? document.querySelector("#nav-raid") : null);
+    const expandNavGroup = async () => true;
     ${source}
     return gotoRaidPage;
   `)(document, clicks);
@@ -66,10 +72,9 @@ test("a raid sub-page that is already open is used instead of waiting for its ho
 test("a different raid sub-page goes back home before clicking the card", async () => {
   const harness = navHarness();
   harness.add("#bloc-root", "bloc-root");
-  // 返回按钮：点完回到首页，卡片才长出来。
-  harness.add('#screen-raid [data-raid-page="home"]', "back", () => {
+  // 再点一次侧栏「活动」＝重进活动页，游戏把子页重置成 home，卡片才长出来。
+  harness.add("#nav-raid", "nav", () => {
     harness.remove("#bloc-root");
-    harness.remove('#screen-raid [data-raid-page="home"]');
     harness.add('[data-raid-page="candy"]', "candy-card", () => {
       harness.add("#candy-root", "candy-root");
     });
@@ -77,24 +82,25 @@ test("a different raid sub-page goes back home before clicking the card", async 
 
   const result = await harness.gotoRaidPage('[data-raid-page="candy"]', "#candy-root", "糖果工厂页");
   assert.equal(result?.name, "candy-root");
-  assert.deepEqual(harness.clicks, ["返回团体战首页", "糖果工厂页"], "先返回首页，再点卡片");
+  assert.deepEqual(harness.clicks, ["回到活动首页", "糖果工厂页"], "先把子页重置回首页，再点卡片");
 });
 
 test("from the raid home the card is clicked straight away", async () => {
   const harness = navHarness();
+  harness.add("#nav-raid", "nav", () => { throw new Error("首页上不该再点一次活动入口"); });
   harness.add('[data-raid-page="candy"]', "candy-card", () => {
     harness.add("#candy-root", "candy-root");
   });
 
   const result = await harness.gotoRaidPage('[data-raid-page="candy"]', "#candy-root", "糖果工厂页");
   assert.equal(result?.name, "candy-root");
-  assert.deepEqual(harness.clicks, ["糖果工厂页"], "首页没有返回按钮，不该多点一下");
+  assert.deepEqual(harness.clicks, ["糖果工厂页"], "卡片在首页，直接点，别多点一下");
 });
 
 test("an optional raid page returns null instead of throwing when it is locked", async () => {
   const harness = navHarness();
-  harness.add('#screen-raid [data-raid-page="home"]', "back", () => {
-    harness.remove('#screen-raid [data-raid-page="home"]');
+  harness.add("#nav-raid", "nav", () => {
+    harness.remove("#nav-raid");
   });
 
   const result = await harness.gotoRaidPage('[data-raid-page="bloc"]', "#bloc-root", "宝可方块页", { optional: true });

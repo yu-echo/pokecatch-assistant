@@ -51,6 +51,53 @@ function extractLiteral(marker, open, close) {
   throw new Error(`unterminated literal: ${marker}`);
 }
 
+function sliceBalanced(source, literalStart, open, close, label = "") {
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  for (let i = literalStart; i < source.length; i += 1) {
+    const char = source[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (char === open) depth += 1;
+    else if (char === close && --depth === 0) return source.slice(literalStart, i + 1);
+  }
+  throw new Error(`unterminated literal: ${label}`);
+}
+
+// FORMS 的结构换过：旧包是 `FORMS=function(){const X=[{id:35101,...}]}`，
+// 新包（2026-12-08，bd2af65dff）前面先建了一张形态招式表（`{71271:[[20,"wing-attack"],…]}`），
+// 真正的 LIST 变成第二个字面量，混淆名也从 h 换成了 n；末尾还多出两段展开：
+//   ...a.KALOS.forms、...(a.KALOS.megas).filter(B=>a.POKEDEX.some(...)).map(...)
+// 卡洛斯那批（形态 + Mega）就在这两段里。所以不再猜位置：把函数体里每个 `=[` 都试一遍，
+// 求值时把 a 换成真的 KALOS / POKEDEX，取「求值出来是形态数组」的那一个。
+function extractFormsList(kalos, pokedex) {
+  const start = bundle.indexOf(".FORMS=function(");
+  if (start < 0) throw new Error("FORMS function not found");
+  const body = bundle.slice(start, Math.min(bundle.length, start + 40_000));
+  const pattern = /=\s*\[/g;
+  let match;
+  while ((match = pattern.exec(body)) !== null) {
+    const literalStart = match.index + match[0].length - 1;
+    let value;
+    try {
+      value = evaluateLiteral(sliceBalanced(body, literalStart, "[", "]", "FORMS list"), { a: { KALOS: kalos, POKEDEX: pokedex } });
+    } catch {
+      continue;
+    }
+    if (Array.isArray(value) && value.length > 10 && value[0]?.base && value[0]?.slug && value[0]?.types) return value;
+  }
+  throw new Error("forms list not found inside FORMS");
+}
+
 function extractLiteralFromPattern(pattern, open, close) {
   const match = bundle.match(pattern);
   if (!match || match.index == null) throw new Error(`pattern not found: ${pattern}`);
@@ -127,18 +174,46 @@ const eliteItemRewards = evaluateLiteral(extractLiteral("LEGENDS:1,ITEMS:{", "{"
 const shinyStatBonus = Number(bundle.match(/SHINY_STAT_BONUS:([.\d]+)/)?.[1]);
 const undergroundStats = bundle.match(/RANK_MAX:(\d+),RANK_STAT:([.\d]+)/);
 if (!Number.isFinite(shinyStatBonus) || !undergroundStats) throw new Error("stat bonus constants not found");
-const forms = evaluateLiteral(extractLiteralFromPattern(/\.FORMS=function\(\)\{const [A-Za-z_$][\w$]*=\[/, "[", "]"));
-const specialHelperMatch = bundle.match(
-  /const ([A-Za-z_$][\w$]*)=\{kind:"owns",ids:\[243,244,245\][^}]*\},([A-Za-z_$][\w$]*)=\{kind:"owns",ids:\[144,145,146\][^}]*\},[A-Za-z_$][\w$]*=\{[^;]*\},([A-Za-z_$][\w$]*)=[^=]*=>\(\{cond:\{kind:"door",key:[^}]+\}\}\)/,
+const kalos = evaluateLiteral(extractLiteralEndingAtPattern(/\.KALOS=\{/, "{", "}"));
+const forms = extractFormsList(kalos, pokedex);
+// 神兽区数组（SPECIAL ZONES）里引用了几个外壳变量：三兽 / 三鸟 / 蛋门 / 门条件辅助函数。
+// 2026-12-08 的包又多了一个 `{kind:"eggs",key:"legend:716",badge:"Maître Kalos",need:50}`
+// （卡洛斯的那道蛋门），并且辅助函数声明顺序也变了 —— 原来那条「三兽,三鸟,某个对象,门函数」
+// 的正则直接失配。改成按特征逐个找名字，找不到就明确报错，不猜。
+function conditionDeclaration(label, pattern) {
+  const match = bundle.match(pattern);
+  if (!match) throw new Error(`condition helper not found: ${label}`);
+  const source = match[0].slice(match[0].indexOf("=") + 1);
+  const value = /=>/.test(source) ? Function(`"use strict"; return (${source});`)() : evaluateLiteral(source);
+  return [match[1], value];
+}
+
+const [beastsConditionName, beastsCondition] = conditionDeclaration(
+  "beasts",
+  /([A-Za-z_$][\w$]*)=\{kind:"owns",ids:\[243,244,245\][^}]*\}/,
 );
-if (!specialHelperMatch) throw new Error("special zone helper names not found");
-const [, beastsConditionName, birdsConditionName, doorConditionName] = specialHelperMatch;
+const [birdsConditionName, birdsCondition] = conditionDeclaration(
+  "birds",
+  /([A-Za-z_$][\w$]*)=\{kind:"owns",ids:\[144,145,146\][^}]*\}/,
+);
+const [eggsConditionName, eggsCondition] = conditionDeclaration(
+  "kalos eggs",
+  /([A-Za-z_$][\w$]*)=\{kind:"eggs",key:"legend:716"[^}]*\}/,
+);
+const [doorConditionName, doorCondition] = conditionDeclaration(
+  "door",
+  /([A-Za-z_$][\w$]*)=[A-Za-z_$][\w$]*=>\(\{cond:\{kind:"door",key:[^}]+\}\}\)/,
+);
+// Zygarde 的细胞在数组里写的是 `a.CONFIG.CELLS.owns` / `.need`，把这张表原样喂进去。
+const zygardeCells = evaluateLiteral(extractLiteralFromPattern(/CELLS:\{item:"zygarde-cell"/, "{", "}"));
 const specialZones = evaluateLiteral(
   extractLiteralFromPattern(/[A-Za-z_$][\w$]*=\[\{id:145,weather:"storm"/, "[", "]"),
   {
-    [beastsConditionName]: { kind: "owns", ids: [243, 244, 245], text: "Possède les 3 bêtes légendaires" },
-    [birdsConditionName]: { kind: "owns", ids: [144, 145, 146], text: "Possède les 3 oiseaux légendaires" },
-    [doorConditionName]: (key) => ({ cond: { kind: "door", key } }),
+    [beastsConditionName]: beastsCondition,
+    [birdsConditionName]: birdsCondition,
+    [eggsConditionName]: eggsCondition,
+    [doorConditionName]: doorCondition,
+    a: { CONFIG: { CELLS: zygardeCells } },
   },
 );
 const compactWeather = {
@@ -169,17 +244,64 @@ const chapterLiteral = extractLiteral("CHAPTERS:[", "[", "]");
 const unownLetters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "!", "?"];
 const unownIds = unownLetters.map((_, index) => index === 0 ? 201 : 20100 + index);
 const chapterScope = { a: { UNOWN: { ids: unownIds } } };
-const manaphyEggLootMatch = bundle.match(
-  /const ([A-Za-z_$][\w$]*)=\{p:1,badge:"Maître Sinnoh",eggs:20,/,
-);
-if (manaphyEggLootMatch) {
-  chapterScope[manaphyEggLootMatch[1]] = evaluateLiteral(extractLiteralFromPattern(
-    /const [A-Za-z_$][\w$]*=\{p:1,badge:"Maître Sinnoh",eggs:20,/,
-    "{",
-    "}",
-  ));
+
+// 章节数组会引用包里的几张外部表（玛纳霏蛋门、卡洛斯的蛋池 `zu` / `kl` 之类），
+// 而它们的声明形态每版都换（`const X=` → 逗号连写），名字还跟着混淆变。
+// 与其一次次补正则，不如让它自愈：求值报 "X is not defined" 就去包里找 X 的声明、
+// 求值、塞进作用域，重试。找不到或者解析不了就明确失败。
+function sliceExpression(source, from) {
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  for (let i = from; i < source.length; i += 1) {
+    const char = source[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (char === "[" || char === "{" || char === "(") depth += 1;
+    else if (char === "]" || char === "}" || char === ")") depth -= 1;
+    else if (depth === 0 && (char === "," || char === ";")) return source.slice(from, i);
+  }
+  throw new Error("unterminated expression");
 }
-const chapters = evaluateLiteral(chapterLiteral, chapterScope);
+
+function resolveScopedDeclaration(name, beforeIndex) {
+  const pattern = new RegExp(`(?:^|[^.\\w$])${name}\\s*=\\s*(?=[[{])`, "g");
+  let match;
+  let last = null;
+  while ((match = pattern.exec(bundle)) !== null) {
+    if (match.index >= beforeIndex) break;
+    last = match;
+  }
+  if (!last) throw new Error(`declaration not found for ${name}`);
+  let from = last.index + last[0].length;
+  while (from < bundle.length && /\s/.test(bundle[from])) from += 1;
+  return evaluateLiteral(sliceExpression(bundle, from));
+}
+
+function evaluateChapterLiteral(source) {
+  const args = { ...chapterScope };
+  const chapterAt = bundle.indexOf("CHAPTERS:[");
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    try {
+      return Function(...Object.keys(args), `"use strict"; return (${source});`)(...Object.values(args));
+    } catch (error) {
+      const missing = /^([A-Za-z_$][\w$]*) is not defined$/.exec(error.message || "");
+      if (!missing || missing[1] in args) throw error;
+      args[missing[1]] = resolveScopedDeclaration(missing[1], chapterAt);
+    }
+  }
+  throw new Error("chapter scope could not be resolved");
+}
+
+const chapters = evaluateChapterLiteral(chapterLiteral);
 const chapterRegions = [];
 let chapterRegion = "kanto";
 for (const chapter of chapters) {
@@ -566,5 +688,8 @@ const gameData = {
 
 if (!template.includes("/*__GAME_DATA__*/")) throw new Error("template placeholder missing");
 const output = template.replace("/*__GAME_DATA__*/", JSON.stringify(gameData));
-fs.writeFileSync(path.join(root, "dist/pokecatch-assistant.user.js"), output);
-console.log(`built dist/pokecatch-assistant.user.js (${output.length.toLocaleString()} bytes)`);
+// 上报写盘后的真实字节数（output.length 是字符数，中文会被少算三倍）
+const outPath = path.join(root, "dist/pokecatch-assistant.user.js");
+fs.writeFileSync(outPath, output);
+const outBytes = fs.statSync(outPath).size;
+console.log(`built dist/pokecatch-assistant.user.js (${outBytes.toLocaleString()} bytes)`);

@@ -57,12 +57,12 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  // fa3dcbd8be 是又一次重新打包（2026-12-05 13:5x 游戏自己换的）：新旧两个包各构建一遍再 diff，
-  // 整份 DATA 只有 appBuild 一个字段不同（`.cache/diff-data.mjs` 的实测输出：差异 1 条），
-  // 727 只种族值、章节表、战斗参数逐字节一致。所以下面这些断言一条都不用改。
-  assert.equal(data.appBuild, "fa3dcbd8be");
-  assert.equal(data.langBuild, "d496f956d6");
-  assert.equal(Object.keys(data.species).length, 727);
+  // bd2af65dff 是 2026-12-08 中午游戏自己换的包，同时多了卡洛斯（dex 650–721、章节 84–101、
+  // 18 个新栖息地、48 个超级进化形态、钥圈儿进 NO_EGG）。species 727 → 906，章节 85 → 102。
+  assert.equal(data.appBuild, "bd2af65dff");
+  assert.equal(data.langBuild, "0087f1dd1b");
+  assert.equal(Object.keys(data.species).length, 906);
+  assert.equal(data.chapters.length, 102);
   assert.equal(data.species[4].n, "小火龙");
   assert.deepEqual(data.species[4].t, ["fire"]);
   assert.equal(data.evolutions[273][0].to, 274);
@@ -81,13 +81,24 @@ test("generated data matches the inspected game build", () => {
     data.specialZones.find((item) => item.id === 49201).condition.list[1].text,
     "白天带着谢米在队伍中，在花苑花田收下葛拉西蒂亚花",
   );
+  // 卡洛斯：18 章、新神兽区、玛纳霏蛋门的狱之瓶
+  assert.equal(data.chapters[84].region, "kalos");
+  assert.equal(data.chapters[101].region, "kalos");
+  assert.ok(data.chapters.filter((item) => item.region === "kalos").length === 18);
+  for (const id of [716, 717, 718, 719, 720, 721]) {
+    assert.ok(data.specialZones.some((item) => item.id === id), `missing Kalos special zone #${id}`);
+  }
+  assert.deepEqual(
+    data.eliteItemSources.find((item) => item.key === "prison-bottle"),
+    { key: "prison-bottle", zone: 720, tier: 1 },
+  );
 });
 
-test("userscript and development metadata share version 0.22.40", () => {
-  assert.equal(packageJson.version, "0.22.40");
-  assert.ok(source.includes("// @version      0.22.40"));
-  assert.ok(source.includes('const VERSION = "0.22.40"'));
-  assert.ok(viteConfig.includes('version: "0.22.40"'));
+test("userscript and development metadata share version 0.22.41", () => {
+  assert.equal(packageJson.version, "0.22.41");
+  assert.ok(source.includes("// @version      0.22.41"));
+  assert.ok(source.includes('const VERSION = "0.22.41"'));
+  assert.ok(viteConfig.includes('version: "0.22.41"'));
   // 私人构建：不写 @updateURL / @downloadURL，避免被上游 0.17.x 覆盖
   assert.equal(source.includes("// @updateURL"), false);
   assert.equal(source.includes("// @downloadURL"), false);
@@ -95,7 +106,7 @@ test("userscript and development metadata share version 0.22.40", () => {
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const changelog = fs.readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-0.22.40-blue"));
+  assert.ok(readme.includes("version-0.22.41-blue"));
   assert.ok(readme.includes("安装 PokeCatch 助手 v0.17.4"));
   assert.ok(readme.includes("ef3f148de3c58aa952b35621f438b03f3c38285c/dist/pokecatch-assistant.user.js"));
   assert.ok(changelog.includes("## 0.17.4"));
@@ -108,7 +119,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   };
   const { validateCompatibility } = sourceFunctions(["gameBuild", "validateCompatibility"], {
     DATA: data,
-    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
+    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "fa3dcbd8be", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
     document,
   });
   assert.deepEqual(
@@ -123,7 +134,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "bd2af65dff, fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);
@@ -323,7 +334,10 @@ test("Rotom forms are extracted as conditional static encounters", () => {
 });
 
 test("quest-only habitat entries do not become ordinary wild encounters", () => {
-  const questOnly = [442, 610, 636, 47901, 47902, 47903, 47904, 47905];
+  // 需求（quest: 前缀的表）不能混进野生表。注意：442 花岩怪 / 610 牙牙 / 636 燃烧虫
+  // 在卡洛斯「Safari des Amis」里是**真野生**（新包实测 night=5 / base=0.2 / storm=0.2 等），
+  // 所以这里只断言「没有 quest: 表」，不再一刀切说这几只哪儿都不能出没。
+  const questOnly = [47901, 47902, 47903, 47904, 47905];
   for (const habitat of Object.values(data.habitats)) {
     assert.ok(Object.keys(habitat).every((table) => !table.startsWith("quest:")));
   }
@@ -338,7 +352,7 @@ test("quest-only habitat entries do not become ordinary wild encounters", () => 
   }
   for (const habitat of Object.values(data.habitats)) {
     for (const table of Object.values(habitat)) {
-      for (const id of questOnly) assert.equal(table[id], undefined);
+      for (const id of questOnly) assert.equal(table[id], undefined, `Rotom #${id} 不该出现在野生表里`);
     }
   }
 });
@@ -362,7 +376,12 @@ test("season-locked species vanish outside their season", () => {
   }
   // 不受季节影响的种照旧。
   assert.equal(autumn[519], 10.3);
-  assert.equal(autumn[550], 12.4);
+  // 新包把 550 索罗亚的白天权重写成 0（只在夜里出没），55001 索罗亚克反过来只在白天。
+  assert.equal(autumn[550], undefined, "索罗亚白天权重 0，午后必须消失");
+  const autumnNight = sourceFunctions(["habitatWeights"], { DATA: data, currentSeason: () => "autumn" })
+    .habitatWeights(habitat, "night", null);
+  assert.equal(autumnNight[550], 12.4);
+  assert.equal(autumnNight[55001], undefined, "索罗亚克只在白天出没");
   // 昼夜桶里的 0 值仍然要清零，别被季节层又救回来。
   assert.equal(autumn[546], undefined);
   assert.equal(spring[546], undefined);
@@ -453,7 +472,7 @@ test("new regions accept missing presets and only recommend locally available Po
     "preferredTeamCandidates",
     "teamCandidatesForRecommendation",
     "requiredTeamSize",
-  ], { DATA: data, species: (id) => data.species[id], settings: { candidatePool: { enabled: false, minPower: 500, uids: [] } } });
+  ], { DATA: data, REGION_ORDER: ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"], species: (id) => data.species[id], settings: { candidatePool: { enabled: false, minPower: 500, uids: [] } } });
   const mons = [
     { uid: "old-1", id: 1, level: 90, reg: "kanto" },
     { uid: "old-2", id: 152, level: 80, reg: "kanto2" },
@@ -611,7 +630,7 @@ test("special legendary zones include locations and unlock conditions", () => {
 });
 
 test("alternate forms use the game's visible Pokedex numbers", () => {
-  assert.equal(Object.keys(data.species).length, 727);
+  assert.equal(Object.keys(data.species).length, 906);
   assert.equal(data.species[201].d, "201-A");
   assert.equal(data.species[20107].d, "201-H");
   assert.equal(data.species[20107].n, "未知图腾 H");
@@ -854,7 +873,7 @@ test("daily raids run before automatic tasks and keep their dedicated team", () 
     < raidFlow.indexOf("await pacedClick(go"));
   assert.ok(sourceFunctionText("optimizeDailyRaidTeam").includes("#evt-pick.open #evt-opt"));
   assert.ok(sourceFunctionText("selectFirstDailyRaidAllies").includes("#modal-root.open .raid-dlg [data-pick]"));
-  assert.ok(raidFlow.includes('root.querySelector(".rc-card, [data-p]")'));
+  assert.ok(raidFlow.includes('root.querySelector(".rc-card, .rc-det[data-rc], [data-p]")'));
   assert.equal(raidFlow.includes('root.querySelector(".rc-card, [data-p], .pg-empty")'), false);
   assert.ok(raidFlow.includes("dailyRaidEntryState(root)"));
   assert.ok(raidFlow.includes("deferDailyRaidCheck"));
@@ -862,8 +881,12 @@ test("daily raids run before automatic tasks and keep their dedicated team", () 
   const { dailyRaidEntryState } = sourceFunctions(["dailyRaidEntryState"]);
   const rootWith = (entries) => ({ querySelector: (selector) => entries[selector] || null });
   const completedCard = { className: "rc-card done" };
-  assert.equal(dailyRaidEntryState(rootWith({ ".rc-card": completedCard })).type, "list");
-  assert.equal(dailyRaidEntryState(rootWith({ ".rc-card": completedCard })).element, completedCard);
+  const cardKey = ".rc-card, .rc-det[data-rc]";
+  assert.equal(dailyRaidEntryState(rootWith({ [cardKey]: completedCard })).type, "list");
+  assert.equal(dailyRaidEntryState(rootWith({ [cardKey]: completedCard })).element, completedCard);
+  // bd2af65dff 起卡片改成 `.rc-det[data-rc="地区"]`（每张卡里一个 data-raid-go 按钮）
+  const regionCard = { className: "mp-det rc-det" };
+  assert.equal(dailyRaidEntryState(rootWith({ [cardKey]: regionCard })).type, "list");
   assert.equal(dailyRaidEntryState(rootWith({ '[data-raid-page="chroma"]': {} })).type, "page");
   assert.equal(dailyRaidEntryState(rootWith({})), null);
 
@@ -1082,6 +1105,7 @@ test("deterministic battle model rejects an obviously dominated Seedot", () => {
   const helpers = sourceFunctions(helperNames, {
     DATA: data,
     DEFAULT_LEVEL_WEIGHT: 0.22,
+    REGION_ORDER: ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"],
     settings: { candidatePool: { enabled: false, minPower: 0, uids: [] } },
     language: () => "zh",
   });
@@ -1112,7 +1136,7 @@ test("automatic Buddy training follows badge caps, scope, and combined stats", (
     "buddyTrainingCandidates", "bestBuddyCandidate",
     // 上游把地区写死成 kanto，修好后要复刻游戏的 nextGymOf，所以这两个也得进来。
     "chapter", "currentRegion", "regionLevelCap",
-  ], { DATA: data, settings: { buddyScope: "all" } });
+  ], { DATA: data, REGION_ORDER: ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"], settings: { buddyScope: "all" } });
   const charizard = { uid: "charizard", id: 6, level: 19, shiny: false, rank: 0, reg: "kanto" };
   const blastoise = { uid: "blastoise", id: 9, level: 18, shiny: false, rank: 0, reg: "kanto" };
   const venusaur = { uid: "venusaur", id: 3, level: 10, shiny: false, rank: 0, reg: "kanto" };
@@ -1271,7 +1295,7 @@ test("duplicate retention bulk controls check each owned Pokedex number", () => 
   assert.ok(source.includes('detail.querySelector(".keep-row")'));
   const { species, pokemonHomeRegion, duplicateKeepCandidates } = sourceFunctions(
     ["species", "pokemonHomeRegion", "duplicateKeepCandidates"],
-    { DATA: data },
+    { DATA: data, REGION_ORDER: ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"] },
   );
   assert.deepEqual(
     Array.from(duplicateKeepCandidates({ mons: [{ uid: "a", id: 1, reg: "kanto" }, { uid: "b", id: 2, reg: "kanto2" }, { uid: "c", id: 4, reg: "hoenn" }] }, ["johto"]), (item) => item.id),

@@ -4,16 +4,20 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-// 产蛋资格是对着游戏包 app.f0f2fa4e23.js 的 Ka()/ka() 核出来的：
-//   Ka = id!==132 && !NO_EGG.includes(cn(id)) && (ka(cn(id))<3 || LAYS[id]!=null)
-//   ka = 稀有度档（unique 4 / 传说幻兽 3 / 捕获率 45→2,120→1 / 其余 0），不是进化阶数。
+// 产蛋资格是对着游戏包 app.bd2af65dff.js 的 J()/La() 核出来的（2026-12-08 换包后重新核对）：
+//   J = !ditto && !NO_EGG && (La(id)<3 || LAYS[id]!=null)
+//   La = 稀有度档（unique 4 / mega 5 / 传说幻兽 3 / 捕获率 45→2,120→1 / 其余 0），不是进化阶数。
 // 也就是说：三阶进化体照常能产蛋，只有传说幻兽不行，玛纳霏与霏欧纳是例外。
 //
-// 换包核对记录（f0f2fa4e23 相对 c6e894e455）：
-//   NO_EGG  [137,442,479,47901,47902,47903,47904,47905,556]  完全一致
-//   LAYS     {490:489,489:489}                                完全一致
-//   稀有度档  函数体 604 字节逐字一致（仅压缩标识符改名 wa→ka、ua→la、Ra→$a）
-//   → 727 − 87 = 640 只的结论不变。
+// 换包核对记录（bd2af65dff 相对 fa3dcbd8be）：
+//   NO_EGG  [137,442,479,47901,47902,47903,47904,47905,556,**707**]  多了钥圈儿
+//   LAYS     {490:489,489:489}                                      完全一致
+//   族谱 906 只（721 + 185 形态）→ 906 − 103 = 803 只可产蛋
+//   其中不可产蛋的 103 = 传说 51 + 幻兽 43（489/490 被 LAYS 放行）+ 百变怪 132 + 钥圈儿 707
+//                       + NO_EGG 里的 137/442/479/556 与罗托姆五形态 47901–47905
+//
+// 注：超进化形态在游戏里 La=5（mega）也不产蛋，但真实存档里超级形态进不了培育屋，
+// 所以这里按族谱全量算出来的 803 就是游戏侧的天花板。
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const template = fs.readFileSync(path.join(root, "src/template.user.js"), "utf8");
@@ -38,8 +42,8 @@ test("laying eligibility matches the game's rarity gate, not evolution stage", (
   const residents = loadResidents().pensionResidents(save);
   const byId = new Map(residents.map((resident) => [resident.id, resident]));
 
-  // 游戏侧算出来是 640 只可产蛋（727 - 87），对不上就是判据漂了
-  assert.equal(residents.filter((resident) => resident.lays).length, 640);
+  // 游戏侧算出来是 803 只可产蛋（906 − 103），对不上就是判据漂了
+  assert.equal(residents.filter((resident) => resident.lays).length, 803);
 
   // 三阶进化体：游戏允许，旧实现（stage<3）错误地排除了它们
   for (const id of [3, 9, 154, 445, 635]) {
@@ -53,8 +57,12 @@ test("laying eligibility matches the game's rarity gate, not evolution stage", (
   assert.equal(byId.get(490).lays, true, "玛纳霏是 LAYS 例外");
   assert.equal(byId.get(489).lays, true, "霏欧纳是 LAYS 例外");
   assert.equal(byId.get(132).lays, false, "百变怪不产蛋");
-  for (const id of [137, 442, 479, 47901, 556]) {
+  for (const id of [137, 442, 479, 47901, 556, 707]) {
     assert.equal(byId.get(id).lays, false, `${DATA.species[id].n} 在 NO_EGG 里`);
+  }
+  // 卡洛斯新传说 / 幻兽同样不产蛋
+  for (const id of [716, 717, 718, 719, 720, 721]) {
+    assert.equal(byId.get(id).lays, false, `${DATA.species[id].n} 不该产蛋`);
   }
 });
 

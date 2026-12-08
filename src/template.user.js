@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      0.22.40
+// @version      0.22.41
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -20,7 +20,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "0.22.40";
+  const VERSION = "0.22.41";
   const PROJECT_URL = "https://github.com/stdAri/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
@@ -31,7 +31,7 @@
   const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
-  const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova"];
+  const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
   const COLLECTION_QUEUE_LIMIT = 5;
   const DEFAULT_LEVEL_WEIGHT = 0.22;
   // 整章配队的候选池上限。12 只时坐标下降一轮只要 72 次模拟，但候选是**按当前地区**
@@ -77,6 +77,27 @@
       草主: [{c:[66,66],lv:18,t:["哈约克","青藤蛇","冷水猴","扒手猫","探探鼠"]}, {c:[67,67],lv:22,t:["步哨鼠","酷豹","哈约克","咕咕鸽","石丸子","青藤蛇"]}, {c:[68,68],lv:27,t:["地幔岩","酷豹","铁骨土人","哈约克","咕咕鸽","青藤蛇"]}, {c:[69,69],lv:32,t:["长毛狗","铁骨土人","高傲雉鸡","地幔岩","混混鳄","青藤蛇"]}, {c:[70,70],lv:38,t:["达摩狒狒","始祖大鸟","蟾蜍王","长毛狗","混混鳄","君主蛇"]}, {c:[71,71],lv:43,t:["始祖大鸟","流氓鳄","蟾蜍王","达摩狒狒","长毛狗","君主蛇"]}, {c:[72,74],lv:48,t:["电蜘蛛","始祖大鸟","双倍多多冰","达摩狒狒","坚果哑铃","君主蛇"]}, {c:[75,75],lv:63,t:["劈斩司令","双倍多多冰","电蜘蛛","坚果哑铃","始祖大鸟","君主蛇"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","电蜘蛛","劈斩司令","泥巴鱼","君主蛇"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","君主蛇"]}, {c:[77,82],lv:97,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","君主蛇"]}],
       火主: [{c:[66,66],lv:18,t:["哈约克","炒炒猪","花椰猴","扒手猫","探探鼠"]}, {c:[67,67],lv:22,t:["步哨鼠","酷豹","哈约克","咕咕鸽","石丸子","炒炒猪"]}, {c:[68,68],lv:27,t:["地幔岩","酷豹","铁骨土人","哈约克","咕咕鸽","炒炒猪"]}, {c:[69,69],lv:32,t:["长毛狗","铁骨土人","高傲雉鸡","地幔岩","混混鳄","炒炒猪"]}, {c:[70,70],lv:38,t:["达摩狒狒","始祖大鸟","蟾蜍王","长毛狗","混混鳄","炎武王"]}, {c:[71,71],lv:43,t:["始祖大鸟","流氓鳄","蟾蜍王","达摩狒狒","长毛狗","炎武王"]}, {c:[72,72],lv:48,t:["电蜘蛛","始祖大鸟","流氓鳄","双倍多多冰","坚果哑铃","炎武王"]}, {c:[73,74],lv:55,t:["电蜘蛛","始祖大鸟","双倍多多冰","齿轮怪","坚果哑铃","炎武王"]}, {c:[75,75],lv:63,t:["劈斩司令","双倍多多冰","电蜘蛛","坚果哑铃","始祖大鸟","炎武王"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","电蜘蛛","劈斩司令","泥巴鱼","炎武王"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","炎武王"]}, {c:[77,82],lv:96,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","炎武王"]}],
       水主: [{c:[66,66],lv:18,t:["哈约克","双刃丸","爆香猴","扒手猫","探探鼠"]}, {c:[67,67],lv:22,t:["步哨鼠","酷豹","哈约克","咕咕鸽","石丸子","双刃丸"]}, {c:[68,68],lv:27,t:["地幔岩","酷豹","铁骨土人","哈约克","咕咕鸽","双刃丸"]}, {c:[69,69],lv:32,t:["长毛狗","铁骨土人","高傲雉鸡","地幔岩","混混鳄","双刃丸"]}, {c:[70,70],lv:38,t:["达摩狒狒","始祖大鸟","蟾蜍王","长毛狗","混混鳄","大剑鬼"]}, {c:[71,71],lv:43,t:["始祖大鸟","流氓鳄","蟾蜍王","达摩狒狒","长毛狗","大剑鬼"]}, {c:[72,74],lv:48,t:["电蜘蛛","始祖大鸟","双倍多多冰","达摩狒狒","坚果哑铃","大剑鬼"]}, {c:[75,75],lv:63,t:["劈斩司令","双倍多多冰","电蜘蛛","坚果哑铃","始祖大鸟","大剑鬼"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","电蜘蛛","劈斩司令","泥巴鱼","大剑鬼"]}, {c:[76,76],lv:70,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","大剑鬼"]}, {c:[77,82],lv:97,t:["坚果哑铃","始祖大鸟","勇士雄鹰","秃鹰娜","大宇怪","大剑鬼"]}],
+    },
+    // 卡洛斯（2026-12-08 新地区，章节 84–101）。阵容来自用户提供的攻略（111.txt）：
+    // 攻略只写了一条路线「✨ 请选火主」，1–7 关各给一套，第 8 关当时还没写。
+    //   关卡 → 章节对应：1关=虫虫徽章 84、2关=岩壁徽章 87、3关=战斗徽章 88、
+    //   4关=植物徽章 89、5关=电压徽章 90、6关=妖精徽章 91、7关=超能徽章 92、8关=冰山徽章 94。
+    // 攻略里「花叶蒂」是 670（花洁夫人的前一阶），第 2 关那一行把花叶蒂写了两遍 ——
+    // 第六只按攻略其余关卡的规律当作花洁夫人补上，重复的那一只不重复入队。
+    kalos: {
+      starter: {"火主":"火狐狸"},
+      // 第 1 关攻略只有一句「请选火主」，没有阵容表；这里借第 2 关那套（84–86 等级区间连续）。
+      火主: [
+        {c:[84,86],lv:16,t:["长尾火狐","暴鲤龙","掘地兔","土龙弟弟","花叶蒂"]},
+        {c:[87,87],lv:32,t:["暴鲤龙","花叶蒂","长尾火狐","掘地兔","土龙弟弟","花洁夫人"]},
+        {c:[88,88],lv:37,t:["暴鲤龙","花叶蒂","长尾火狐","掘地兔","勇基拉","花洁夫人"]},
+        {c:[89,89],lv:42,t:["毒刺水母","大嘴鸥","长尾火狐","彩粉蝶","花洁夫人","暴鲤龙"]},
+        {c:[90,90],lv:47,t:["铁掌力士","大嘴鸥","暴鲤龙","咚咚鼠","摔角鹰人","花洁夫人"]},
+        {c:[91,91],lv:52,t:["电龙","岩殿居蟹","妖火红狐","随风球","花洁夫人","暴鲤龙"]},
+        {c:[92,95],lv:57,t:["沙漠蜻蜓","三地鼠","妖火红狐","花洁夫人","暴鲤龙","尖牙陆鲨"]},
+        // 96 起是四天王 / 冠军：攻略还没给阵容，沿用第 7 关那套当保底（等级按章节 ace 上调）。
+        {c:[96,101],lv:96,t:["沙漠蜻蜓","三地鼠","妖火红狐","花洁夫人","暴鲤龙","尖牙陆鲨"]},
+      ],
     },
   };
   const COLLECTION_LEVEL_WEIGHT = 1.2;
@@ -228,7 +249,7 @@
       targetPrompt: "输入编号或名称后，这里会显示对应的宝可梦。", unknownPokemon: "无对应宝可梦", available: "可加入",
       specialLocation: "特殊地点", specialRegionLocked: "地区尚未解锁", specialOutsideScope: "不在所选地区范围", specialConditionLocked: "特殊条件尚未满足",
       managedRoamer: "徘徊神兽，由下方优先级管理", caughtSkip: "已捕获，不会加入", noWildPlace: "当前范围没有可用野外地点", legendaryWild: "神兽/幻兽 · 可作为野外目标",
-      kanto: "关都", johto: "城都", hoenn: "丰缘", sinnoh: "神奥", unova: "合众",
+      kanto: "关都", johto: "城都", hoenn: "丰缘", sinnoh: "神奥", unova: "合众", kalos: "卡洛斯",
       waitingRoamers: "等待神兽出现或固定地点解锁", paused: "暂停", working: "操作中", cumulative: "累计", suggestion: "建议", game: "游戏", data: "数据",
     },
     en: {
@@ -358,7 +379,7 @@
       targetPrompt: "Enter a Pokédex number or name to preview the target.", unknownPokemon: "No matching Pokémon", available: "Available",
       specialLocation: "Special location", specialRegionLocked: "Region not unlocked", specialOutsideScope: "Outside selected regions", specialConditionLocked: "Special condition not met",
       managedRoamer: "Roaming legendary; managed by the priority list below", caughtSkip: "Already caught; will not be added", noWildPlace: "No available wild location in the current scope", legendaryWild: "Legendary/Mythical · available as a wild target",
-      kanto: "Kanto", johto: "Johto", hoenn: "Hoenn", sinnoh: "Sinnoh", unova: "Unova",
+      kanto: "Kanto", johto: "Johto", hoenn: "Hoenn", sinnoh: "Sinnoh", unova: "Unova", kalos: "Kalos",
       waitingRoamers: "Waiting for active roamers or open Legendary locations", paused: "Paused", working: "Working", cumulative: "Cumulative", suggestion: "Suggestion", game: "Game", data: "Data",
     },
   };
@@ -427,7 +448,7 @@
     guideTeam: false,
     // "auto" = 按当前地区 + 队伍里那只御三家自动选路线；也可以写死成 "unova|火主"。
     guideRoute: "auto",
-    duplicateKeepRegions: ["kanto", "johto", "hoenn", "sinnoh", "unova"],
+    duplicateKeepRegions: [...REGION_ORDER],
     manualTargets: [],
     roamingPriority: [...ROAMING_LEGENDARIES],
     berries: Object.fromEntries(Object.keys(BERRIES).map((key) => [key, { enabled: false, reserve: 0 }])),
@@ -2226,6 +2247,9 @@
     const button = document.querySelector(`#tabs [data-screen="${name}"]`);
     if (!button) throw new Error(`找不到${name}页面按钮`);
     if (!button.classList.contains("active")) {
+      // 新版侧栏把活动 / 培育屋 / 地下通道收进了可折叠的 `.nav-grp`，
+      // 折叠时那一层是 `inert`，点了不算数（见 expandNavGroup 的注释）。
+      if (!(await expandNavGroup(button))) throw new Error(`${name}入口被折叠的分组挡住`);
       await pacedClick(button, `${name}页面按钮`);
       await waitFor(() => button.classList.contains("active"), { label: `${name}页面` });
     }
@@ -2313,7 +2337,9 @@
   function dailyRaidEntryState(root) {
     for (const [type, selector] of [
       ["login", "[data-p]"],
-      ["list", ".rc-card"],
+      // 每日团体战列表：老构建是 `.rc-card`，bd2af65dff 起换成 `.rc-det[data-rc="地区"]`
+      // （每张卡里一个 `<button class="mp-go" data-raid-go="地区">`，按钮本身没变）。
+      ["list", ".rc-card, .rc-det[data-rc]"],
       ["draw", "[data-raid-draw]"],
       ["page", '[data-raid-page="chroma"]'],
       ["empty", ".pg-empty"],
@@ -2386,7 +2412,7 @@
       if (entry.type === "draw") {
         await pacedClick(entry.element, language() === "en" ? "daily raid draw" : "抽取每日团体战");
         await waitFor(
-          () => root.querySelector("[data-raid-page=\"chroma\"], .rc-card, [data-p]"),
+          () => root.querySelector("[data-raid-page=\"chroma\"], .rc-card, .rc-det[data-rc], [data-p]"),
           { timeout: 20_000, label: language() === "en" ? "daily raid draw" : "每日团体战抽取" },
         );
       }
@@ -2397,7 +2423,7 @@
       }
       try {
         await waitFor(
-          () => root.querySelector(".rc-card, [data-p]"),
+          () => root.querySelector(".rc-card, .rc-det[data-rc], [data-p]"),
           { timeout: 15_000, label: language() === "en" ? "daily raid list" : "每日团体战列表" },
         );
       } catch {
@@ -2909,7 +2935,7 @@
 
   function pokemonHomeRegion(mon) {
     if (mon?.reg === "kanto2") return "johto";
-    return ["kanto", "johto", "hoenn", "sinnoh", "unova"].includes(mon?.reg) ? mon.reg : "kanto";
+    return REGION_ORDER.includes(mon?.reg) ? mon.reg : "kanto";
   }
 
   function isMonAvailableInCurrentRegion(save, mon) {
@@ -6076,7 +6102,9 @@
     shinyParentRate: 1 / 16,
     shinyBerryMult: 2,
     dittoId: 132,
-    noEgg: [137, 442, 479, 47901, 47902, 47903, 47904, 47905, 556],
+    // 换包核对（bd2af65dff，2026-12-08）：NO_EGG 多了 707 钥圈儿
+    //   [137,442,479,47901,47902,47903,47904,47905,556,707] / LAYS {490:489,489:489} 未变
+    noEgg: [137, 442, 479, 47901, 47902, 47903, 47904, 47905, 556, 707],
     // 游戏 LAYS:{490:489,489:489}：传说档但能产蛋的两个例外
     laysException: [489, 490],
     eggGoalMs: 240 * 60 * 1000,
@@ -6786,7 +6814,8 @@
   const GAME_SCREENS = {
     underground: { id: "screen-underground", labels: ["地下通道", "souterrain", "underground"], title: "地下通道" },
     pension: { id: "screen-pension", labels: ["培育屋", "pension", "day care"], title: "培育屋" },
-    raid: { id: "screen-raid", labels: ["团体战", "raids", "raid"], title: "团体战" },
+    // 新版（bd2af65dff）侧栏把这一项改叫「活动 / Event」了，不再叫团体战。
+    raid: { id: "screen-raid", labels: ["团体战", "活动", "raids", "raid", "event", "évènement", "evenement"], title: "团体战" },
   };
 
   // 标题页：登录态还在的时候，那个大红按钮写的是「继续」而不是「新游戏」。
@@ -6943,12 +6972,15 @@
     const direct = document.querySelector(`#tabs [data-screen="${key}"], [data-screen="${key}"]`);
     if (direct) return direct;
     // 顶栏那一排（培育屋 / 地下通道 / …）没有 data-screen，只能按可见标签认。
+    // offsetParent 这个判据在新侧栏上会误杀：折叠的分组是 `grid-template-rows:0fr` +
+    // `overflow:hidden`，元素还在流里（offsetParent 有值）。真正挡住点击的是分组上的
+    // `inert`（见下面 expandNavGroup），所以这里只按 inert 判。
     const wanted = new Set(screen.labels);
     for (const scope of ["#topbar", ".topbar", "#tabs", "body"]) {
       const root = document.querySelector(scope);
       if (!root) continue;
       const hit = [...root.querySelectorAll("button, a, li, [role=button]")].find((element) => (
-        element.offsetParent
+        elementNotBlocked(element)
         && !element.closest(`#${PANEL_ID}, .oc-modal, #evt-pick, #modal-root, .dexcard-modal, .tip-host`)
         && wanted.has(element.textContent.trim().toLowerCase())
       ));
@@ -6957,10 +6989,48 @@
     return null;
   }
 
+  function elementNotBlocked(element) {
+    if (!element || element.hidden || element.disabled) return false;
+    if (element.closest(".nav-grp-in[inert]")) return false;
+    return Boolean(element.offsetParent) || Boolean(element.closest("#tabs"));
+  }
+
+  // ★ 新侧栏（bd2af65dff 起，#tabs 改成可折叠分组）：
+  //   <div class="nav-grp" data-grp="activities"><button class="nav-grp-h">…</button>
+  //     <div class="nav-grp-in" inert>…<button data-screen="raid">活动</button></div></div>
+  // 折叠时游戏给 `.nav-grp-in` 设 **inert**，里面的一切（含程序化点击）都不生效；
+  // 折叠状态还存在 localStorage `pc-nav-open`，默认全关。于是「点击活动入口」点了等于没点，
+  // 官方 5 秒等待一到就报 `等待团体战页面超时` —— 真机 2026-12-08 糖果工厂 / 地下通道 /
+  // 培育屋一起卡死就是这个原因（宝可方块早上跑过，是那会儿分组还开着）。
+  // 必须先点分组标题把分组展开，等 inert 解除，再点目标项。
+  function navGroupOf(element) {
+    const group = element?.closest?.(".nav-grp");
+    if (!group) return null;
+    const inner = group.querySelector(".nav-grp-in");
+    return { group, inner };
+  }
+
+  async function expandNavGroup(element) {
+    const nav = navGroupOf(element);
+    if (!nav) return true;
+    const head = nav.group.querySelector(".nav-grp-h");
+    if (!head) return true;
+    const blocked = () => Boolean(nav.inner?.inert) || !nav.group.classList.contains("open");
+    if (!blocked()) return true;
+    await pacedClick(head, "展开侧栏分组");
+    const opened = await waitFor(() => (blocked() ? null : true), { label: "侧栏分组展开", timeout: 3_000 })
+      .catch(() => false);
+    if (!opened) return false;
+    // 展开有 .2s 过渡，等它落定再点，免得点到动画中间。
+    await sleep(260);
+    return true;
+  }
+
   async function openGameScreen(key) {
     if (gameScreenActive(key)) return true;
     const button = findScreenButton(key);
     if (!button) throw new Error(`找不到${GAME_SCREENS[key].title}入口`);
+    if (!(await expandNavGroup(button))) throw new Error(`${GAME_SCREENS[key].title}入口被折叠的分组挡住`);
     await pacedClick(button, `${GAME_SCREENS[key].title}入口`);
     await waitFor(() => gameScreenActive(key), { label: `${GAME_SCREENS[key].title}页面`, timeout: 5_000 });
     return true;
@@ -7339,17 +7409,28 @@
   // 对战塔）**只在 We==="home" 时渲染**，进了子页就被 innerHTML 换掉。所以
   // 「先找卡片再点」在"已经停在子页"时必然等不到 —— 日志里那句「等待糖果工厂页超时」
   // 就是这么来的，而截图里页面明明开得好好的（游戏会记住上次停在哪一页）。
-  // 顺序改成：先看目标子页在不在 → 不在就先退回首页 → 再点卡片。
+  // 顺序改成：先看目标子页在不在 → 卡片也不在就先退回首页 → 再点卡片。
   async function gotoRaidPage(tabSelector, rootSelector, label, { optional = false } = {}) {
     await openGameScreen("raid");
     // 已经在目标子页：什么都不用点，直接用它。
     const here = document.querySelector(rootSelector);
     if (here) return here;
-    // 停在别的子页（方块 / 塔 / 彩晶）：卡片只长在首页，先点返回。
-    const back = document.querySelector('#screen-raid [data-raid-page="home"]');
-    if (back) {
-      await pacedClick(back, "返回团体战首页");
-      await sleep(320);
+    // 卡片已经在首页上（没进过子页 / 刚从别的页进来）：直接点，别多此一举。
+    if (!document.querySelector(tabSelector)) {
+      // 停在别的子页（方块 / 塔 / 彩晶）：卡片只长在首页，得先回首页。
+      // ★ bd2af65dff 起首页的返回按钮 `[data-raid-page="home"]` 没了，子页的返回改成
+      //   动态生成的 `.rh-back[data-raid-page]`，光靠选择器不一定认得到。更稳的办法是
+      //   再点一次侧栏「活动」：游戏的 App.show 即使当前就在这一页也会重跑 `enter()`，
+      //   而 `raid.enter()` 里写的是 `Je = Ge || "home"` —— 子页被重置回首页，卡片就渲染出来了。
+      const navButton = findScreenButton("raid");
+      if (navButton) {
+        if (!(await expandNavGroup(navButton))) {
+          if (optional) return null;
+          throw new Error("活动入口被折叠的分组挡住");
+        }
+        await pacedClick(navButton, "回到活动首页");
+        await sleep(320);
+      }
     }
     const tab = await waitFor(() => document.querySelector(tabSelector), { label, timeout: 8_000 })
       .catch((error) => {
@@ -7405,7 +7486,7 @@
     // 完成判据看存档（`candy.played` = 开跑那天、`run` 为空），不再依赖"我们有没有去看过页面"。
     // 推图 / 收集在跑、又不是"每日优先"挡着的时候，糖果是让路的 ——
     // 真机 2026-12-05：用户问「为啥糖果没跑」，面板却只写「今天还没跑」，谁也不解释原因。
-    // 0.22.40 起脚本一启动就先做每日（见 dailyHoldTick），那种情况下这一行改说「每日优先」。
+    // 0.22.41 起脚本一启动就先做每日（见 dailyHoldTick），那种情况下这一行改说「每日优先」。
     const candyDone = candyDoneToday(save) || settings.candyPlayedDay === day || settings.candySkipDay === day;
     const candyBusy = runtime.mode !== "idle" && !runtime.dailyHold;
     add("candy", t("dailyCandy"), "autoCandy", candyDone,
@@ -8199,7 +8280,7 @@
   // ── 每日优先：糖果 / 团体战 / 方块 挡在推图·收集前面 ─────────────────────
   // 用户原话：「每日糖果工厂，每日团体站，每日宝可方块都要优先跑，脚本启动的，
   // 优先完成这些每日再执行目标比如推图，收集等等」。
-  // 0.22.40 之前这三件只排在 idle 分支里，`busyMode` 分支只放行培育屋和地下 ——
+  // 0.22.41 之前这三件只排在 idle 分支里，`busyMode` 分支只放行培育屋和地下 ——
   // 一旦推图在跑，它们整天都轮不到，清单还替这句打圆场写「等推图 / 收集停下来就跑」。
   //
   // 为什么不能"插队"、只能"挡住目标"：推图期间 `adv.battle` 几乎恒为真（2026-12-05 实测，
@@ -8317,7 +8398,7 @@
     //    等级一变 pushTick 就会重算阵容 —— 挡掉它等于永远没有翻盘的机会。
     // 让路条件见下面那条注释：只有 `pending` 和弹窗，不包括 `adv.battle`。
     //
-    // 每日优先（0.22.40）：目标刚开跑、当天的糖果 / 团体战 / 方块还没做完时，
+    // 每日优先（0.22.41）：目标刚开跑、当天的糖果 / 团体战 / 方块还没做完时，
     // 这一路先不算"忙"——把屏幕让出来按 idle 那套顺序跑每日，跑完再回去接着推。
     const hold = dailyHoldTick(save);
     const busyMode = runtime.mode !== "idle" && !hold;
@@ -8531,7 +8612,7 @@
           </div>
           <div class="pca-card"><h4>${t("ordinaryTargets")}</h4>
             <div class="pca-row"><span>${t("region")}</span><select class="pca-select pca-grow" data-select-setting="regionScope"><option value="current" ${settings.regionScope === "current" ? "selected" : ""}>${t("currentRegion")}</option><option value="all" ${settings.regionScope === "all" ? "selected" : ""}>${t("allRegions")}</option><option value="custom" ${settings.regionScope === "custom" ? "selected" : ""}>${t("customRegions")}</option></select></div>
-            <div class="pca-row pca-note">${[["kanto",t("kanto")],["johto",t("johto")],["hoenn",t("hoenn")],["sinnoh",t("sinnoh")],["unova",t("unova")]].map(([key,label])=>`<label><input type="checkbox" data-region="${key}" ${settings.customRegions.includes(key)?"checked":""}>${label}</label>`).join(" ")}</div>
+            <div class="pca-row pca-note">${REGION_ORDER.map((key)=>[key,t(key)]).map(([key,label])=>`<label><input type="checkbox" data-region="${key}" ${settings.customRegions.includes(key)?"checked":""}>${label}</label>`).join(" ")}</div>
             <div id="pca-scope-summary" class="pca-note"></div>
             <label class="pca-row"><input type="checkbox" data-setting="autoPushForCollection" ${settings.autoPushForCollection ? "checked" : ""}>${t("autoPushCollection")}</label>
             <div class="pca-note">${t("autoPushCollectionNote")}</div>
@@ -8579,7 +8660,7 @@
           </div>
           <div class="pca-card"><h4>${t("duplicateKeepTitle")}</h4>
           <div class="pca-note">${t("duplicateKeepRegions")}</div>
-          <div class="pca-row pca-note pca-region-list">${[["kanto",t("kanto")],["johto",t("johto")],["hoenn",t("hoenn")],["sinnoh",t("sinnoh")],["unova",t("unova")]].map(([key,label])=>`<label><input type="checkbox" data-duplicate-region="${key}" ${settings.duplicateKeepRegions.includes(key)?"checked":""}>${label}</label>`).join(" ")}</div>
+          <div class="pca-row pca-note pca-region-list">${REGION_ORDER.map((key)=>[key,t(key)]).map(([key,label])=>`<label><input type="checkbox" data-duplicate-region="${key}" ${settings.duplicateKeepRegions.includes(key)?"checked":""}>${label}</label>`).join(" ")}</div>
           <div class="pca-row pca-controls"><button class="pca-btn" data-act="dup-on">${t("enableDuplicateKeeps")}</button><button class="pca-btn" data-act="dup-off">${t("disableDuplicateKeeps")}</button><button class="pca-btn danger" data-act="dup-cancel">${t("cancelDuplicateKeeps")}</button></div>
           <div id="pca-duplicate-keep-status" class="pca-note">${t("duplicateKeepIdle")}</div><div class="pca-note">${t("duplicateKeepNote")}</div>
           </div>
@@ -8979,7 +9060,8 @@
       }
     }
     if (pick) return `${region}|${pick}`;
-    return routes["草主"] ? `${region}|草主` : null;
+    // 卡洛斯目前只有「火主」一条攻略；手里没御三家时也先按它给建议。
+    return routes["草主"] ? `${region}|草主` : (routes["火主"] ? `${region}|火主` : null);
   }
 
   function guideRowFor(routeKey, chapterIndex) {

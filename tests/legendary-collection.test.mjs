@@ -172,7 +172,7 @@ test('road and Elite prerequisite sources stay distinct', () => {
   assert.deepEqual(Array.from(new Set(sources.map(({ key }) => key))).sort(),
     ['adamant-orb', 'dark-stone', 'gracidea', 'light-stone', 'lustrous-orb', 'reveal-glass']);
   assert.deepEqual(Array.from(p.DATA.eliteItemSources, ({ key, zone, tier }) => [key, zone, tier]), [
-    ['griseous-orb', 487, 1], ['burn-drive', 649, 1], ['douse-drive', 649, 2],
+    ['griseous-orb', 487, 1], ['prison-bottle', 720, 1], ['burn-drive', 649, 1], ['douse-drive', 649, 2],
     ['shock-drive', 649, 3], ['chill-drive', 649, 4],
   ]);
   assert.equal(p.orbFarmPlan(save), null);
