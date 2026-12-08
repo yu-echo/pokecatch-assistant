@@ -1,5 +1,41 @@
 # Changelog
 
+## 仓库：CI 红灯修好 — 2026-12-08（脚本无改动）
+
+用户：
+
+> 工作流失败有影响吗
+
+**对使用者零影响。** Tampermonkey 的自动更新读的是 `main` 分支上的 `dist/pokecatch-assistant.user.js` 静态文件，跟 Actions 红绿无关；`dist` 是提交时一起入库的，就算 CI 全废，装脚本的人照常更新。红的只是「这道门从来没关过」，不是「产物有问题」。
+
+但门一直红等于没有门，三个根因串在一起：
+
+| # | 问题 | 后果 |
+|---|---|---|
+| 1 | `.gitignore` 把 `.cache/` 连同 `app.*.js` / `lang-*.js` 全排掉了 | CI 上根本没有构建输入 |
+| 2 | 原 CI 只有 `npm test` + `npm run check`，**没有 `npm ci`、没有 `npm run build`** | 从没验证过「源码能构建出与入库 dist 一致的产物」 |
+| 3 | `tests/level-progress.test.mjs` 写死 `.cache/app.6cf4932077.js` | 换包后本地测试自己也 ENOENT |
+
+修了四处：
+
+- 新增 `scripts/fetch-build.mjs`：从 `package.json` 的 `build` 命令解析出点名的包名，按需下载 `app` / `lang` / `boot` / `css`。`boot.js` 每次都重取（哈希会变，缓存里的旧 boot 会拼出已经不存在的 CSS 名），两个包命中缓存就跳过。
+- `.github/workflows/ci.yml` 重写：`npm ci` → 抓包 → `npm run build` → **`git diff --exit-code -- dist/`**（构建产物必须与入库一致，这条才是真正的门）→ `npm test` → `npm run check` → `audit-compat`。外加 `.cache` 缓存与 `timeout-minutes: 15`。
+- `tests/level-progress.test.mjs`：包路径改成从 `package.json` 现取；`kalos` 的经验倍率阈值按真实数据放宽到 1.5。
+- `package.json` 的 `build` 命令指回 `.cache/` 基线。
+
+本地把整条流水线跑了一遍，全部通过：
+
+```
+node scripts/fetch-build.mjs     → app 4,118,377 B / lang 414,463 B / css app.1ee61de78f
+npm run build                     → built dist/pokecatch-assistant.user.js (1,315,012 bytes)
+git diff --exit-code -- dist/     → 空（产物可复现）
+npm test                          → # pass 279  # fail 0
+npm run check                     → 通过
+node scripts/audit-compat.mjs     → 全部命中，脚本与这份包对得上
+```
+
+`dist` 无改动，版号仍是 `261208.5`。
+
 ## 文档：超级进化石与宝石优先度 — 2026-12-08（脚本无改动）
 
 用户给了一份 `超级进化石获取一览(1).xlsx` 和一张「宝石优先度」自用截图，要求「分析最新攻略」。

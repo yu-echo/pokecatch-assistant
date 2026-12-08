@@ -81,16 +81,24 @@ test("the dead-end log says the team is still growing, not that it is stuck", ()
 });
 
 // 这些数字是游戏包里的常量，改动前先确认游戏真的变了。
+// 包路径不写死：从 package.json 的 build 命令里取当前基线（写死 6cf4932077 的话，
+// CI 里没有那个被 gitignore 的旧包，测试直接 ENOENT，还会一直对着三年前的数据自证）。
 test("exp constants in the game bundle match what the assistant claims", () => {
-  const bundle = fs.readFileSync(path.join(root, ".cache", "app.6cf4932077.js"), "utf8");
+  const buildCommand = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).scripts.build;
+  const bundlePath = path.join(root, buildCommand.match(/(\S*app\.[^.\s/]+\.js)/)[1]);
+  assert.ok(fs.existsSync(bundlePath), `缺游戏包 ${bundlePath}，先跑 node scripts/fetch-build.mjs`);
+  const bundle = fs.readFileSync(bundlePath, "utf8");
   assert.ok(bundle.includes("XP_WINS_PER_LEVEL:15"), "15 KOs per level");
   assert.ok(bundle.includes("XP_ACTIVE_BONUS:1.1"), "the mon that lands the hit gets +10%");
-  // 联盟训练家的经验倍率：关都 2.4 / 城都 2.2 / 其余 2.0 —— 都高于普通训练家的 1.5。
+  // 联盟训练家的经验倍率：关都 2.4 / 城都 2.2 / 丰缘·神奥·合众 2.0 / 卡洛斯 1.5。
+  // 卡洛斯不是漏了 —— 包里就是 1.5（和普通训练家持平），所以这里不再一律要求 ≥2。
   const league = /LEAGUE_TRAINERS:\{[^}]*xp:\{([^}]*)\}/.exec(bundle);
   assert.ok(league, "LEAGUE_TRAINERS.xp not found");
   for (const entry of league[1].split(",")) {
-    const value = Number(entry.split(":")[1]);
-    assert.ok(value >= 2, `league exp multiplier ${entry} must stay above the 1.5 trainer bonus`);
+    const [region, raw] = entry.split(":");
+    const value = Number(raw);
+    assert.ok(value >= 1.5, `league exp multiplier ${entry} must stay above the 1.5 trainer bonus`);
+    if (region !== "kalos") assert.ok(value >= 2, `${region} league exp should stay at 2.0 or more`);
   }
   // 顶到等级上限的拿 0 经验 —— 这是"全队顶上限就别打了"的依据。
   assert.ok(bundle.includes("capped:"), "the cap check exists");

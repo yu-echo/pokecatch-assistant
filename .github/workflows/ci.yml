@@ -1,20 +1,52 @@
 name: CI
 
+# 这个仓是「脚本 + 构建产物」同仓的：dist 入库，但构建用的游戏包被 .gitignore 掉了。
+# 所以 CI 必须先按 package.json 里点名的基线把包抓下来，否则 build / 部分测试直接 ENOENT。
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+
+      # 包名变了 key 就变，换包自然重新下；同一份基线不必每跑一次都从游戏站拉 4 MB。
+      - name: 缓存游戏包
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: game-bundle-${{ hashFiles('package.json') }}
+
+      - run: npm ci
+
+      - name: 抓当前游戏包（app / lang / boot / css）
+        run: node scripts/fetch-build.mjs
+
+      - name: 构建（同时校验版本号、@updateURL、数据基线）
+        run: npm run build
+
+      - name: 构建产物必须与入库的 dist 一致
+        run: git diff --exit-code -- dist/pokecatch-assistant.user.js
+
       - run: npm test
+
       - run: npm run check
 
+      - name: 页面锚点自检
+        run: node scripts/audit-compat.mjs

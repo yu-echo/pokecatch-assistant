@@ -172,10 +172,13 @@ npm test && npm run check
 
 ```bash
 npm install
+node scripts/fetch-build.mjs   # 按 package.json 里点名的基线抓包（CI 也跑这一步）
 npm run build
 npm test
 npm run check
 ```
+
+`fetch-build.mjs` 只下 `.gitignore` 掉的那几个包（app / lang / boot / css），已存在就跳过，加 `--force` 重下。CI 要求的顺序是：抓包 → `npm run build` → `git diff --exit-code -- dist/`（构建产物必须与入库的一致）→ `npm test` → `npm run check` → `audit-compat`。
 
 本地开发使用 `vite-plugin-monkey`：
 
