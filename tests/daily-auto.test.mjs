@@ -680,13 +680,21 @@ test("the buddy cap follows the region the player is actually in", () => {
   assert.ok(block.includes("pokemonHomeRegion(mon)"), "link mode keeps the upstream per-Pokemon rule");
 
   // regionLevelCap 必须复刻游戏的 nextGymOf：按当前地区 + 未拿到徽章的道馆。
-  const capStart = template.indexOf("  function regionLevelCap(save) {");
-  assert.ok(capStart > 0, "regionLevelCap not found");
+  // 卡洛斯（REGIONS[].everyCap）例外：普通剧情章也封顶 —— 只认 gym 会跳过密阿雷市（22）
+  // 直接取岩壁徽章（32），真机 2026-12-08 就是这么报错的。
+  const capStart = template.indexOf("  function regionEveryChapterCap(region) {");
+  assert.ok(capStart > 0, "regionEveryChapterCap not found");
   const capBlock = template.slice(capStart, template.indexOf("  function currentRegion("));
-  assert.ok(capBlock.includes('step.kind === "gym"'), "must look for the next gym step");
+  assert.ok(capBlock.includes('(everyCap || (item.steps || []).some((step) => step.kind === "gym"))'),
+    "everyCap regions must count non-gym chapters too");
+  assert.ok(capBlock.includes("DATA.regionEveryCaps"), "everyCap must come from the generated game data");
   assert.ok(capBlock.includes('step.kind === "champion"'), "must skip league chapters whose champion badge is owned");
   assert.ok(capBlock.includes("item.region === region"), "must stay inside the current region");
   assert.ok(capBlock.includes("levelCap"), "must read the cap off the chapter data, not guess");
+  // 两个入口都得走同一条判定，不能有一条还在按 gym 硬筛。
+  const levelCapBlock = template.slice(template.indexOf("  function regionLevelCap(save) {"), template.indexOf("  function currentRegion("));
+  assert.ok(levelCapBlock.includes("nextCapChapter(save, region)"), "regionLevelCap must delegate to nextCapChapter");
+  assert.ok(block.includes("nextCapChapter(save, home)"), "link mode must delegate to nextCapChapter too");
 });
 
 // 地下通道是练级的主要来源。队伍打不过时，唯一能翻盘的路就是靠它喂经验 ——

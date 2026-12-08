@@ -686,6 +686,13 @@ const eliteItemSources = Object.entries(eliteItemRewards)
   .filter(([key]) => legendaryItemKeys.has(key))
   .map(([key, [zone, tier]]) => ({ key, zone, tier }));
 
+// 有些地区每一章都自带等级上限，不只是道馆章 —— 游戏里 REGIONS[].everyCap（目前只有卡洛斯）。
+// nextGymOf 在这种地区连普通剧情章也算数，面板上限必须跟着走，否则会跳章多算几级
+// （真机 2026-12-08：密阿雷市实际封顶 22，脚本跳过它直接取岩壁徽章 → 32）。
+const regionEveryCaps = storyRegions
+  .filter((region) => region?.key && region.everyCap)
+  .map((region) => region.key);
+
 const appMatch = bundlePath.match(/app\.([^.]+)\.js$/);
 const langMatch = langPath.match(/lang-zh-Hans\.([^.]+)\.js$/);
 const gameData = {
@@ -706,6 +713,7 @@ const gameData = {
   roadItemSources,
   eliteItemSources,
   shinyStatBonus,
+  regionEveryCaps,
   rankMax: Number(undergroundStats[1]),
   rankStatMultiplier: Number(undergroundStats[2]),
   battle,

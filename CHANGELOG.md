@@ -1,5 +1,78 @@
 # Changelog
 
+## 261208.9 — 2026-12-08
+
+卡洛斯 · 第2章 密阿雷市（第17/26步）真机报的：
+
+> 整章确定性模拟在 trainer 失败，完成 2/3（队里还有 6 只没到本地区上限 **Lv.32**）
+
+游戏顶栏同一时刻写的是 `Lv.21–22`。**32 是错的，多算了 10 级。**
+
+### 怎么读的（原实现）
+
+`regionLevelCap()` 从 `adv.unlocked` 往后找**第一个带 `kind: "gym"` 步骤的章节**，取它的 `levelCap`：
+
+```js
+const nextGym = DATA.chapters.find((item) => (
+  item.region === region
+  && item.index >= unlocked
+  && (item.steps || []).some((step) => step.kind === "gym")
+  && !(item.steps || []).some((step) => step.kind === "champion" && badges.includes(step.badge))
+));
+return Math.min(maxLevel, Number(nextGym?.levelCap) || ...);
+```
+
+### 根因
+
+游戏的 `STORY.nextGymOf(region, adv)` 有一层我们漏掉了：
+
+```js
+const everyCap = this.REGIONS.find((R) => R.key === region)?.everyCap;
+return this.chaptersOf(region).find((idx) => idx >= unlocked
+  && (everyCap || this.CHAPTERS[idx].steps.some((s) => s.kind === "gym")) && ...);
+```
+
+`REGIONS` 里**卡洛斯是 `everyCap: !0`** —— 每章都自带等级上限，普通剧情章也算数。
+
+于是同一份存档（`adv.unlocked = 85`）两边选出不同的章：
+
+| 立场 | 选中的章 | gym | 上限 |
+|---|---|---|---|
+| 脚本（只认 gym） | 87 岩壁徽章 | true | **32** |
+| 游戏（everyCap） | 85 密阿雷市（进行中） | false | **22** |
+
+中间还夹着 86 巴尔法姆香殿（27，`static` 步骤、没有馆），两个都被跳过。
+
+### 危害
+
+不只是面板数字难看：
+
+* `teamBelowCap` 一直认为「还有人没顶帽子 → 接着撞也会练级」，于是打不过也不喊停、不报警；
+* 等真到 22 级时游戏里已经是 0 经验，助手的红字判据（全员顶上限）却要等到 32 才触发 —— **卡死也不会通知**；
+* `buddyLevelCap` 同一条判定，伙伴会挂在一只已经封顶的宝可梦身上不轮换。
+
+### 改了什么
+
+| 项 | 之前 | 现在 |
+|---|---|---|
+| build 产物 | 只有 `chapters[].levelCap` | 新增 `DATA.regionEveryCaps`（从 `REGIONS[].everyCap` 提，当前是 `["kalos"]`） |
+| 章节选择 | `regionLevelCap` 内联、只认 gym | 抽成 `nextCapChapter(save, region)`：`(everyCap \|\| 有 gym 步骤)` |
+| 伙伴上限 | link 模式自己再抄一遍 gym 筛选 | 同样走 `nextCapChapter` |
+
+非 everyCap 地区（关都→合众）判定不变 —— 仍然等下一座道馆。
+
+### 真机核对
+
+面板（`卡洛斯 · 第2章 密阿雷市 · 第18步/26步 · Lv.21–22`）与助手导出存档实测：
+
+```
+chapter 85 unlocked 85 region kalos
+脚本(只认 gym) : 32 ← 87 岩壁徽章 gym=true ace=32 cap=32
+游戏(everyCap) : 22 ← 85 密阿雷市 gym=false ace=22 cap=22
+```
+
+修好后两处一致，都是 22。
+
 ## 261208.8 — 2026-12-08
 
 真机（Edge · 账号 echo#2602 · 城都 · 尾立）复现的：

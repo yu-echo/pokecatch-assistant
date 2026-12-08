@@ -1166,8 +1166,8 @@ test("automatic Buddy training follows badge caps, scope, and combined stats", (
     "species", "baseStatTotal", "undergroundRank", "combinedStatMultiplier", "combinedStatValue",
     "pokemonHomeRegion", "isMonAvailableInCurrentRegion", "availableTeamCandidates", "buddyLevelCap",
     "buddyTrainingCandidates", "bestBuddyCandidate",
-    // 上游把地区写死成 kanto，修好后要复刻游戏的 nextGymOf，所以这两个也得进来。
-    "chapter", "currentRegion", "regionLevelCap",
+    // 上游把地区写死成 kanto，修好后要复刻游戏的 nextGymOf，所以这几个也得进来。
+    "chapter", "currentRegion", "regionEveryChapterCap", "nextCapChapter", "regionLevelCap",
   ], { DATA: data, REGION_ORDER: ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"], settings: { buddyScope: "all" } });
   const charizard = { uid: "charizard", id: 6, level: 19, shiny: false, rank: 0, reg: "kanto" };
   const blastoise = { uid: "blastoise", id: 9, level: 18, shiny: false, rank: 0, reg: "kanto" };
@@ -1201,6 +1201,39 @@ test("automatic Buddy training follows badge caps, scope, and combined stats", (
   assert.ok(source.includes('detail.querySelector(".dc-buddy")'));
   assert.ok(source.includes("save?.adv?.battle || save?.adv?.event"));
   assert.ok(source.includes("String(readSave().buddy?.uid) === String(mon.uid)"));
+});
+
+test("everyCap regions cap on plain story chapters too (kalos, live 2026-12-08)", () => {
+  // 真机：卡洛斯 · 第2章 密阿雷市（第17/26步）面板写着 Lv.21–22，
+  // 脚本报「没到本地区上限 Lv.32」—— 因为它只认 gym 章，跳过了密阿雷市和巴尔法姆香殿。
+  const helpers = sourceFunctions(
+    ["chapter", "currentRegion", "regionEveryChapterCap", "nextCapChapter", "regionLevelCap"],
+    { DATA: data },
+  );
+  assert.ok(Array.isArray(data.regionEveryCaps), "the build must report which regions cap every chapter");
+  assert.ok(data.regionEveryCaps.includes("kalos"), "kalos is everyCap in REGIONS");
+
+  const kalos = data.chapters.filter((chapter) => chapter.region === "kalos");
+  const firstGym = kalos.find((chapter) => chapter.gym);
+  assert.ok(firstGym, "kalos must still have gym chapters");
+  const plain = kalos.find((chapter) => chapter.index > firstGym.index && !chapter.gym);
+  assert.ok(plain, "kalos has non-gym chapters between gyms");
+  const nextGym = kalos.find((chapter) => chapter.index > plain.index && chapter.gym);
+  assert.ok(nextGym && nextGym.levelCap > plain.levelCap, "the skipped gym chapter must be a higher cap, otherwise this guard is meaningless");
+
+  const save = { adv: { chapter: plain.index, unlocked: plain.index, badges: [] } };
+  assert.equal(helpers.regionLevelCap(save), plain.levelCap, "the chapter in progress is the cap, not the next gym");
+  assert.notEqual(helpers.regionLevelCap(save), nextGym.levelCap, "skipping to the next gym is the bug");
+
+  // 非 everyCap 地区保持原判：苏芳/合众这类仍按下一座道馆算。
+  const johto = data.chapters.filter((chapter) => chapter.region === "johto");
+  const johtoPlain = johto.find((chapter) => !chapter.gym && johto.some((c) => c.index > chapter.index && c.gym));
+  if (johtoPlain) {
+    const johtoSave = { adv: { chapter: johtoPlain.index, unlocked: johtoPlain.index, badges: [] } };
+    assert.equal(helpers.regionLevelCap(johtoSave),
+      johto.find((c) => c.index > johtoPlain.index && c.gym).levelCap,
+      "regions without everyCap still wait for the next gym");
+  }
 });
 
 test("training pool adds combined stat filtering without replacing main features", () => {

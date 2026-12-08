@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261208.8
+// @version      261208.9
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261208.8";
+  const VERSION = "261208.9";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -1287,22 +1287,35 @@
     return DATA.chapters[index] || null;
   }
 
+  // 有些地区每一章都自带等级上限，不只是道馆章（游戏里 REGIONS[].everyCap，目前只有卡洛斯）。
+  function regionEveryChapterCap(region) {
+    return (DATA.regionEveryCaps || []).includes(region);
+  }
+
+  // 复刻游戏的 STORY.nextGymOf(region, adv)：从 unlocked 起第一个「算数」的章节。
+  function nextCapChapter(save, region) {
+    const unlocked = Number(save?.adv?.unlocked || 0);
+    const badges = Array.isArray(save?.adv?.badges) ? save.adv.badges : [];
+    const everyCap = regionEveryChapterCap(region);
+    return DATA.chapters.find((item) => (
+      item.region === region
+      && item.index >= unlocked
+      // ★ everyCap 地区的普通剧情章（密阿雷市 22、巴尔法姆香殿 27）也封顶，必须一起算；
+      //   只认 gym 会跳过它们直接蹦到下一个道馆（真机 2026-12-08：实际 22，脚本算成 32）。
+      && (everyCap || (item.steps || []).some((step) => step.kind === "gym"))
+      // 冠军徽章已经拿到手的联盟章跳过，跟游戏里 nextGymOf 的判定一致。
+      && !(item.steps || []).some((step) => step.kind === "champion" && badges.includes(step.badge))
+    )) || null;
+  }
+
   // 本地区的等级上限。复刻游戏的 STORY.levelCap(adv)：从「还没拿到徽章的下一个道馆」
   // 取帽子，也就是面板上「击败下一位训练家之前，宝可梦不会超过这个等级」那个数。
   // 顶到帽子的宝可梦打赢也拿 0 经验（gainXp 里 capped 直接归零），所以练级要看它。
   function regionLevelCap(save) {
     const maxLevel = Number(DATA.battle?.maxLevel) || 100;
     const region = chapter(save?.adv?.chapter)?.region || currentRegion(save);
-    const unlocked = Number(save?.adv?.unlocked || 0);
-    const badges = Array.isArray(save?.adv?.badges) ? save.adv.badges : [];
-    const nextGym = DATA.chapters.find((item) => (
-      item.region === region
-      && item.index >= unlocked
-      && (item.steps || []).some((step) => step.kind === "gym")
-      // 冠军徽章已经拿到手的联盟章跳过，跟游戏里 nextGymOf 的判定一致。
-      && !(item.steps || []).some((step) => step.kind === "champion" && badges.includes(step.badge))
-    ));
-    return Math.min(maxLevel, Number(nextGym?.levelCap) || Number(DATA.battle?.leagueDoneCap) || maxLevel);
+    const next = nextCapChapter(save, region);
+    return Math.min(maxLevel, Number(next?.levelCap) || Number(DATA.battle?.leagueDoneCap) || maxLevel);
   }
 
   function currentRegion(save) {
@@ -1352,12 +1365,8 @@
       // link 模式按宝可梦的归属地区算，跟上游一致。
       const maxLevel = Number(DATA.battle?.maxLevel) || 100;
       const home = pokemonHomeRegion(mon);
-      const nextGym = DATA.chapters.find((item) => (
-        item.region === home
-        && item.index >= Number(save?.adv?.unlocked || 0)
-        && (item.steps || []).some((step) => step.kind === "gym")
-      ));
-      return Math.min(maxLevel, Number(nextGym?.levelCap) || Number(DATA.battle?.leagueDoneCap) || maxLevel);
+      const next = nextCapChapter(save, home);
+      return Math.min(maxLevel, Number(next?.levelCap) || Number(DATA.battle?.leagueDoneCap) || maxLevel);
     }
     return regionLevelCap(save);
   }
