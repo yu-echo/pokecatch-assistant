@@ -51,7 +51,8 @@ function navHarness() {
     };
     const openGameScreen = async () => true;
     const findScreenButton = (key) => (key === "raid" ? document.querySelector("#nav-raid") : null);
-    const expandNavGroup = async () => true;
+    // 侧栏分组的开合在 nav-collapse.test.mjs 里单独测；这里只要「点入口」这一步。
+    const clickNavEntry = async (element, label) => { pacedClick(element, label); return true; };
     ${source}
     return gotoRaidPage;
   `)(document, clicks);

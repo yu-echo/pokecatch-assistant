@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261208.10
+// @version      261208.11
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261208.10";
+  const VERSION = "261208.11";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -2434,9 +2434,11 @@
     if (!button.classList.contains("active")) {
       // 新版侧栏把活动 / 培育屋 / 地下通道收进了可折叠的 `.nav-grp`，
       // 折叠时那一层是 `inert`，点了不算数（见 expandNavGroup 的注释）。
-      if (!(await expandNavGroup(button))) throw new Error(`${name}入口被折叠的分组挡住`);
-      await pacedClick(button, `${name}页面按钮`);
-      await waitFor(() => button.classList.contains("active"), { label: `${name}页面` });
+      // 点完顺手把分组收回，别把二级菜单晾在侧栏上。
+      const landed = await clickNavEntry(button, `${name}页面按钮`, async () => {
+        await waitFor(() => button.classList.contains("active"), { label: `${name}页面` });
+      });
+      if (!landed) throw new Error(`${name}入口被折叠的分组挡住`);
     }
   }
 
@@ -7270,26 +7272,59 @@
 
   async function expandNavGroup(element) {
     const nav = navGroupOf(element);
-    if (!nav) return true;
+    if (!nav) return { ok: true, nav: null };
     const head = nav.group.querySelector(".nav-grp-h");
-    if (!head) return true;
-    if (!navGroupCollapsed(nav)) return true;
+    if (!head) return { ok: true, nav };
+    if (!navGroupCollapsed(nav)) return { ok: true, nav };
     await pacedClick(head, "展开侧栏分组");
     const opened = await waitFor(() => (navGroupCollapsed(nav) ? null : true), { label: "侧栏分组展开", timeout: 3_000 })
       .catch(() => false);
-    if (!opened) return false;
+    if (!opened) return { ok: false, nav };
     // 展开有 .2s 过渡，等它落定再点，免得点到动画中间。
     await sleep(260);
-    return true;
+    return { ok: true, nav };
+  }
+
+  // ★ 二级菜单（活动 / 培育屋 / 地下通道那一层）是我们**为了点入口才打开的**，点完要收回去。
+  // 真机 2026-12-08 截图：助手跑完团体战，左侧「活动」分组一直敞着，四个子条目把侧栏顶满。
+  // 而且分组开合状态由游戏存进 localStorage `pc-nav-open`，不收就一直开着 ——
+  // 所以即使这次进来时分组已经是开的，点完也照样收（只收我们点过的那一次）。
+  async function collapseNavGroup(nav) {
+    if (!nav?.inner || navGroupCollapsed(nav)) return true;
+    const head = nav.group.querySelector(".nav-grp-h");
+    if (!head) return true;
+    // 刚点完条目就收，可能把页面切换的后续动作一起吃掉 —— 等动画落定再动。
+    await sleep(320);
+    if (navGroupCollapsed(nav)) return true;
+    await pacedClick(head, "收起侧栏分组");
+    return waitFor(() => (navGroupCollapsed(nav) ? true : null), { label: "侧栏分组收起", timeout: 3_000 })
+      .then(() => true)
+      .catch(() => false);
+  }
+
+  // 一条龙：展开 → 点入口 → 等落地（verify）→ 收起。三个调用点共用，
+  // 免得哪条路径漏收又把二级菜单晾在那儿。
+  async function clickNavEntry(button, label, verify = null) {
+    const { ok, nav } = await expandNavGroup(button);
+    if (!ok) return false;
+    try {
+      await pacedClick(button, label);
+      if (verify) await verify();
+      return true;
+    } finally {
+      if (nav) await collapseNavGroup(nav).catch(() => {});
+    }
   }
 
   async function openGameScreen(key) {
     if (gameScreenActive(key)) return true;
     const button = findScreenButton(key);
     if (!button) throw new Error(`找不到${GAME_SCREENS[key].title}入口`);
-    if (!(await expandNavGroup(button))) throw new Error(`${GAME_SCREENS[key].title}入口被折叠的分组挡住`);
-    await pacedClick(button, `${GAME_SCREENS[key].title}入口`);
-    await waitFor(() => gameScreenActive(key), { label: `${GAME_SCREENS[key].title}页面`, timeout: 5_000 });
+    const title = GAME_SCREENS[key].title;
+    const landed = await clickNavEntry(button, `${title}入口`, async () => {
+      await waitFor(() => gameScreenActive(key), { label: `${title}页面`, timeout: 5_000 });
+    });
+    if (!landed) throw new Error(`${title}入口被折叠的分组挡住`);
     return true;
   }
 
@@ -7681,12 +7716,11 @@
       //   而 `raid.enter()` 里写的是 `Je = Ge || "home"` —— 子页被重置回首页，卡片就渲染出来了。
       const navButton = findScreenButton("raid");
       if (navButton) {
-        if (!(await expandNavGroup(navButton))) {
+        const landed = await clickNavEntry(navButton, "回到活动首页");
+        if (!landed) {
           if (optional) return null;
           throw new Error("活动入口被折叠的分组挡住");
         }
-        await pacedClick(navButton, "回到活动首页");
-        await sleep(320);
       }
     }
     const tab = await waitFor(() => document.querySelector(tabSelector), { label, timeout: 8_000 })
