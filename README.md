@@ -7,7 +7,7 @@
 面向 [Poke'Catch](https://pokecatch-online.netlify.app/) 的中英双语 Tampermonkey 助手
 
 <p>
-  <a href="CHANGELOG.md"><img alt="Version 261208.1" src="https://img.shields.io/badge/version-261208.1-blue"></a>
+  <a href="CHANGELOG.md"><img alt="Version 261208.2" src="https://img.shields.io/badge/version-261208.2-blue"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Tampermonkey userscript" src="https://img.shields.io/badge/Tampermonkey-userscript-00485b?logo=tampermonkey">
   <img alt="Simplified Chinese and English" src="https://img.shields.io/badge/UI-简体中文%20%7C%20English-7c3aed">
@@ -31,7 +31,7 @@
 > [!NOTE]
 > **本仓库是私人构建（yu-echo/pokecatch-assistant）**，不是上游官方发布。上游 `stdAri/pokecatch-assistant`
 > 停在 v0.17.4（2026-11-21 后无提交），数据基线早就对不上线上游戏，**装上游版会直接跑不动**。
-> 这里已经独立演进到 `261208.1`：跟到线上当前构建、支持卡洛斯地区、侧栏折叠入口修复、诊断页瘦身。
+> 这里已经独立演进到 `261208.2`：跟到线上当前构建、支持卡洛斯地区、侧栏折叠入口修复、诊断页瘦身。
 > 代码里没有任何保活/心跳/联网逻辑，原作者与许可（MIT）见 `LICENSE`。
 
 ---

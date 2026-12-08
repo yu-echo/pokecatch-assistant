@@ -119,7 +119,7 @@ test("版本号是 YYMMDD.N，且以 package.json 为唯一来源", () => {
   assert.ok(viteConfig.includes('namespace: "local.pokecatch.assistant.dev"'));
   assert.ok(viteConfig.includes("/;\\r?\\n  const SAVE_KEY/"));
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
-  assert.ok(readme.includes("version-261208.1-blue"));
+  assert.ok(readme.includes(`version-${packageJson.version}-blue`), "README 徽章版本要跟 package.json 对齐");
   // 上游停在 v0.17.4，数据基线早就不对；README 不许再出现「一键安装上游版」这种会把人带坑里的说法
   assert.equal(readme.includes("raw.githubusercontent.com/stdAri"), false, "README 不该再指向已停更的上游");
   assert.ok(readme.includes("yu-echo/pokecatch-assistant"));

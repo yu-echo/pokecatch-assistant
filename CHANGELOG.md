@@ -178,7 +178,37 @@ raw.githubusercontent.com / cdn.jsdelivr.net  → 别人一键装 & 自动更新
 
 区别在按需：不写 IndexedDB、不挂常驻 observer、不留历史。
 
-### 十三、测试
+### 十三、主页图标 + 每次启动自检版本
+
+用户指 Tampermonkey 列表里「主页」那一列是空的：
+
+- 补 `@homepageURL` 指向公开分发仓，列表里就出现那个房子图标。
+- 补 `GM_xmlhttpRequest` 权限，脚本启动 20 秒后自己去比对一次远端 `@version`：
+  用 `Range: bytes=0-1024` 只取头部（不是把 1.2MB 整个拉下来），解析出版本号，
+  **比当前新**就在面板头部挂一个橙色 `↑ 261208.3`，点一下直接进 Tampermonkey 安装页。
+- 六小时内只查一次（`UPDATE_GAP`），别每开一页就发请求；网络失败静默吞掉，不会触发安全暂停。
+- 诊断页工具条加了个「查更新」，想立刻查就点它。
+
+版本比对是**按数字分段**的（`versionNewer`），测试专门锁了 `261208.10 > 261208.9` —— 字符串比较会在这里翻车，跟当初不肯用 `261208v1` 是同一个坑。
+
+Tampermonkey 本身的检查周期是 24 小时、时间点不由我们定，所以「每次运行前检查」这件事只能脚本自己干；装了这版之后两层都有。
+
+### 十四、同类开源项目盘点（落盘在 `桌面\WorkBuddy\pokecatch-refs\`）
+
+GitHub 上 `pokecatch` 关键词下 192 个仓库，去重 42 个，真正相关的六个：
+
+| 项目 | ★ | 形态 | 值得看的地方 |
+| --- | --- | --- | --- |
+| Krasimir146/pokecatch-auto-catcher | 163 | PowerShell + Python | 走 Discord/Telegram 社区路线，不是页游脚本 |
+| SeaL773/pokecatch-tools | 15 | Userscript | 每场战斗胜率、下一只野生闪光预测、游戏城结果 |
+| LiuHawke/PokecatchAutofarm | 12 | Chrome 扩展 MV3 | **功能和我们重叠最多**：沙盒重放配队、主线推进、喂糖不溢出、培育屋托管、存档备份、禁招提示、按章节分段伤害统计 |
+| SeaL773/pokecatch-egg-stargazing | 1 | Userscript | 蛋闪预测（已并入 tools），我们有同类功能 |
+| Bobastic/PokeCatchScorer | 1 | Python 静态站 | 0–200 分评分体系，神兽/地下/塔/联盟分榜 |
+| EEEEEEEEdison/pokecatch-online-guide | 1 | 文档站 | 实测攻略 |
+
+我们没有、但它们有的：**禁招提示**、**经验糖不溢出**、**存档备份**、**每场胜率评分**、**野生闪光预测**。
+
+### 十五、测试
 
 - 266 → **272 条全绿**（新增 `tests/kalos.test.mjs` 三条 + `tests/guides-doc.test.mjs` 三条）。
 - 随新数据更新 8 处旧断言：图鉴 906、栖息地表 265、`bd2af65dff` 基线、`prison-bottle`、

@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261208.1
+// @version      261208.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
 // @match        https://pokecatch-online.app/*
 // @run-at       document-idle
 // @grant        GM_notification
+// @grant        GM_xmlhttpRequest
+// @homepageURL  https://github.com/yu-echo/pokecatch-assistant-dist
 // @updateURL    https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js
 // @downloadURL  https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js
 // ==/UserScript==
@@ -22,11 +24,16 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261208.1";
+  const VERSION = "261208.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
   const ISSUES_URL = `${PROJECT_URL}/issues/new`;
+  // 自动更新：@updateURL 指公开分发仓（只有构建产物），源码仍在上面那个私库。
+  // 除了等 Tampermonkey 自己查，脚本每次启动也会自己去比对一次版本号（见 checkRemoteVersion）。
+  const UPDATE_URL = "https://raw.githubusercontent.com/yu-echo/pokecatch-assistant-dist/main/pokecatch-assistant.user.js";
+  const UPDATE_CACHE_KEY = "pca.update-check.v1";
+  const UPDATE_GAP = 6 * 60 * 60_000; // 六小时最多查一次，别每开一页就发请求
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
   // 新旧包各构建一遍再 diff，全文件只有 appBuild / langBuild 两个字段不同。
   // 逐字比对过 —— 长度、30 个关键选择器/字段的出现次数全部相同，只有混淆器的
@@ -246,7 +253,7 @@
       stock: "库存", pensionBerryTitle: "培育屋专用果子", pensionBerryButton: "前往培育屋使用", pensionBerryNote: "这些果子只显示效果和库存，需要在培育屋满足条件时手动使用；助手不会自动消耗。",
       notifications: "通知", sound: "页面提示音", desktop: "桌面通知", diagnostic: "诊断", noError: "无异常", copyDiagnostic: "复制诊断", logs: "日志",
       author: "作者",
-      selfCheck: "自检", selfCheckResult: "自检结果", selfCheckNote: "只读，不碰页面也不改设置。把页面、进度、任务、队伍、每日任务、地下和当日记账一次摊开，卡住时贴给别人就能定位。", selfCheckRun: "跑一次自检", selfCheckCopy: "复制结果", selfCheckEmpty: "还没跑过。",
+      selfCheck: "自检", selfCheckResult: "自检结果", updateAvailable: "有新版本，点这里去更新", checkUpdate: "查更新", selfCheckNote: "只读，不碰页面也不改设置。把页面、进度、任务、队伍、每日任务、地下和当日记账一次摊开，卡住时贴给别人就能定位。", selfCheckRun: "跑一次自检", selfCheckCopy: "复制结果", selfCheckEmpty: "还没跑过。",
       statusTitle: "当前任务状态", task: "任务", target: "目标", place: "位置", attempts: "尝试", buffs: "增益", fifthTeam: "第五队", idle: "空闲", notGenerated: "未生成",
       notAppeared: "未出现", caught: "已捕获", appearing: "出现中", minutes: "分", moveUp: "上移", moveDown: "下移",
       targetPrompt: "输入编号或名称后，这里会显示对应的宝可梦。", unknownPokemon: "无对应宝可梦", available: "可加入",
@@ -375,7 +382,7 @@
       stock: "Stock", pensionBerryTitle: "Day Care berries", pensionBerryButton: "Open Day Care", pensionBerryNote: "These berries show their effects and stock here, but must be used manually in the Day Care. The assistant never auto-consumes them.",
       notifications: "Notifications", sound: "Page sound", desktop: "Desktop notifications", diagnostic: "Diagnostics", noError: "No errors", copyDiagnostic: "Copy diagnostics", logs: "Logs", diagnosticMore: "Notifications / debug / diagnostics / links",
       author: "Author",
-      selfCheck: "Self-check", selfCheckResult: "Self-check result", selfCheckNote: "Read-only: it never touches the page and never changes a setting. Dumps the screen, progress, task, team, dailies, Underground and today's bookkeeping in one block, so a stuck run can be diagnosed from a paste.", selfCheckRun: "Run self-check", selfCheckCopy: "Copy result", selfCheckEmpty: "Not run yet.",
+      selfCheck: "Self-check", selfCheckResult: "Self-check result", updateAvailable: "New version available — click to update", checkUpdate: "Check updates", selfCheckNote: "Read-only: it never touches the page and never changes a setting. Dumps the screen, progress, task, team, dailies, Underground and today's bookkeeping in one block, so a stuck run can be diagnosed from a paste.", selfCheckRun: "Run self-check", selfCheckCopy: "Copy result", selfCheckEmpty: "Not run yet.",
       statusTitle: "Current task", task: "Mode", target: "Target", place: "Location", attempts: "Attempts", buffs: "Buffs", fifthTeam: "Team 5", idle: "Idle", notGenerated: "Not generated",
       notAppeared: "Not active", caught: "Caught", appearing: "Active", minutes: "min", moveUp: "Move up", moveDown: "Move down",
       targetPrompt: "Enter a Pokédex number or name to preview the target.", unknownPokemon: "No matching Pokémon", available: "Available",
@@ -540,6 +547,8 @@
     dailyRaidRetryAt: 0,
     // 自检结果：按钮点完留一份，复制和复查都用它，不用再算一遍。
     selfCheck: "",
+    // 远端最新版本号（拿不到就是 null）；比 VERSION 新才在头部挂提示。
+    remoteVersion: null,
     // 页面漂到非冒险页的起点时刻（0 = 现在就在冒险页）。
     // strandedAdventure 靠它计时，90 秒还没回来就强制切回去。
     awaySince: 0,
@@ -891,6 +900,88 @@
     runtime.selfCheck = report;
     if (root) root.textContent = report;
     return report;
+  }
+
+  // ── 版本自检 ────────────────────────────────────────────────────────────
+  // Tampermonkey 会按 @updateURL 自己查，但周期是 24 小时、时间点也不由我们定。
+  // 这里每次脚本启动都自己比一次：只取远端头部 1KB（Range 请求），解析 @version。
+  // 比当前新就在面板顶部挂一个「↑ 新版本号」，点一下直接进安装页。
+  // 缓存六小时，别每开一页就发请求；全程一个 GET，不带任何存档或账号信息。
+  function versionParts(text) {
+    return String(text).split(".").map((part) => Number(part) || 0);
+  }
+
+  function versionNewer(remote, local) {
+    const left = versionParts(remote);
+    const right = versionParts(local);
+    for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+      const a = left[index] || 0;
+      const b = right[index] || 0;
+      if (a !== b) return a > b;
+    }
+    return false;
+  }
+
+  function fetchRemoteHead() {
+    return new Promise((resolve, reject) => {
+      if (typeof GM_xmlhttpRequest === "function") {
+        GM_xmlhttpRequest({
+          method: "GET",
+          url: UPDATE_URL,
+          headers: { Range: "bytes=0-1024" },
+          timeout: 10_000,
+          onload: (response) => resolve(response.responseText || ""),
+          onerror: () => reject(new Error("拿不到更新源")),
+          ontimeout: () => reject(new Error("更新源超时")),
+        });
+        return;
+      }
+      fetch(UPDATE_URL, { headers: { Range: "bytes=0-1024" }, cache: "no-store" })
+        .then((response) => response.text())
+        .then((text) => resolve(text || ""))
+        .catch(reject);
+    });
+  }
+
+  async function checkRemoteVersion({ force = false, quiet = true } = {}) {
+    const now = Date.now();
+    let cache = null;
+    try { cache = JSON.parse(localStorage.getItem(UPDATE_CACHE_KEY) || "null"); } catch { cache = null; }
+
+    if (!force && cache && Number.isFinite(cache.at) && now - cache.at < UPDATE_GAP) {
+      runtime.remoteVersion = cache.latest || null;
+      return runtime.remoteVersion;
+    }
+
+    try {
+      const head = await fetchRemoteHead();
+      const latest = head.match(/^\/\/ @version\s+(\S+)\s*$/m)?.[1] || null;
+      runtime.remoteVersion = latest;
+      try {
+        localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ at: now, latest, current: VERSION }));
+      } catch { /* 配额满了就算了，下次还会再查 */ }
+
+      if (latest && versionNewer(latest, VERSION)) {
+        if (latest !== cache?.latest) log(`发现新版本 ${latest}（当前 ${VERSION}）：点面板顶部「↑ ${latest}」更新`);
+      } else if (force && latest) {
+        log(`已是最新：${VERSION}`);
+      } else if (force) {
+        log("更新源里没找到版本号", "error");
+      }
+      renderStatus();
+      return latest;
+    } catch (error) {
+      if (force) log(`检查更新失败：${error.message}`, "error");
+      runtime.remoteVersion = cache?.latest || null;
+      return null;
+    }
+  }
+
+  function updateBadgeHtml() {
+    const latest = runtime.remoteVersion;
+    if (!latest || !versionNewer(latest, VERSION)) return "";
+    // 点它 = 打开公开仓的 raw，Tampermonkey 会直接弹安装页
+    return `<a class="pca-update" href="${UPDATE_URL}" target="_blank" rel="noopener noreferrer" title="${t("updateAvailable")}">↑ ${latest}</a>`;
   }
 
   function notifyUser(title, body) {
@@ -7274,7 +7365,7 @@
     // 完成判据看存档（`candy.played` = 开跑那天、`run` 为空），不再依赖"我们有没有去看过页面"。
     // 推图 / 收集在跑、又不是"每日优先"挡着的时候，糖果是让路的 ——
     // 真机 2026-12-05：用户问「为啥糖果没跑」，面板却只写「今天还没跑」，谁也不解释原因。
-    // 261208.1 起脚本一启动就先做每日（见 dailyHoldTick），那种情况下这一行改说「每日优先」。
+    // 261208.2 起脚本一启动就先做每日（见 dailyHoldTick），那种情况下这一行改说「每日优先」。
     const candyDone = candyDoneToday(save) || settings.candyPlayedDay === day || settings.candySkipDay === day;
     const candyBusy = runtime.mode !== "idle" && !runtime.dailyHold;
     add("candy", t("dailyCandy"), "autoCandy", candyDone,
@@ -8068,7 +8159,7 @@
   // ── 每日优先：糖果 / 团体战 / 方块 挡在推图·收集前面 ─────────────────────
   // 用户原话：「每日糖果工厂，每日团体站，每日宝可方块都要优先跑，脚本启动的，
   // 优先完成这些每日再执行目标比如推图，收集等等」。
-  // 261208.1 之前这三件只排在 idle 分支里，`busyMode` 分支只放行培育屋和地下 ——
+  // 261208.2 之前这三件只排在 idle 分支里，`busyMode` 分支只放行培育屋和地下 ——
   // 一旦推图在跑，它们整天都轮不到，清单还替这句打圆场写「等推图 / 收集停下来就跑」。
   //
   // 为什么不能"插队"、只能"挡住目标"：推图期间 `adv.battle` 几乎恒为真（2026-12-05 实测，
@@ -8186,7 +8277,7 @@
     //    等级一变 pushTick 就会重算阵容 —— 挡掉它等于永远没有翻盘的机会。
     // 让路条件见下面那条注释：只有 `pending` 和弹窗，不包括 `adv.battle`。
     //
-    // 每日优先（261208.1）：目标刚开跑、当天的糖果 / 团体战 / 方块还没做完时，
+    // 每日优先（261208.2）：目标刚开跑、当天的糖果 / 团体战 / 方块还没做完时，
     // 这一路先不算"忙"——把屏幕让出来按 idle 那套顺序跑每日，跑完再回去接着推。
     const hold = dailyHoldTick(save);
     const busyMode = runtime.mode !== "idle" && !hold;
@@ -8341,6 +8432,9 @@
 .pca-diag-foot{margin:8px 0 0;color:#98a0b3;font-size:11px;text-align:right}
 .pca-diag-foot a{color:#5b7cc9;text-decoration:none}
 .pca-diag-foot a:hover{text-decoration:underline}
+/* 有新版本时头部那个小橙标：点一下直接进 Tampermonkey 安装页 */
+.pca-update{margin-left:2px;padding:1px 6px;border-radius:5px;background:#fff3e0;border:1px solid #f0c08a;color:#b4630a;font-size:11px;text-decoration:none;white-space:nowrap}
+.pca-update:hover{background:#ffe8cd;color:#8f4d05}
       .pca-daily-item b{font-weight:600;color:#1f2430}
       .pca-daily-item small{margin-left:auto;color:#7a8399;font-size:11px}
       .pca-daily-item .pca-daily-tick{width:16px;text-align:center;color:#c3cbd9}
@@ -8385,7 +8479,7 @@
     panel.innerHTML = `
       <button type="button" class="pca-native-bar" data-act="collapse" aria-expanded="${!settings.collapsed}" aria-label="${t("expand")}"><span class="pca-native-brand">PokéCatch</span><span class="pca-native-item">${t("task")}<b data-status="mode">${t("idle")}</b></span><span class="pca-native-item pca-native-target">${t("target")}<b data-status="target">—</b></span><span class="pca-native-item pca-native-progress">${t("progress")}<b data-status="attempts">0</b></span><span class="pca-native-open">${t("expand")}</span></button>
       <div class="pca-modal"><button type="button" class="pca-modal-shade" data-act="collapse" aria-label="${t("collapse")}"></button><section class="pca-dialog" role="dialog" aria-modal="true" aria-label="${t("assistant")}">
-      <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver" title="${t("data")} ${DATA.appBuild}">v${VERSION}</span><a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="yu-echo/pokecatch-assistant" aria-label="yu-echo/pokecatch-assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
+      <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver" title="${t("data")} ${DATA.appBuild}">v${VERSION}</span>${updateBadgeHtml()}<a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="yu-echo/pokecatch-assistant" aria-label="yu-echo/pokecatch-assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
           ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
@@ -8514,7 +8608,7 @@
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "diagnostics" ? "active" : ""}" role="tabpanel" data-tabpanel="diagnostics">
           <div class="pca-card pca-log-card">
-            <h4>${t("logs")}<span class="pca-tools"><button class="pca-btn pca-mini" data-act="copydiag">${t("copyDiagnostic")}</button><button class="pca-btn pca-mini" data-act="selfcheck">${t("selfCheck")}</button><button class="pca-btn pca-mini" data-act="selfcheck-copy">${t("selfCheckCopy")}</button></span></h4>
+            <h4>${t("logs")}<span class="pca-tools"><button class="pca-btn pca-mini" data-act="copydiag">${t("copyDiagnostic")}</button><button class="pca-btn pca-mini" data-act="selfcheck">${t("selfCheck")}</button><button class="pca-btn pca-mini" data-act="selfcheck-copy">${t("selfCheckCopy")}</button><button class="pca-btn pca-mini" data-act="checkupdate">${t("checkUpdate")}</button></span></h4>
             <div id="pca-error" class="pca-note pca-diag-line">${t("noError")}</div>
             <div id="pca-log" class="pca-log"></div>
           </div>
@@ -8582,6 +8676,8 @@
         navigator.clipboard.writeText(text)
           .then(() => log("自检结果已复制"))
           .catch((error) => log(`复制自检结果失败：${error.message}`, "error"));
+      } else if (action === "checkupdate") {
+        checkRemoteVersion({ force: true }).catch((error) => log(`检查更新失败：${error.message}`, "error"));
       }
     });
 
@@ -9452,6 +9548,9 @@
     offerResume();
     observeFixedFightLog();
     runtime.timer = setInterval(tick, 900);
+    // 每次脚本起来都自己比一次版本（六小时内不重复发请求）。
+    // 拖 20 秒是为了别跟游戏自己的启动加载抢带宽；失败就静默，不影响推图。
+    setTimeout(() => { checkRemoteVersion().catch(() => {}); }, 20_000);
     const timeline = document.querySelector("#timeline");
     if (timeline) {
       let queued = false;
