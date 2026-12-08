@@ -171,3 +171,31 @@ test("a candy run in flight is never counted as an unrecognised page", () => {
   assert.ok(candyAt > guardAt, "before the tick is handed to autoRun");
   assert.ok(manage.slice(guardAt, candyAt).includes("return true"), "and it holds the tick instead of failing");
 });
+
+// 用户报的：「同时开每日团体和糖果，团体还没打完就打开糖果了」。
+// 糖果工厂、宝可方块、每日团体战用的是**同一块冒险屏**，谁先进去谁被顶掉 ——
+// 所以必须排队：raid 在跑时糖果等，糖果在跑时 raid 等。反过来那一半也得管住。
+test("the candy run and the daily raid never fight over the adventure screen", () => {
+  const manage = template.slice(template.indexOf("  async function manageDailyAuto(save) {"), template.indexOf("  function renderDailyList()"));
+  const raidGuardAt = manage.indexOf("if (save?.adv?.event?.raid) {");
+  const candyAt = manage.indexOf('autoRun("candy"');
+  const blocAt = manage.indexOf('autoRun("bloc"');
+  assert.ok(raidGuardAt > 0, "an in-flight raid must hold the candy back");
+  assert.ok(candyAt > raidGuardAt && blocAt > raidGuardAt, "and hold it before candy or bloc takes the screen");
+  const guard = manage.slice(raidGuardAt, candyAt);
+  assert.ok(guard.includes('t("dailyCandyWaitingRaid")'), "the panel has to say what it is waiting for");
+  assert.ok(guard.includes("return autoSkip("), "and it is a skip, not a failure (autoRun would strike it out)");
+  // 只拦 raid。`adv.event` 一刀切曾经把整天的自动化饿死（见 dailyTodoToday 上的注释）。
+  assert.equal(/save\?\.adv\?\.event\)\s*\{/.test(manage), false, "other events must still let the dailies through");
+
+  const raid = template.slice(template.indexOf("  async function prioritizeDailyRaid(save) {"), template.indexOf("  function leagueChapters("));
+  const candyGuardAt = raid.indexOf('save?.adv?.tower?.kind === "candy"');
+  const exclusiveAt = raid.indexOf("return exclusive(");
+  assert.ok(candyGuardAt > 0, "a candy run in flight must hold the raid back");
+  assert.ok(candyGuardAt < exclusiveAt, "before the raid page is opened");
+  assert.ok(raid.slice(candyGuardAt, exclusiveAt).includes("return true"), "and it holds the tick instead of opening the raid page");
+
+  // 面板两行都要说清楚在等谁
+  const list = template.slice(template.indexOf("function dailyChecklist(save"), template.indexOf("function renderDailyList()"));
+  assert.ok(list.includes('t("dailyCandyWaitingRaid")') && list.includes('t("dailyRaidWaitingCandy")'));
+});

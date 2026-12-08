@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261208.5
+// @version      261208.6
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -24,7 +24,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261208.5";
+  const VERSION = "261208.6";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -151,6 +151,8 @@
       dailyOff: "未开启", dailyUgLocked: "还没解锁", dailyCandyTodo: "今天还没跑", dailyBlocTodo: "今天还没打",
       dailyCandyRunning: "进行中，会接着点继续挑战", dailyCandySkipped: "连续没认出状态，今天跳过",
       dailyCandyWaitingBusy: "等推图 / 收集停下来就跑",
+      dailyCandyWaitingRaid: "等今天的团体战打完",
+      dailyRaidWaitingCandy: "等糖果挑战跑完",
       dailyHoldQueued: "每日优先，下一个就跑它",
       dailyHoldWaiting: "先做完今天的每日任务，再接着目标",
       autoUnderground: "自动远征", autoUndergroundOn: "每天自动派出并领取",
@@ -282,6 +284,8 @@
       dailyOff: "off", dailyUgLocked: "locked", dailyCandyTodo: "not run yet", dailyBlocTodo: "not fought yet",
       dailyCandyRunning: "in progress, will keep resuming", dailyCandySkipped: "unrecognised, skipped today",
       dailyCandyWaitingBusy: "runs once push/collect stops",
+      dailyCandyWaitingRaid: "waits for today's raid to finish",
+      dailyRaidWaitingCandy: "waits for the candy run to finish",
       dailyHoldQueued: "dailies first, this one is next",
       dailyHoldWaiting: "finishing today's dailies before the main task",
       autoUnderground: "Auto expeditions", autoUndergroundOn: "Send and collect every day",
@@ -549,6 +553,11 @@
     dailyRaidCompletedDate: null,
     dailyRaidActiveRegion: null,
     dailyRaidRetryAt: 0,
+    // 团体战被糖果挑战挡住超过半小时就记一条日志（糖果卡住时用户得知道今天赶不上了）
+    dailyRaidBlockedByCandyAt: 0,
+    // 团体战占着冒险屏的起点时刻（0 = 现在没有正在进行中的团体战）
+    dailyRaidScreenAt: 0,
+    dailyRaidScreenGiven: false,
     // 自检结果：按钮点完留一份，复制和复查都用它，不用再算一遍。
     selfCheck: "",
     // 远端最新版本号（拿不到就是 null）；比 VERSION 新才在头部挂提示。
@@ -2411,6 +2420,19 @@
     runtime.dailyRaidActiveRegion = null;
     if (runtime.dailyRaidCompletedDate === date) return false;
     if (runtime.dailyRaidRetryAt > Date.now()) return false;
+    // 糖果挑战正在跑（`adv.tower.kind === "candy"`，或存档里 `candy.run` 还在）：
+    // 它占着同一块冒险屏。这时候点开团体战页、把队伍和「开始」点一遍，
+    // 就等于把今天那趟糖果顶掉 —— 和「团体战跑着被糖果顶掉」是同一个毛病，反过来也一样。
+    // 返回 true = 这一轮已有人在用屏幕，主循环直接跳过，等它跑完再来。
+    if (save?.candy?.run || save?.adv?.tower?.kind === "candy") {
+      runtime.dailyRaidBlockedByCandyAt ||= Date.now();
+      if (Date.now() - runtime.dailyRaidBlockedByCandyAt > 30 * 60_000) {
+        runtime.dailyRaidBlockedByCandyAt = Date.now();
+        log(`糖果挑战已经跑了半小时还没收尾，团体战继续等（今天可能赶不上）`, "error");
+      }
+      return true;
+    }
+    runtime.dailyRaidBlockedByCandyAt = 0;
 
     return exclusive(language() === "en" ? "Check daily raid" : "检查每日团体战", async () => {
       // 切页面本身可能失败（正在走路 / 刚换完实例 / 动画还没收），
@@ -7533,13 +7555,17 @@
     // 261208.2 起脚本一启动就先做每日（见 dailyHoldTick），那种情况下这一行改说「每日优先」。
     const candyDone = candyDoneToday(save) || settings.candyPlayedDay === day || settings.candySkipDay === day;
     const candyBusy = runtime.mode !== "idle" && !runtime.dailyHold;
+    // 今日团体战没打完时糖果在排队等它 —— 这一行要说等什么，不然看着像没在干活。
+    const candyWaitingRaid = Boolean(save?.adv?.event?.raid) && !candyDone;
     add("candy", t("dailyCandy"), "autoCandy", candyDone,
       t("dailyCandyOk"),
       settings.candySkipDay === day
         ? t("dailyCandySkipped")
         : (save?.candy?.run
           ? t("dailyCandyRunning")
-          : (candyBusy ? t("dailyCandyWaitingBusy") : (runtime.dailyHold ? t("dailyHoldQueued") : t("dailyCandyTodo")))));
+          : (candyWaitingRaid
+            ? t("dailyCandyWaitingRaid")
+            : (candyBusy ? t("dailyCandyWaitingBusy") : (runtime.dailyHold ? t("dailyHoldQueued") : t("dailyCandyTodo"))))));
 
     // 方块要打通合众才会出现在团体战首页；解锁前那条线整天不出现，清单里如实标「未解锁」。
     add("bloc", t("dailyBloc"), "autoBloc", settings.blocRunDay === day,
@@ -7568,7 +7594,9 @@
     // 没确认过时只能报"还没打"——所以文案不写死，进行中/入口不可用都分开说。
     const raidTodo = runtime.dailyRaidRetryAt > Date.now()
       ? t("dailyRaidWait")
-      : (runtime.dailyRaidActiveRegion ? t("dailyRaidActive") : t("dailyRaidTodo"));
+      : (save?.candy?.run || save?.adv?.tower?.kind === "candy"
+        ? t("dailyRaidWaitingCandy")
+        : (runtime.dailyRaidActiveRegion ? t("dailyRaidActive") : t("dailyRaidTodo")));
     add("raid", t("dailyRaid"), "prioritizeDailyRaid", settings.raidDoneDay === day,
       t("dailyRaidOk"), raidTodo);
 
@@ -8519,6 +8547,31 @@
     }
     // ② 糖果 / 方块：一天各一次，早做早拿收益，排在会反复跑的地下前面。
     // giveUpDay：连着三次没认出页面状态就记在当天，不再反复去戳。
+    //
+    // ★ 今日团体战还在跑（`adv.event.raid` 有值）时，这两件都得等。
+    // 它们和团体战抢的是同一块冒险屏：`gotoRaidPage` 会点侧栏「活动」再点糖果卡片，
+    // 团体战的战场当场被顶掉；真机 2026-12-08 用户就是这么撞上的 ——
+    // 「同时开每日团体和糖果，团体还没打完就打开糖果了」。
+    // 只拦 raid，不拦别的 event：`adv.event` 一刀切曾经把整个自动化饿死一整天
+    // （见 dailyTodoToday 上面那段注释），那个坑不能再踩一次。
+    // 团体战自己的收尾在 tick 里（`if (save.adv?.event?.raid) return`），这里只管别去抢屏。
+    // 一条时间阀：团体战二十分钟还没收尾，多半是卡住了，别把今天的糖果 / 方块一起拖死。
+    if (save?.adv?.event?.raid) {
+      runtime.dailyRaidScreenAt ||= now;
+      if (now - runtime.dailyRaidScreenAt < 20 * 60_000) {
+        const reason = t("dailyCandyWaitingRaid");
+        autoNote("candy", reason);
+        autoNote("bloc", reason);
+        return autoSkip(reason);
+      }
+      if (!runtime.dailyRaidScreenGiven) {
+        runtime.dailyRaidScreenGiven = true;
+        log("今天的团体战二十分钟还没收尾，糖果 / 方块照跑，团体战等它自己结束", "error");
+      }
+    } else {
+      runtime.dailyRaidScreenAt = 0;
+      runtime.dailyRaidScreenGiven = false;
+    }
     if (candyOn && now >= autoReadyAt("candy")) {
       const done = await autoRun("candy", t("autoCandy"), () => candyAutoTick(), { ok: 120_000, giveUpDay: "candySkipDay" });
       if (done) return true;
