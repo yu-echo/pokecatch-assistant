@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.1
+// @version      261209.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.1";
+  const VERSION = "261209.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -5854,6 +5854,11 @@
         renderStatus();
         return;
       }
+      // 「选一只」的礼物同样优先：忙着的那个动作隔着一层选择界面只会等到超时。
+      if (await giftChoiceTick({ force: true })) {
+        renderStatus();
+        return;
+      }
       // 全屏过场压在所有东西上面 —— 忙着也要先点掉。
       // 真机 2026-12-04：进化层弹出时正在换伙伴，那一步去等「宝可梦详情」，
       // 隔着遮罩必然 15 秒超时；超时后再来一次、再超时，日志一片空白，
@@ -7466,7 +7471,9 @@
       if (!fxVisible(layer)) continue;
       // 礼物界面（`.hatch-fx.gift`）长得像过场，其实是**要选一只**：
       // 游戏在等 `.gift-ball` 的 onclick，点「继续」永远不会动。交给 giftChoiceTick。
-      if (layer.classList.contains("gift") && layer.querySelector(".gift-ball")) continue;
+      // 判定连开场那一帧都要算：`.gift-balls` 先建、球后渲染，这中间一个 `.gift-ball` 都没有，
+      // 旧判据认不出来就去点那颗还隐着的「点击继续」—— 真机 2026-12-09 那 12 次空点就是这么来的。
+      if (layer.classList.contains("gift") || layer.querySelector(".gift-balls")) continue;
       const tap = fxTapTarget(layer);
       if (!tap) continue;
       const title = (layer.querySelector(".rc-title, .hx-title, .hm-title")?.textContent || "").trim();
@@ -7534,6 +7541,83 @@
     return Boolean(tap) && Number(getComputedStyle(tap).opacity) >= 0.5;
   }
 
+  // ── 「选一只」的最优解 ────────────────────────────────────────────────
+  // 真机 2026-12-09 19:50：卡洛斯 · 岩壁徽章第 5 步 Grotte Étincelante 的化石礼物，
+  // 游戏数据是 `gift:{key:"fossil-kalos", choices:[696 宝宝暴龙, 698 冰雪龙]}` ——
+  // 这两条线最终形态（怪颚龙 / 冰雪巨龙）都是 521 种族值，随便选一只就等于把另一只
+  // 让出去（全数据里没有第二处产出），所以得按判据选。
+  function giftSpeciesIds(ids) {
+    const numbers = ids.map((id) => Number(id));
+    return numbers.every((id) => Number.isFinite(id) && species(id)) ? numbers : null;
+  }
+
+  // 整条进化线（往下顺到最终形态，往上找谁进化成它）。化石 / 赠礼送的是**线**，不是单只。
+  function evolutionFamily(id) {
+    const family = new Set([Number(id)]);
+    let frontier = [Number(id)];
+    while (frontier.length) {
+      const next = [];
+      for (const current of frontier) {
+        for (const step of DATA.evolutions[current] || []) {
+          const to = Number(step.to);
+          if (!family.has(to)) { family.add(to); next.push(to); }
+        }
+      }
+      frontier = next;
+    }
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const [from, list] of Object.entries(DATA.evolutions)) {
+        if (family.has(Number(from))) continue;
+        if ((list || []).some((step) => family.has(Number(step.to)))) { family.add(Number(from)); grew = true; }
+      }
+    }
+    return family;
+  }
+
+  // 判据顺序：① 图鉴里还没有的那只 ② 最终形态种族值更高的 ③ 双防更厚的 ④ 游戏给的顺序。
+  // 真打平就返回 null，交回原来「等你 60 秒自己选」那条路 —— 没有依据时别替用户拍板。
+  function giftChoiceAdvice(ids) {
+    const numbers = giftSpeciesIds(ids);
+    if (!numbers || numbers.length < 2) return null;
+    // 读不到存档就只比数值 —— 别因为图鉴判断不了就把整条路堵死。
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const dexKnown = Boolean(save && save.dex);
+    const families = numbers.map((id) => [...evolutionFamily(id)]);
+    // 只认这条线里种族值最高的那只（化石从 362 一级进化到 521，比的必须是 521 那只）。
+    const strength = (family) => family
+      .map((entry) => ({ name: species(entry)?.n || String(entry), stats: species(entry)?.s || [] }))
+      .map(({ name, stats }) => ({
+        final: name,
+        bst: stats.reduce((sum, value) => sum + Number(value || 0), 0),
+        bulk: Number(stats[2] || 0) + Number(stats[4] || 0),
+      }))
+      .sort((a, b) => b.bst - a.bst || b.bulk - a.bulk)[0] || { final: "", bst: 0, bulk: 0 };
+    const ranked = numbers.map((id, index) => ({
+      id,
+      index,
+      name: species(id)?.n || id,
+      owned: dexKnown ? families[index].some((entry) => isCaught(save, entry)) : null,
+      ...strength(families[index]),
+    }));
+    const missing = dexKnown ? ranked.filter((entry) => !entry.owned) : [];
+    if (missing.length === 1) {
+      return { index: missing[0].index, why: `图鉴里还没有${missing[0].name}这一家` };
+    }
+    const pool = missing.length ? missing : ranked;
+    const sorted = [...pool].sort((a, b) => b.bst - a.bst || b.bulk - a.bulk || a.index - b.index);
+    const best = sorted[0];
+    const runnerUp = sorted[1];
+    if (!best || !runnerUp) return null;
+    if (best.bst === runnerUp.bst && best.bulk === runnerUp.bulk) return null;
+    const why = best.bst > runnerUp.bst
+      ? `最终形态${best.final} ${best.bst} 种族值，比${runnerUp.final}多 ${best.bst - runnerUp.bst}`
+      : `最终形态都是 ${best.bst} 种族值，${best.final}双防 ${best.bulk} 比${runnerUp.final}的 ${runnerUp.bulk} 厚`;
+    return { index: best.index, why };
+  }
+
   async function finishGift(gift, ball) {
     if (!giftTapReady(gift.layer)) {
       if (ball && !ball.classList.contains("on")) {
@@ -7555,8 +7639,11 @@
     }
   }
 
-  async function giftChoiceTick() {
-    if (!settings.autoTapFx || runtime.paused || runtime.busy) return false;
+  async function giftChoiceTick({ force = false } = {}) {
+    if (!settings.autoTapFx || runtime.paused) return false;
+    // busy 里也要能救：这一屏压住的时候，正在跑的那一步只会等超时（真机 2026-12-09 19:50
+    // 「全屏结算点了 12 次还停在同一格」）。force 时直接动手，不抢锁、不等 60 秒。
+    if (runtime.busy && !force) return false;
     const gift = giftScreen();
     if (!gift) {
       runtime.giftChoice = null;
@@ -7564,11 +7651,27 @@
     }
     const ids = gift.balls.map((ball) => String(ball.dataset.id));
     const sig = ids.join(",");
+    const run = (action) => (runtime.busy ? action() : exclusive("选择礼物", action));
     const chosen = gift.balls.find((ball) => ball.classList.contains("on"));
     // 用户自己点过了（或者已经到「点击继续」那一步）：直接往下走，不再提示。
     if (chosen || giftTapReady(gift.layer)) {
       runtime.giftChoice = { sig, at: Date.now() };
-      await exclusive("确认礼物", () => finishGift(gift, chosen || null));
+      await run(() => finishGift(gift, chosen || null));
+      return true;
+    }
+    // 「选一只」有明确最优解时直接拿 —— 这种节点卡一次就是一章（化石、博士赠礼）。
+    const advice = ids.length > 1 ? giftChoiceAdvice(ids) : null;
+    if (advice) {
+      const ball = gift.balls[advice.index];
+      if (!ball || !ball.classList.contains("ready")) return true;
+      runtime.giftChoice = { sig, at: Date.now() };
+      if (runtime.giftAdvice !== sig) {
+        runtime.giftAdvice = sig;
+        const names = ids.map((id) => species(Number(id))?.n || id);
+        const picked = species(Number(ids[advice.index]))?.n || ids[advice.index];
+        log(`游戏让你选：${names.join(" / ")}。替你选「${picked}」—— ${advice.why}`);
+      }
+      await run(() => finishGift(gift, ball));
       return true;
     }
     const state = runtime.giftChoice;
@@ -7576,14 +7679,14 @@
     if (fresh) {
       runtime.giftChoice = { sig, at: Date.now() };
       // 只有一个选项不叫选择：直接拿走，别打扰用户。
-      if (ids.length > 1) {
+      if (ids.length > 1 && !force) {
         const names = ids.map((id) => species(Number(id))?.n || id);
         const wait = Math.round(GIFT_PICK_WAIT / 1_000);
-        log(`游戏让你选：${names.join(" / ")}。${wait} 秒内你可以自己在游戏里点，不选我替你选「${names[0]}」`);
+        log(`游戏让你选：${names.join(" / ")}（两种差不多，没有明确更优的）。${wait} 秒内你可以自己在游戏里点，不选我替你选「${names[0]}」`);
         notifyUser("需要你选一只", `${names.join(" / ")} —— ${wait} 秒内自己点，不选我替你选「${names[0]}」`);
         return true;
       }
-    } else if (ids.length > 1 && Date.now() - state.at < GIFT_PICK_WAIT) {
+    } else if (ids.length > 1 && !force && Date.now() - state.at < GIFT_PICK_WAIT) {
       return true;
     }
     // 球还在掉下来（没有 .ready）时点不动（Rn 里第一句就 return），下一轮再来。
@@ -7593,7 +7696,7 @@
       const name = species(Number(pick.dataset.id))?.n || pick.dataset.id;
       log(`超时没等到你的选择，替你选了「${name}」`);
     }
-    await exclusive("选择礼物", () => finishGift(gift, pick));
+    await run(() => finishGift(gift, pick));
     return true;
   }
 
