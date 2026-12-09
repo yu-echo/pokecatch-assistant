@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.4
+// @version      261209.5
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.4";
+  const VERSION = "261209.5";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -2831,16 +2831,47 @@
         if (!button || button.disabled || (allowRestart && !allowRestart(readSave()))) return null;
         await pacedClick(button, "重新开始章节");
       } else {
-        const go = await waitFor(() => document.querySelector(`.mp-go[data-go="${mapChapter}"]`),
-          {label:group.length?"宝可梦联盟进入按钮":`章节${chapterIndex}进入按钮`});
+        // 进入按钮优先从刚点过的那一行里找：地图每次重绘都会重排整块 HTML，
+        // 文档级的 `.mp-go[data-go="87"]` 可能命中上一帧的残影（点了没反应，也不报错）。
+        const findGo = () => row?.querySelector?.(`.mp-go[data-go="${mapChapter}"]`)
+          || document.querySelector(`.mp-go[data-go="${mapChapter}"]`);
+        const go = await waitFor(findGo, {label:group.length?"宝可梦联盟进入按钮":`章节${chapterIndex}进入按钮`});
         if (go.disabled) throw new Error(group.length?"宝可梦联盟尚未解锁":"目标章节尚未解锁");
         await pacedClick(go,"进入章节");
       }
-      await waitFor(() => {
+      // 点下去不等于进去了。真机 2026-12-09 21:00「规划缺失图鉴：等待进入章节87超时」：
+      // 按钮点得下去、游戏没切章，十秒后才报错。半小时内这一章被撞了两次 ——
+      // 地图重绘的瞬间按钮上的 onclick 可能还没挂上，所以给它两次重试：
+      // 重新选一次条目（触发重绘、重新挂钩）再点一次进入。
+      const landed = () => {
         const save = readSave();
         return !save.adv.zone && !save.adv.event && !save.adv.league && !save.adv.tower && (group.length
           ? group.some((item) => item.index === save.adv.chapter) : save.adv.chapter === chapterIndex);
-      },{timeout:10_000,label:group.length?"进入普通宝可梦联盟":`进入章节${chapterIndex}`});
+      };
+      const retries = restart ? 0 : 2;
+      let ok = await waitFor(landed, { timeout: 4_000, interval: 150, label: "章节切换" })
+        .then(() => true)
+        .catch(() => false);
+      for (let attempt = 0; !ok && attempt < retries; attempt += 1) {
+        log(`${group.length ? "宝可梦联盟" : `章节${chapterIndex}`}点了「进入」但没切过去，重选一次再点`);
+        const again = document.querySelector(`.mp-row[data-ch="${mapChapter}"]`);
+        if (again) await pacedClick(again, "重选章节");
+        await sleep(260);
+        const retryGo = document.querySelector(`.mp-go[data-go="${mapChapter}"]`);
+        if (!retryGo || retryGo.disabled) break;
+        await pacedClick(retryGo, "再次进入章节");
+        ok = await waitFor(landed, { timeout: 4_000, interval: 150, label: "章节切换" })
+          .then(() => true)
+          .catch(() => false);
+      }
+      // 仍然没进去就按原来的口径抛（错误文案保持不变，诊断页照旧认得出）。
+      if (!ok) {
+        await waitFor(landed, {
+          timeout: restart ? 10_000 : 1_500,
+          interval: 150,
+          label: group.length ? "进入普通宝可梦联盟" : `进入章节${chapterIndex}`,
+        });
+      }
       if (settle) await jitter(500,900);
       const actual = readSave().adv.chapter;
       log(`已进入：${chapter(actual)?.name || `章节${actual}`}`);
@@ -3578,9 +3609,30 @@
     return weights;
   }
 
+  // 这一章刚刚「点进不去」：十分钟内别再拿它当计划目标。
+  // 真机 2026-12-09 21:00：图鉴收集把目标指到章节 87，`switchChapter` 点了进入、游戏没切章，
+  // 十秒后报「等待进入章节87超时」。如果下一轮还算出同一个目标，就是每十秒撞一次同一堵墙 ——
+  // 所以失败一次就记一笔，规划时先把这一章排除，让别的目标（别的章节 / 神兽 / 条件等待）顶上来。
+  function chapterSwitchBlocked(index, now = Date.now()) {
+    // 这几个规划函数会被单测当纯函数单独抽出来跑，沙盒里没有 runtime —— 当作没被拦住。
+    const blocked = typeof runtime === "undefined" ? null : runtime.chapterSwitchBlocked;
+    if (!blocked) return false;
+    if (Number(blocked.chapter) !== Number(index)) return false;
+    return now - Number(blocked.at || 0) < 10 * 60 * 1000;
+  }
+
+  function noteChapterSwitchBlocked(index) {
+    if (!Number.isFinite(Number(index))) return;
+    if (Number(runtime.chapterSwitchBlocked?.chapter) === Number(index)) return;
+    runtime.chapterSwitchBlocked = { chapter: Number(index), at: Date.now() };
+    log(`十分钟内不再把目标指到「${chapter(Number(index))?.name || `章节${index}`}」—— 刚才点了进入，游戏没切过去`, "error");
+  }
+
   function availableChapters(save) {
     const regions = new Set(collectionScopeRegions(save));
-    return DATA.chapters.filter((item) => item.index <= save.adv.unlocked && regions.has(item.region));
+    return DATA.chapters.filter((item) => item.index <= save.adv.unlocked
+      && regions.has(item.region)
+      && !chapterSwitchBlocked(item.index));
   }
 
   function unlockedRegions(save) {
@@ -5673,7 +5725,14 @@
       if (next.special) { await specialCollectionTick(save, next); return; }
       await exclusive("规划缺失图鉴", async () => {
         const current = readSave().adv;
-        if (current.chapter !== next.chapter || current.zone || current.event) await switchChapter(next.chapter);
+        if (current.chapter !== next.chapter || current.zone || current.event) {
+          try {
+            await switchChapter(next.chapter);
+          } catch (error) {
+            noteChapterSwitchBlocked(next.chapter);
+            throw error;
+          }
+        }
         const targetSave = readSave();
         const plan = recommendTeam(targetSave, [next.speciesId], {
           candidateOverride: next.prerequisiteFor && settings.candidatePool.enabled ? preferredTeamCandidates(targetSave) : null,
@@ -5691,7 +5750,12 @@
     if (save.adv.chapter !== runtime.targetPlan.chapter || save.adv.zone) {
       const previousRegion = currentRegion(save);
       await exclusive("返回目标章节", async () => {
-        await switchChapter(runtime.targetPlan.chapter);
+        try {
+          await switchChapter(runtime.targetPlan.chapter);
+        } catch (error) {
+          noteChapterSwitchBlocked(runtime.targetPlan.chapter);
+          throw error;
+        }
         const targetSave = readSave();
         if (currentRegion(targetSave) !== previousRegion) {
           const plan = recommendTeam(targetSave, [runtime.targetPlan.speciesId], {

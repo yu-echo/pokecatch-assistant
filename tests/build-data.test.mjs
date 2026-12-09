@@ -433,7 +433,7 @@ test("Rotom static plans honor ownership, daytime, and route weather", () => {
     "chapter", "currentRegion", "isCaught", "habitatForRoute", "daytimePhaseAt", "weatherHash",
     "routeClimate", "chapterClimate", "generatedWeatherForRoute", "currentWeatherForRoute",
     "habitatWeights", "routeWeights", "unlockedRegions", "collectionScopeRegions", "availableChapters",
-    "plansForSpecies",
+    "chapterSwitchBlocked", "plansForSpecies",
   ], { DATA: data, settings });
   const save = {
     adv: { chapter: 65, unlocked: 65, gifts: {} },
@@ -730,7 +730,7 @@ test("weather-limited forms stay eligible and outrank ordinary automatic targets
   const { chapter, currentRegion, habitatForRoute, availableChapters, potentialWildTarget,
     weatherFlexibility, planPriority, comparePriority } = sourceFunctions([
     "chapter", "currentRegion", "habitatForRoute", "unlockedRegions", "collectionScopeRegions",
-    "availableChapters", "chaptersInCollectionScope", "routeCanContainSpecies", "potentialWildTarget",
+    "availableChapters", "chapterSwitchBlocked", "chaptersInCollectionScope", "routeCanContainSpecies", "potentialWildTarget",
     "pokemonHomeRegion", "collectionRegionRank", "collectionTeamLevelForRegion", "collectionLevelFactor",
     "collectionPlanEfficiency", "weatherFlexibility", "planPriority", "comparePriority",
   ], { DATA: data, REGION_ORDER: ["kanto", "johto", "hoenn", "sinnoh", "unova"], settings });
@@ -806,7 +806,8 @@ test("collection queue UI shows at most five automatic targets and waiting farms
   assert.ok(source.includes('collectTick(current, { trackRoamers: true, collectMissing: true })'));
   const settings = { regionScope: "all", customRegions: [], manualTargets: [] };
   const { chapter, currentRegion, availableChapters, moneyFarmPlan } = sourceFunctions(
-    ["chapter", "currentRegion", "unlockedRegions", "collectionScopeRegions", "availableChapters", "moneyFarmPlan"],
+    ["chapter", "currentRegion", "unlockedRegions", "collectionScopeRegions", "availableChapters",
+      "chapterSwitchBlocked", "moneyFarmPlan"],
     { DATA: data, settings },
   );
   const save = { adv: { chapter: 15, unlocked: 20 } };
