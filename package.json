@@ -1,11 +1,11 @@
 {
   "name": "pokecatch-assistant",
-  "version": "261208.12",
+  "version": "261209.1",
   "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs .cache/app.d013573e60.js .cache/lang-zh-Hans.2051fa74c5.js",
+    "build": "node scripts/build.mjs .cache/app.04653a29e3.js .cache/lang-zh-Hans.8b3062d6c4.js",
     "check": "node --check dist/pokecatch-assistant.user.js",
     "predev": "npm run build",
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",

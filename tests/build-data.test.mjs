@@ -57,11 +57,12 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  // d013573e60 是 2026-12-08 23:01 游戏自己换的包：章节 / 等级上限 / 战斗参数一条没变，
-  // 只有「朋友狩猎区」的栖息地表变了（197 → 94 个物种，权重也重排了）。
-  // 前一版 bd2af65dff 是当天中午的包，带进来的卡洛斯（dex 650–721、章节 84–101）全部保留。
-  assert.equal(data.appBuild, "d013573e60");
-  assert.equal(data.langBuild, "2051fa74c5");
+  // 04653a29e3 是 2026-12-09 19:30 游戏自己弹「有新版本」那次换的包：**只换了哈希** ——
+  // 章节 / 等级上限 / 战斗参数 / 栖息地跟 d013573e60 逐字段相同（比过 DATA，0 处差异）。
+  // d013573e60（12-08 23:01）是上一版：章节没变，只有朋友狩猎区从 197 个物种缩到 94。
+  // bd2af65dff（12-08 中午）带进来的卡洛斯（dex 650–721、章节 84–101）全部保留。
+  assert.equal(data.appBuild, "04653a29e3");
+  assert.equal(data.langBuild, "8b3062d6c4");
   assert.equal(Object.keys(data.species).length, 906);
   assert.equal(data.chapters.length, 102);
   assert.equal(data.species[4].n, "小火龙");
@@ -148,7 +149,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "d013573e60, fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "04653a29e3, fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);
