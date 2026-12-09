@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.3
+// @version      261209.4
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.3";
+  const VERSION = "261209.4";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -215,6 +215,18 @@
       dailyRaid: "每日团体战", raidTeamMissing: "请先在团体战页面配置2只宝可梦", raidAlliesMissing: "请先在团体战页面选择2名盟友",
       dailyRaidOk: "今天打完了", dailyRaidActive: "进行中", dailyRaidTodo: "还没打", dailyRaidWait: "入口暂不可用，稍后重试",
       dailyHowto: "说明与运行记录",
+      // 每周玩法：2026-12-09 用户给的三张活动卡（对战塔 / 世界首领 / 传说超级团体战）。
+      // 先只登记界面 —— 自动进入、配队这些等真机测过再说。
+      weeklyTitle: "每周玩法",
+      weeklyTower: "对战塔", weeklyTowerCycle: "每周一换周",
+      weeklyTowerNote: "本周最高层、阶段奖励（对战点数、异色蛋、边框）都在活动页 → 对战塔。助手还没接入，先占个位置。",
+      weeklyBoss: "世界首领 · 阿尔宙斯", weeklyBossCycle: "每周六 07:00 换期",
+      weeklyBossNote: "全服一起打一条血条，每期只能捕捉一次、捕获率低。助手还没接入。",
+      weeklyLegend: "传说超级团体战", weeklyLegendCycle: "每周二",
+      weeklyLegendLocked: "🔒 卡洛斯联盟通关后开放",
+      weeklyLegendOpen: "已开放 · 每周二刷新",
+      weeklyPending: "待接入",
+      weeklyNote: "这三项先只写在面板上；进入、配队、开打这些行为等真机测试过再接。",
       selectCollection: "选择收集任务", dexCollection: "普通图鉴收集", roamOnly: "神兽收集", combined: "普通 + 神兽协同",
       collectionNote: "三个入口互相独立：神兽收集只处理神兽。协同模式优先追踪已出现的徘徊神兽，再按手填顺序或固定地点收集。",
       ordinaryTargets: "普通野外目标", region: "地区", currentRegion: "当前地区", allRegions: "所有已解锁地区", customRegions: "自定义地区",
@@ -352,6 +364,16 @@
       dailyRaid: "Daily raid", raidTeamMissing: "Configure two Pokemon on the Raids page first", raidAlliesMissing: "Choose two allies on the Raids page first",
       dailyRaidOk: "cleared today", dailyRaidActive: "in progress", dailyRaidTodo: "not done yet", dailyRaidWait: "entry unavailable, retrying",
       dailyHowto: "Notes & last run",
+      weeklyTitle: "Weekly activities",
+      weeklyTower: "Battle Tower", weeklyTowerCycle: "new week every Monday",
+      weeklyTowerNote: "Best floor and milestone rewards (BP, shiny egg, frame) live on the Events page under Battle Tower. The assistant does not drive it yet.",
+      weeklyBoss: "World boss · Arceus", weeklyBossCycle: "new edition every Saturday 07:00",
+      weeklyBossNote: "The whole community hits one shield; one capture per edition and the catch rate is low. Not automated yet.",
+      weeklyLegend: "Legendary super raid", weeklyLegendCycle: "every Tuesday",
+      weeklyLegendLocked: "🔒 Opens after beating the Kalos League",
+      weeklyLegendOpen: "Open · resets every Tuesday",
+      weeklyPending: "not wired up",
+      weeklyNote: "These three are listed here only; entering, team picking and fighting will come after they are tested on the live site.",
       selectCollection: "Choose a collection task", dexCollection: "Pokédex collection", roamOnly: "Legendary collection", combined: "Pokédex + legendaries",
       collectionNote: "Legendary collection focuses on Legendary Pokémon. Combined prioritizes active roamers, then manual targets and fixed locations.",
       ordinaryTargets: "Ordinary wild targets", region: "Region", currentRegion: "Current region", allRegions: "All unlocked regions", customRegions: "Custom regions",
@@ -1348,6 +1370,16 @@
     const region = chapter(save?.adv?.chapter)?.region || currentRegion(save);
     const next = nextCapChapter(save, region);
     return Math.min(maxLevel, Number(next?.levelCap) || Number(DATA.battle?.leagueDoneCap) || maxLevel);
+  }
+
+  // 这个地区的联盟冠军徽章拿到手没有。判据和游戏一致：章节里 champion 步骤的 badge 进了 adv.badges。
+  // 传说超级团体战（每周二）就卡在卡洛斯这一关。
+  function regionChampionDone(save, region) {
+    const badges = Array.isArray(save?.adv?.badges) ? save.adv.badges : [];
+    return DATA.chapters.some((item) => (
+      item.region === region
+      && (item.steps || []).some((step) => step.kind === "champion" && badges.includes(step.badge))
+    ));
   }
 
   function currentRegion(save) {
@@ -9105,6 +9137,40 @@
     host.innerHTML = html;
   }
 
+  // ── 每周玩法：先只登记界面 ────────────────────────────────────────────
+  // 真机 2026-12-09 用户给的三张活动卡：
+  //   ① 每周 · 对战塔（每周一换周，卡面写「N 天后进入新的一周」）
+  //   ② 世界首领 · 阿尔宙斯（每周六 07:00 换期，卡面写「下一期：星期六07:00」）
+  //   ③ 每周二 · 传说超级团体战（🔒 卡洛斯联盟通关后开放）
+  // 这一版**只做面板**：不自动进入、不配队、不点击。规则文案按卡面写死，
+  // 唯一从存档读的是第 ③ 项的解锁状态（`regionChampionDone`，和等级上限用的是同一个徽章判据）。
+  function weeklyRows(save) {
+    const kalosOpen = regionChampionDone(save, "kalos");
+    return [
+      { key: "tower", label: t("weeklyTower"), cycle: t("weeklyTowerCycle"), status: t("weeklyPending"), note: t("weeklyTowerNote") },
+      { key: "worldboss", label: t("weeklyBoss"), cycle: t("weeklyBossCycle"), status: t("weeklyPending"), note: t("weeklyBossNote") },
+      {
+        key: "legendraid",
+        label: t("weeklyLegend"),
+        cycle: t("weeklyLegendCycle"),
+        status: kalosOpen ? t("weeklyLegendOpen") : t("weeklyLegendLocked"),
+        note: kalosOpen ? t("weeklyLegendOpen") : t("weeklyLegendLocked"),
+        locked: !kalosOpen,
+      },
+    ];
+  }
+
+  function renderWeekly() {
+    const host = document.getElementById("pca-weekly");
+    if (!host) return;
+    let save = null;
+    try { save = readSave(); } catch { /* 读不到就当没通关，标成锁着 */ }
+    const html = weeklyRows(save).map((row) => `<div class="pca-weekly-item ${row.locked ? "locked" : ""}" data-weekly="${row.key}"><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.cycle)}</small><span class="pca-weekly-state">${escapeHtml(row.status)}</span></div>`).join("");
+    if (host.dataset.sig === html) return;
+    host.dataset.sig = html;
+    host.innerHTML = html;
+  }
+
   function renderPanel() {
     document.getElementById(PANEL_ID)?.remove();
     document.getElementById(`${PANEL_ID}-style`)?.remove();
@@ -9138,6 +9204,14 @@
       .pca-daily-more>summary:before{content:"▸ "}
       .pca-daily-more[open]>summary:before{content:"▾ "}
       .pca-daily-more .pca-note{margin:5px 0 0}
+      /* 每周玩法：一行一项，右边挂状态；锁着的那项整行压暗。 */
+      .pca-weekly{display:grid;gap:4px}
+      .pca-weekly-item{display:flex;align-items:center;gap:8px;padding:5px 7px;border:1px solid #e3e8f0;border-radius:8px;background:#fbfcfe}
+      .pca-weekly-item b{flex:0 0 auto}
+      .pca-weekly-item small{color:#8a93a6;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pca-weekly-state{flex:0 0 auto;color:#6b7488;font-size:11px}
+      .pca-weekly-item.locked{opacity:.62}
+      .pca-weekly-item.locked .pca-weekly-state{color:#b4630a}
       /* 诊断页：日志是主体，给足高度；其余设置折起来。 */
       .pca-log-card{margin:8px 0 0}
       .pca-log-card .pca-log{max-height:min(56vh,440px);min-height:220px;background:#fbfcfe;border:1px solid #eef1f6;border-radius:7px;padding:6px 7px}
@@ -9343,6 +9417,10 @@
               <div class="pca-note" data-auto-hint="underground"></div>
               <div class="pca-note"><b>${t("dailyRaid")}</b> — ${t("prioritizeDailyRaidNote")}</div>
             </details>
+          </div>
+          <div class="pca-card"><h4>${t("weeklyTitle")}</h4>
+            <div class="pca-weekly" id="pca-weekly"></div>
+            <div class="pca-note">${t("weeklyNote")}</div>
           </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "diagnostics" ? "active" : ""}" role="tabpanel" data-tabpanel="diagnostics">
@@ -10207,6 +10285,7 @@
       node.textContent = settings.guideTeam && save ? guideSummary(save, Number(save.adv?.chapter)).text : "";
     });
     renderDailyList();
+    renderWeekly();
     panel.querySelectorAll('[data-status="place"]').forEach((node) => {
       node.textContent = runtime.dailyRaidActiveRegion || raidEvent
         ? `${t("dailyRaid")} · ${t(runtime.dailyRaidActiveRegion || raidEvent?.reg)}`
