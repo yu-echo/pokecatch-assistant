@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261208.11
+// @version      261208.12
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261208.11";
+  const VERSION = "261208.12";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -209,7 +209,7 @@
       autoReloadUpdate: "游戏更新后自动刷新并继续",
       autoResume: "刷新后自动接着跑原来的任务",
       multiTabGuard: "多页互斥（同一份存档开两个游戏页时，旧的那页自动让路）",
-      autoReloadNote: "换包时刷新一次页面，标题页自动点「继续」（登录态还在，等于自动登录），再关掉「欢迎回来」窗口。遇到战斗会等这场打完；一分钟内只刷一次，防止缓存把旧包发回来时来回刷。",
+      autoReloadNote: "换包时刷新一次页面，标题页自动点「继续」（登录态还在，等于自动登录），再关掉「欢迎回来」窗口。游戏自己弹的「有新版本！」窗口也会替你点「重新加载」（游戏会先存档）。遇到战斗会等这场打完；一分钟内只刷一次，防止缓存把旧包发回来时来回刷。",
       autoTapFx: "自动跳过孵化等全屏过场",
       autoTapFxNote: "孵化、实验室链接、团体战抽签、礼物、徽章、晶洞这些铺满屏幕的过场，底部写着「点击继续」。原本会一直停在那里等你去点——现在会自动点掉。有游戏自带的「跳过」时先按「跳过」，一次快进完整段。",
       dailyRaid: "每日团体战", raidTeamMissing: "请先在团体战页面配置2只宝可梦", raidAlliesMissing: "请先在团体战页面选择2名盟友",
@@ -346,7 +346,7 @@
       autoReloadUpdate: "Reload and resume when the game ships a new build",
       autoResume: "Resume the previous task after a reload",
       multiTabGuard: "Tab guard (when two game tabs share one save, let the older one step aside)",
-      autoReloadNote: "Reloads once when the build changes, clicks Continue on the title screen (the session is still there, so this is effectively an auto sign-in) and closes the Welcome back window. It waits for the current battle to end, and reloads at most once a minute so a cached old bundle cannot cause a loop.",
+      autoReloadNote: "Reloads once when the build changes, clicks Continue on the title screen (the session is still there, so this is effectively an auto sign-in) and closes the Welcome back window. The game's own “Update available” window gets clicked too (the game saves first). It waits for the current battle to end, and reloads at most once a minute so a cached old bundle cannot cause a loop.",
       autoTapFx: "Auto-skip hatching and other full-screen cutscenes",
       autoTapFxNote: "Hatching, lab links, the daily raid draw, gifts, badges and geodes all end on a full-screen layer that says \"Tap to continue\" and waits for you. They are now clicked automatically. When the game offers its own Skip button, that is used first so the whole sequence fast-forwards in one go.",
       dailyRaid: "Daily raid", raidTeamMissing: "Configure two Pokemon on the Raids page first", raidAlliesMissing: "Choose two allies on the Raids page first",
@@ -5849,6 +5849,11 @@
       return;
     }
     if (runtime.busy) {
+      // 游戏自己的「有新版本」窗口比什么都优先 —— 它在的时候下一步动作只会超时。
+      if (await acceptGameUpdate()) {
+        renderStatus();
+        return;
+      }
       // 全屏过场压在所有东西上面 —— 忙着也要先点掉。
       // 真机 2026-12-04：进化层弹出时正在换伙伴，那一步去等「宝可梦详情」，
       // 隔着遮罩必然 15 秒超时；超时后再来一次、再超时，日志一片空白，
@@ -5866,6 +5871,11 @@
       const danger = dangerModal();
       if (danger) {
         warnDangerModal(danger);
+        renderStatus();
+        return;
+      }
+      // 游戏自己的「有新版本」窗口：点一下等于游戏自己存盘 + 刷新，不点整页就卡在这儿。
+      if (await acceptGameUpdate()) {
         renderStatus();
         return;
       }
@@ -5900,7 +5910,15 @@
       // 游戏换了构建号 → 刷新页面拿新代码。战斗中先不打岔，等这一场结束。
       const changed = buildChanged();
       if (changed) {
-        if (runtime.busy || save.adv?.battle || save.adv?.pending) {
+        // 这次换包是「有新版本」窗口那一颗按钮造成的：页面已经是新包了，别再刷第二遍
+        // （不认这一条的话，刷新后会被自己的 60 秒阈值判成「刚刷过」并记一条 error）。
+        const selfReloaded = Number(sessionStorage.getItem(GAME_RELOAD_KEY) || 0);
+        if (selfReloaded && Date.now() - selfReloaded < 180_000) {
+          try { sessionStorage.removeItem(GAME_RELOAD_KEY); } catch { /* 忽略 */ }
+          settings.gameBuild = changed.to;
+          saveSettings();
+          log(`已换到游戏新版本 ${changed.from} → ${changed.to}`);
+        } else if (runtime.busy || save.adv?.battle || save.adv?.pending) {
           runtime.autoSkip = `游戏已更新到 ${changed.to}，这场打完就刷新`;
         } else {
           // 一分钟内已经刷过一次就不再刷，防止 CDN 缓存把旧包发回来时无限循环。
@@ -7606,6 +7624,55 @@
       return null;
     }
     return seen === build ? null : { from: seen, to: build };
+  }
+
+  // ★ 游戏自己的「有新版本！」窗口（app d013573e60 的 V()）：
+  //   a.UI.modal({className:"dexcard-modal up-modal", dismissable:false,
+  //     body:"… Mise à jour disponible ! … Recharge le jeu …",
+  //     actions:[{label:"Recharger", cls:"primary"}]})
+  // 铺满屏幕、没有关闭按钮；点那颗唯一的按钮 = 游戏自己 `save()` + `location.reload()`。
+  // 不点的话 `gameOverlayOpen()` 恒真 —— 助手每个动作都在等一个永远不会出现的界面。
+  // 真机 2026-12-09 19:27 就是这个状态：推图目标「—」、进度 0，页面停在窗口上。
+  const GAME_UPDATE_MODAL = "#modal-root.open .modal.up-modal";
+  const GAME_RELOAD_LABEL = /^(?:重新加载|重新載入|重新读出|再次加载|重新加载游戏|Recharger|Reload|Nachladen|Recargar|Ricarica|再読み込み)$/i;
+  // 我们自己点的这次刷新，和「换包后自动刷新」那条路要能分开记 —— 见 buildChanged 调用处。
+  const GAME_RELOAD_KEY = "pca.gameReloadAt";
+
+  function gameUpdateModal() {
+    const modal = document.querySelector(GAME_UPDATE_MODAL);
+    if (!modal) return null;
+    // 这里刻意不用 elementNotBlocked：它要求 offsetParent 非空，而全屏弹层是 fixed，
+    // 万一浏览器把它算成 null 就会「看得见却说点不了」，正好卡死我们要修的那一步。
+    const buttons = [...modal.querySelectorAll(".modal-actions button, .modal-actions .btn")]
+      .filter((element) => !element.disabled && !element.hidden);
+    // 文案认不出时（游戏换语言 / 改字）退回到第一颗按钮 —— 这个窗口只有它一颗操作。
+    const button = buttons.find((element) => GAME_RELOAD_LABEL.test((element.textContent || "").trim()))
+      || buttons[0]
+      || null;
+    return { modal, button };
+  }
+
+  // 返回 true = 这一 tick 被这个窗口占住了，后面的动作别再对着遮罩空转。
+  async function acceptGameUpdate() {
+    const found = gameUpdateModal();
+    if (!found) return false;
+    if (!settings.autoReloadUpdate) {
+      if (runtime.gameUpdateHint !== found.modal.textContent) {
+        runtime.gameUpdateHint = found.modal.textContent;
+        log("游戏有新版本，但「换包时刷新页面」关着 —— 这一步留给你自己点「重新加载」", "error");
+        notifyUser("游戏有新版本", "游戏停在「有新版本」窗口上。打开设置里的「换包时刷新页面」，或者自己点一下「重新加载」。");
+      }
+      return true;
+    }
+    if (!found.button) return true;
+    // 点过一次没反应（遮罩动画没走完 / 事件被吃掉）就别连着点，20 秒后再来。
+    const last = Number(runtime.gameUpdateAt || 0);
+    if (Date.now() - last < 20_000) return true;
+    runtime.gameUpdateAt = Date.now();
+    try { sessionStorage.setItem(GAME_RELOAD_KEY, String(Date.now())); } catch { /* 隐身模式忽略 */ }
+    log("游戏更新：停在「有新版本」窗口，点「重新加载」（游戏自己会先存档）");
+    await pacedClick(found.button, "重新加载游戏");
+    return true;
   }
 
   // 刷新可能停在标题页。只有按钮写着「继续」才点 —— 写「新游戏」说明没登录态，

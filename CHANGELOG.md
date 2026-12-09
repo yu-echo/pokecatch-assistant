@@ -1,5 +1,47 @@
 # Changelog
 
+## 261208.12 — 2026-12-09
+
+真机截图：游戏自己弹了个「有新版本！」窗口，铺满屏幕、只有一个「重新加载」。助手面板停在 `进度 0 · 目标 —`，一动不动。
+
+### 这个窗口是什么
+
+游戏包里的 `V()`（app d013573e60）：
+
+```js
+a.UI.modal({
+  className: "dexcard-modal up-modal",
+  dismissable: false,
+  body: '<div class="dc-head"><h2>有新版本！</h2></div><div class="sup-banner"></div>' +
+        '<p class="cl-note">重新加载游戏即可玩到新版本。你的进度已保存。</p>',
+  actions: [{ label: "重新加载", cls: "primary", value: true }],
+}).then(() => { onDone(); te(); });      // te() = 存档 + location.reload()
+```
+
+游戏每 5 秒检查一次版本，冷却到点就弹；而且**故意允许在团体战 / 神兽区 / 战斗塔里弹**（v0.3.12 的更新日志写明「entre deux essais」）。它 `dismissable: false`，没有关闭按钮。
+
+### 为什么助手不会自己好
+
+助手只会「换包后刷新」：`buildChanged()` 比较的是**当前已加载包的 hash**，而页面没刷新就一直是旧 hash —— 永远看不出有新版。于是 `gameOverlayOpen()` 恒真（`#modal-root.open`），每一步都在等一个不会出现的界面。
+
+### 改了什么
+
+| 项 | 之前 | 现在 |
+|---|---|---|
+| 认窗口 | 不认识 | `#modal-root.open .modal.up-modal` + `.modal-actions` 里那颗按钮 |
+| 动作 | 干等 | 点「重新加载」—— 游戏自己先 `save()` 再 `location.reload()` |
+| 位置 | — | tick 最前面（连着 `runtime.busy` 分支也处理），比过场层还优先 |
+| 防连点 | — | 点过 20 秒内不再点（遮罩动画没走完时点不掉） |
+| 文案 | — | 认不出译文就退回到「这个窗口唯一那颗按钮」 |
+| 设置 | — | 跟着 `autoReloadUpdate` 走；关着就只喊一次、不替你点 |
+| 刷新后 | 一会儿又刷一遍（60 秒阈值把它判成「刚刷过」并记 error） | 记住这次是自己点的（`pca.gameReloadAt`），换包那条路直接认账记 `已换到游戏新版本` |
+
+### 验证
+
+`tests/game-update.test.mjs`，8 条：点、记标记、off 时不点只喊一次、20 秒防连点、无窗口不动、译文改了仍能认（`Reload`）、认不出标签时退回唯一按钮、以及 tick 内顺序（更新窗口 > 过场 > 标题页）。
+
+原有 `evolve-stuck` 的「busy 时先清过场」改为允许更新窗口排在最前面，其余不变。
+
 ## 261208.11 — 2026-12-08
 
 真机截图：助手跑完团体战，左侧「活动」分组一直敞着 —— 培育屋 / 游戏城 / 活动 / 地下通道 四个子条目顶在侧栏上，收起不回去。

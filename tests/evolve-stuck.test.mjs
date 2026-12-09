@@ -49,9 +49,12 @@ test("the cutscene tapper nudges pointerdown, because the game waits for it", ()
 test("a busy tick still clears the cutscene that is blocking it", () => {
   const busyHead = block("    if (runtime.busy) {", "    try {\n      // 丢档 / 花宝石这种确认框");
   assert.ok(busyHead.includes("tapThroughFx({ force: true })"), "a busy tick must still clear the overlay");
-  // 过场必须排在这一段的第一位，点完就 renderStatus 收工；中间不许再插别的动作。
+  // 游戏自己的「有新版本」窗口比过场更外层：它一挡，过场层根本露不出来。
+  const updateAt = busyHead.indexOf("await acceptGameUpdate()");
   const clearAt = busyHead.indexOf("tapThroughFx({ force: true })");
-  const renderAt = busyHead.indexOf("renderStatus()");
+  assert.ok(updateAt > 0 && updateAt < clearAt, "the game's update window is the outermost blocker");
+  // 过场排在其余动作之前，点完就 renderStatus 收工；中间不许再插别的动作。
+  const renderAt = busyHead.lastIndexOf("renderStatus()");
   assert.ok(renderAt > clearAt, "clearing the overlay comes before anything else");
 
   // force 才能越过 busy；普通调用不许越。
