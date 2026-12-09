@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.6
+// @version      261209.7
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.6";
+  const VERSION = "261209.7";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -7487,6 +7487,24 @@
   // 兜底认文案：游戏换语言或改了类名，只要还写着「点击继续」就还能点。
   const FX_TAP_TEXT = /^(?:点击继续|點擊繼續|Touche pour continuer|Tap to continue|Toca para continuar|Pulsa para continuar)$/i;
 
+  // 用户自己动过手的那一层，这一屏交给他。
+  // 真机 2026-12-10 00:13 用户：「进化的时候卡卡的」—— 他在手动进化，脚本同时在点
+  // 「点击继续」，两边一起点就把每段动画掐成半截。脚本发出的点击全是 element 的 click
+  // 方法与合成 PointerEvent，isTrusted 恒为 false，所以这里只认得出来真人那一下。
+  const USER_TOUCH_KEY = "pcaUser";
+  const USER_TOUCH_AT = "pcaUserAt";
+  // 让路最多这么久（从你最后一次点算起）：人走开了就收回来自己点。
+  const USER_FX_HANDOFF_MS = 8_000;
+
+  function noteUserTouch(event) {
+    if (!event.isTrusted) return;
+    runtime.userInputAt = Date.now();
+    const layer = event.target?.closest?.(FX_LAYERS);
+    if (!layer || !layer.dataset) return;
+    layer.dataset[USER_TOUCH_KEY] = "1";
+    layer.dataset[USER_TOUCH_AT] = String(Date.now());
+  }
+
   function fxVisible(node) {
     if (!node || node.hidden || node.disabled) return false;
     if (node.getAttribute("aria-hidden") === "true") return false;
@@ -7592,6 +7610,22 @@
     if (runtime.busy && !force) return false;
     for (const layer of document.querySelectorAll(FX_LAYERS)) {
       if (!fxVisible(layer)) continue;
+      // 你在这层点过一下 → 这一屏归你，脚本连「跳过」都不碰（碰了动画就断）。
+      // 层被游戏移除时 dataset 跟着没，下一屏照常接管。
+      if (layer.dataset?.[USER_TOUCH_KEY] === "1") {
+        const since = Number(layer.dataset[USER_TOUCH_AT] || 0);
+        if (Date.now() - since < USER_FX_HANDOFF_MS) {
+          runtime.fxCeded = runtime.fxCeded || new WeakSet();
+          if (!runtime.fxCeded.has(layer)) {
+            runtime.fxCeded.add(layer);
+            log("这一屏你手动在点，助手先让开");
+          }
+          return true; // 占住这一轮：别让后面的任务隔着遮罩乱点
+        }
+        // 八秒没再动还停在这一屏：人大概走开了，收回来自己点。
+        delete layer.dataset[USER_TOUCH_KEY];
+        log("这一屏你八秒没动，助手接手");
+      }
       // 礼物界面（`.hatch-fx.gift`）长得像过场，其实是**要选一只**：
       // 游戏在等 `.gift-ball` 的 onclick，点「继续」永远不会动。交给 giftChoiceTick。
       // 判定连开场那一帧都要算：`.gift-balls` 先建、球后渲染，这中间一个 `.gift-ball` 都没有，
@@ -10607,7 +10641,9 @@
       if (event.isTrusted && runtime.fixedAutoEditor && event.target.closest?.("#evt-pick.open")) {
         runtime.fixedAutoEditor.taken = true;
       }
+      noteUserTouch(event);
     }, true);
+    document.addEventListener("keydown", noteUserTouch, true);
     document.addEventListener("click", (event) => {
       if (runtime.mode === "idle" || runtime.busy || !event.isTrusted) return;
       const manualGo = event.target.closest?.(".mp-go[data-go]");
