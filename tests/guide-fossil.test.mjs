@@ -111,13 +111,13 @@ test("the fallback refuses to switch to collection when nothing is catchable", (
   assert.ok(switchToCollect > guard, "collection may only start after the reachability check");
   const unreachable = fallback.slice(guard, fallback.indexOf("const manual = resolved.missing.filter"));
   assert.ok(!unreachable.includes('startMode("collect")'), "an unreachable set must not switch modes");
-  assert.ok(unreachable.includes("guideFossilHint(save, item.id)"), "it must say where to go instead");
+  assert.ok(unreachable.includes("guideObtainHint(save, item.id)"), "it must say where to go instead (fossil or evolution)");
   assert.ok(unreachable.includes("return false;"), "the push tick must simply carry on");
 });
 
 test("the missing-member report says where to get the ones that need a fossil", () => {
   const apply = sliceBetween(source, "  async function applyGuideTeam() {", "  // 推图卡关（整章模拟不通过）时的降级链");
   const missing = apply.slice(apply.indexOf("if (!summary.ok) {"), apply.indexOf("runtime.userTeamOverride = false"));
-  assert.ok(missing.includes("guideFossilHint(save, item.id)"), "the report must include the fossil route");
+  assert.ok(missing.includes("guideObtainHint(save, item.id)"), "the report must include the fossil / evolution route");
   assert.ok(missing.includes("notifyUser("), "and reach the player, not just the log");
 });

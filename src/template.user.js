@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.5
+// @version      261209.6
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.5";
+  const VERSION = "261209.6";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -9987,7 +9987,7 @@
         for (const step of list) {
           const to = Number(step.to);
           if (!runtime.preEvoIndex.has(to)) runtime.preEvoIndex.set(to, []);
-          runtime.preEvoIndex.get(to).push({ from: Number(from), level: step.level });
+          runtime.preEvoIndex.get(to).push({ from: Number(from), level: step.level, item: step.item });
         }
       }
     }
@@ -10027,6 +10027,133 @@
     return held
       ? `${head}：这块化石在背包里 → ${where}`
       : `${head}：背包里没有这块化石 → 先去对应地区拿化石`;
+  }
+
+  // 进化道具的中文名（游戏 lang-zh-Hans 的原名，不是自己翻的）。
+  const EVO_ITEM_NAMES = {
+    "fire-stone": "火之石", "water-stone": "水之石", "thunder-stone": "雷之石",
+    "leaf-stone": "叶之石", "moon-stone": "月之石", "sun-stone": "日之石",
+    "shiny-stone": "光之石", "dusk-stone": "暗之石", "dawn-stone": "觉醒之石",
+    "ice-stone": "冰之石", "oval-stone": "浑圆之石", "link-cable": "连接线",
+    "kings-rock": "王者之证", "metal-coat": "金属膜", "dragon-scale": "龙之鳞片",
+    "prism-scale": "美丽鳞片", "deep-sea-tooth": "深海之牙", "deep-sea-scale": "深海鳞片",
+    protector: "护具", electirizer: "电力增幅器", magmarizer: "熔岩增幅器",
+    "razor-fang": "锐利之牙", "razor-claw": "锐利之爪", "shed-shell": "美丽空壳",
+    "reaper-cloth": "灵界之布", sachet: "香袋", "whipped-dream": "泡沫奶油",
+    "up-grade": "升级数据", "soothe-bell": "安抚之铃",
+  };
+
+  function evoItemName(key) {
+    return EVO_ITEM_NAMES[key] || key;
+  }
+
+  // 栖息地桶 → 触发条件（空串 = 随时都在）。
+  const HABITAT_COND_NAMES = {
+    base: "", day: "白天", night: "夜里", rain: "雨天", storm: "雷雨", snow: "下雪",
+    sun: "晴天", ash: "火山灰", sand: "沙暴", fog: "雾天", blizzard: "暴风雪",
+    spring: "春天", summer: "夏天", autumn: "秋天", winter: "冬天", lv: "",
+  };
+
+  // 这一只在**能刷到的野外**在哪：habitats 里任一桶权重 > 0 就算。
+  // 特意不看当前昼夜/天气 —— 天气预报会变，提示要说的是「去哪、什么条件下」。
+  function wildRouteOf(speciesId) {
+    const id = String(Number(speciesId));
+    const byArea = new Map();
+    for (const item of DATA.chapters || []) {
+      for (const step of item.steps || []) {
+        for (const area of step.areas || []) if (!byArea.has(area)) byArea.set(area, { chapter: item, step });
+      }
+    }
+    const rank = (bucket) => (bucket === "base" || bucket === "lv" ? 0 : bucket === "day" || bucket === "night" ? 1 : 2);
+    let best = null;
+    for (const [key, buckets] of Object.entries(DATA.habitats || {})) {
+      const [label, areaPart] = key.split("|");
+      if (!areaPart) continue;
+      let hit = null;
+      for (const area of areaPart.split("+")) {
+        hit = byArea.get(area);
+        if (hit) break;
+      }
+      if (!hit) continue;
+      for (const [bucket, table] of Object.entries(buckets)) {
+        if (!table || typeof table !== "object") continue;
+        const weight = Number(table[id] || 0);
+        if (!weight) continue;
+        const candidate = {
+          chapter: hit.chapter.index,
+          chapterName: hit.chapter.name,
+          routeName: hit.step.name || label,
+          bucket,
+          weight,
+          rank: rank(bucket),
+        };
+        if (!best
+          || candidate.rank < best.rank
+          || (candidate.rank === best.rank && candidate.chapter < best.chapter)) best = candidate;
+      }
+    }
+    return best;
+  }
+
+  // 从这只往上把所有进化来路摊开（每条都是「底 → 顶」的一串步骤）。
+  // 分支进化（伊布那类）会有多条，交给调用方按「好抓」排序挑。
+  function upstreamEvoPaths(id, maxDepth = 4) {
+    const out = [];
+    const walk = (node, steps, depth) => {
+      if (depth >= maxDepth) return;
+      for (const step of preEvoOf(node)) {
+        const from = Number(step.from);
+        const next = [{ from, to: Number(node), level: step.level, item: step.item }, ...steps];
+        out.push({ base: from, steps: next });
+        walk(from, next, depth + 1);
+      }
+    };
+    walk(Number(id), [], 0);
+    return out;
+  }
+
+  // 缺的这只只能靠进化时，把整条路说清楚：先抓谁（哪一章哪条路）、练到几级、用哪块石头。
+  // 真机 2026-12-09 用户问「花洁夫人(671) 能抓到吗」—— 671 没有任何野生来源，
+  // 以前只报「缺 花洁夫人(671)」，玩家不知道该去抓 669 再拿光之石。
+  function guideEvolveHint(save, id) {
+    const own = wildRouteOf(id);
+    // 自己就是「随时能刷、概率也正常」的野怪，不用绕进化。
+    if (own && (own.rank === 0 || own.weight >= 1)) return "";
+    const unlocked = Number(save?.adv?.unlocked || 0);
+    // 挑起点：① 当前已解锁的第 0 优先 ② 无条件（base）优先 ③ 章节早的 ④ 概率高的
+    const candidates = upstreamEvoPaths(id)
+      .map((entry) => ({ ...entry, wild: wildRouteOf(entry.base) }))
+      .filter((entry) => entry.wild)
+      .sort((a, b) => (a.wild.chapter > unlocked ? 1 : 0) - (b.wild.chapter > unlocked ? 1 : 0)
+        || a.wild.rank - b.wild.rank
+        || a.wild.chapter - b.wild.chapter
+        || b.wild.weight - a.wild.weight
+        || a.steps.length - b.steps.length);
+    const picked = candidates[0];
+    if (!picked) return "";
+    const { base, steps, wild } = picked;
+    const label = (monId) => `${species(monId)?.n || monId}(${monId})`;
+    const cond = HABITAT_COND_NAMES[wild.bucket] || "";
+    const where = `第 ${wild.chapter} 章 ${wild.chapterName || ""} · ${wild.routeName}`
+      + `${cond ? `（${cond}才有）` : ""} ${wild.weight}%`;
+    const parts = [`先抓${label(base)}（${where}）`];
+    const missingItems = [];
+    for (const step of steps) {
+      const how = step.level != null
+        ? `练到 Lv.${step.level}`
+        : step.item ? `用${evoItemName(step.item)}` : "再进化";
+      parts.push(`${how} 变 ${label(step.to)}`);
+      if (step.item && Number(save?.items?.[step.item] || 0) <= 0) missingItems.push(evoItemName(step.item));
+    }
+    const tail = missingItems.length
+      ? `；${missingItems.join("、")}背包里还没有，先自己去弄一块`
+      : "";
+    return parts.join(" → ") + tail;
+  }
+
+  // 「这只怎么弄到」的统一出口：化石复活优先，其次进化链，都没有就返回空串。
+  function guideObtainHint(save, id) {
+    return guideFossilHint(save, id) || guideEvolveHint(save, id);
   }
 
   // 15 条路线的下拉：合众 · 草主 / 合众 · 火主 …
@@ -10121,9 +10248,9 @@
     }
     if (!summary.ok) {
       const list = guideMissingText(summary.resolved.missing);
-      // 缺的那几只如果只能靠化石复活 / 赠礼 / 交换，就把「去哪弄」一并说出来，
+      // 缺的那几只如果只能靠化石复活 / 进化（道具或等级）/ 赠礼 / 交换，就把「怎么弄」一并说出来，
       // 否则玩家只知道缺谁，不知道下一步做什么。
-      const hints = summary.resolved.missing.map((item) => guideFossilHint(save, item.id)).filter(Boolean);
+      const hints = summary.resolved.missing.map((item) => guideObtainHint(save, item.id)).filter(Boolean);
       runtime.teamStatus = t("guideMissing").replace("{list}", list);
       log(`攻略阵容缺 ${summary.resolved.missing.length} 只：${list}${hints.length ? `；${hints.join("；")}` : ""}`, "error");
       notifyUser("攻略阵容成员不齐", `${chapter(chapterIndex)?.name || `章节${chapterIndex}`} 需要：${list}${hints.length ? `\n${hints.join("\n")}` : ""}`);
@@ -10159,7 +10286,8 @@
     if (!row) return false;
     const resolved = resolveGuideTeam(save, row);
     if (resolved.missing.length) {
-      log(`攻略阵容：${chapter(chapterIndex)?.name || `章节${chapterIndex}`} 缺 ${guideMissingText(resolved.missing)} —— 这一轮先按助手自己算的阵容走`, "info");
+      const hints = resolved.missing.map((item) => guideObtainHint(save, item.id)).filter(Boolean);
+      log(`攻略阵容：${chapter(chapterIndex)?.name || `章节${chapterIndex}`} 缺 ${guideMissingText(resolved.missing)} —— 这一轮先按助手自己算的阵容走${hints.length ? `；${hints.join("；")}` : ""}`, "info");
       return false;
     }
     // 同一章 + 同一套人只应用一次：否则等级一动就又换一次队，白折腾。
@@ -10205,14 +10333,14 @@
       const flags = resolved.missing.map((item) => Boolean(item.id && guideObtainable(save, item.id)));
       const reachable = resolved.missing.filter((item, index) => flags[index]);
       if (!reachable.length) {
-        const hints = resolved.missing.map((item) => guideFossilHint(save, item.id)).filter(Boolean);
+        const hints = resolved.missing.map((item) => guideObtainHint(save, item.id)).filter(Boolean);
         log(`${name}：攻略阵容缺 ${resolved.missing.length} 只，且都不是助手能抓到的 —— ${list}。不切图鉴收集${hints.length ? `；${hints.join("；")}` : ""}`, "error");
         notifyUser("攻略这套人凑不齐，去别的路也没用", `${list}\n${hints.join("\n") || "这几只只能手动弄到手。"}`);
         return false;
       }
       const manual = resolved.missing.filter((item, index) => !flags[index]);
       const extra = manual.length
-        ? `（其中 ${guideMissingText(manual)} 助手抓不到，得手动：${manual.map((item) => guideFossilHint(save, item.id)).filter(Boolean).join("；")}）`
+        ? `（其中 ${guideMissingText(manual)} 助手抓不到，得手动：${manual.map((item) => guideObtainHint(save, item.id)).filter(Boolean).join("；")}）`
         : "";
       log(`${name}：攻略阵容还缺 ${resolved.missing.length} 只 —— ${list}；切到图鉴收集去补齐${extra}`, "error");
       notifyUser("攻略阵容缺成员，已切到图鉴收集", `${name} 需要：${list}${extra}。收集到之后回到推图即可。`);
