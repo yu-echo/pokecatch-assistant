@@ -58,7 +58,7 @@ test("a dry underground probe leaves today's bookkeeping alone", () => {
   const settings = { ugSentCount: 8, ugSentDay: DAY, ugSentFixDay: "" };
   const factory = new Function(
     "settings", "saveSettings", "log", "ugState", "ugPerDay", "ugSentToday", "ugSelfSent",
-    "ugParisDay", "ugSlotCap", "ugSlotProgress", "ugSlotBuyLeft", "UG",
+    "ugParisDay", "ugSlotCap", "ugSlotProgress", "ugSlotBuyLeft", "UG", "ugGeodesPending",
     `${block("  function ugAutoWork(save, { dryRun = false } = {}) {", "  // 什么时候值得打开地下通道页面")}
      return ugAutoWork;`,
   );
@@ -75,6 +75,7 @@ test("a dry underground probe leaves today's bookkeeping alone", () => {
     (slot) => ({ done: Boolean(slot?.done) }),
     () => false,
     { openBadge: "Forêt" },
+    () => 0,
   );
   const save = { adv: { badges: ["Forêt"] } };
 

@@ -95,7 +95,7 @@ test("underground work only reports when the badge is there and something can be
 
   const fresh = api.ugAutoWork(saveWith());
   // running / soonestEnd 是给「等跑完再去看」用的：没有在跑的趟就是 0。
-  assert.deepEqual(fresh, { left: 8, ready: 0, freeBays: 1, buy: false, dispatch: true, running: 0, soonestEnd: 0 });
+  assert.deepEqual(fresh, { left: 8, ready: 0, freeBays: 1, buy: false, dispatch: true, running: 0, soonestEnd: 0, geodes: 0 });
 
   // 槽位占满时不能再派
   const busy = api.ugAutoWork(saveWith({

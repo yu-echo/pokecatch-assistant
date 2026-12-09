@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.2
+// @version      261209.3
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.2";
+  const VERSION = "261209.3";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -177,7 +177,7 @@
       ugGaveUpToday: "今天已经放弃过了（连续 3 次没认出页面状态）；把「自动地下通道」取消再勾上可以再试",
       ugWaitNext: "{n} 秒后再看",
       ugTitle: "地下通道情报", ugLocked: "地下通道在拿到「森林徽章」后开放，先推剧情。",
-      ugToday: "今日剩余", ugSlots: "槽位占用", ugBest: "最深层数", ugGeodes: "晶洞存量",
+      ugToday: "今日剩余", ugSlots: "槽位占用", ugBest: "最深层数", ugGeodes: "晶洞待开", ugGeodeOpened: "今日已敲",
       ugRunning: "远征进度", ugNoRunning: "当前没有正在进行的远征。", ugDone: "已结束，等待领取", ugLeft: "剩余", ugFloor: "第",
       ugFrom: "起点层", ugTo: "目标层", ugForecast: "收益预估", ugMoney: "金钱", ugItemShards: "碎片",
       ugTime: "预计耗时", ugGuards: "守卫层数", ugLevel: "敌人强度", ugLoot: "产出", ugExpect: "期望值",
@@ -314,7 +314,7 @@
       ugGaveUpToday: "Gave up for today after 3 unrecognised pages; untick and retick \"auto Underground\" to try again",
       ugWaitNext: "next check in {n}s",
       ugTitle: "Underground intel", ugLocked: "The Underground opens with the Forest badge. Continue the story first.",
-      ugToday: "Runs left", ugSlots: "Slots used", ugBest: "Deepest floor", ugGeodes: "Geodes",
+      ugToday: "Runs left", ugSlots: "Slots used", ugBest: "Deepest floor", ugGeodes: "Geodes to crack", ugGeodeOpened: "Cracked today",
       ugRunning: "Active runs", ugNoRunning: "No expedition is running.", ugDone: "Finished, waiting to claim", ugLeft: "left", ugFloor: "Floor",
       ugFrom: "Start", ugTo: "Target", ugForecast: "Loot estimate", ugMoney: "Money", ugItemShards: "Shards",
       ugTime: "Est. time", ugGuards: "Guard floors", ugLevel: "Enemy power", ugLoot: "Drop", ugExpect: "Expected",
@@ -6685,6 +6685,9 @@
       { zh: "稀有晶洞", en: "Rare geode", shortZh: "稀有", shortEn: "R" },
       { zh: "传说晶洞", en: "Legendary geode", shortZh: "传说", shortEn: "L" },
     ],
+    // 第 5 档：至尊晶洞（游戏里的 Mega 晶洞，本地区联盟之后才掉）。
+    // 它不在上面的 geodes 里，是因为收益预估的权重表只有 4 档 —— 这里只用于显示存货。
+    geodeMega: { zh: "至尊晶洞", en: "Mega geode", shortZh: "至尊", shortEn: "M" },
     milestones: [
       { floor: 100, geode: 3, zh: "第 100 层 · 传说晶洞 ×1", en: "Floor 100 · legendary geode x1" },
       { floor: 150, zh: "第 150 层 · 洞窟外观「矿脉」", en: "Floor 150 · vein cave look" },
@@ -6763,6 +6766,28 @@
     const under = save?.under;
     if (!under || typeof under !== "object" || Array.isArray(under)) return null;
     return under;
+  }
+
+  // 晶洞一共 5 档：普通 / 少见 / 稀有 / 传说 / 至尊（Mega）。
+  const UG_GEODE_TIERS = 5;
+
+  // 还没敲的晶洞数。★ 游戏存档里 `under.geodes[tier]` 就是**待开**数量：
+  // 晶洞页签那个黄色徽章 = 这个总和（包里 `(under.geodes||[]).reduce(...)` 直接写进徽章）。
+  // `under.opened[tier]` 是**今天已经敲开**多少 —— 两个数以前在面板里被加在一起叫「存量」，
+  // 于是「普通2｜少见3｜稀有3｜传说1」看着有 9 颗，实际只剩 1 颗普通晶洞没敲
+  // （真机 2026-12-09 20:13：徽章写 1，面板写 9）。这也正是「地下这个没打开」的由来。
+  function ugGeodesPending(state) {
+    const list = Array.isArray(state?.geodes) ? state.geodes : [];
+    let total = 0;
+    for (let tier = 0; tier < UG_GEODE_TIERS; tier += 1) total += Math.max(0, Number(list[tier]) || 0);
+    return total;
+  }
+
+  function ugGeodeText(list) {
+    const picks = UG.geodes.map((geode, tier) => `${language() === "en" ? geode.shortEn : geode.shortZh}${Number(list?.[tier]) || 0}`);
+    // 至尊只在有存货（或今天敲过）时才写出来，平常别占地方。
+    if (Number(list?.[4]) > 0) picks.push(`${language() === "en" ? UG.geodeMega.shortEn : UG.geodeMega.shortZh}${list[4]}`);
+    return picks.join(" ｜ ");
   }
 
   function ugExtra(state) {
@@ -6988,13 +7013,15 @@
     const sent = ugSentToday(state);
     const perDay = ugPerDay(state);
     const slots = Array.isArray(state?.slots) ? state.slots : [];
-    const geodes = [0, 1, 2, 3].map((tier) => Number(state?.geodes?.[tier] || 0) + Number(state?.opened?.[tier] || 0));
+    // 待开（徽章那个数）和今日已敲分开算 —— 见 ugGeodesPending 的注释。
+    const geodePending = [0, 1, 2, 3, 4].map((tier) => Number(state?.geodes?.[tier]) || 0);
+    const geodeOpened = [0, 1, 2, 3, 4].map((tier) => Number(state?.opened?.[tier]) || 0);
 
     const summary = `<div class="pca-card"><h4>${t("ugTitle")}</h4><div class="pca-kv">
       <span>${t("ugToday")}</span><span>${gold(`${Math.max(0, perDay - sent)} / ${perDay}`)}</span>
       <span>${t("ugSlots")}</span><span>${gold(`${slots.length} / ${ugSlotCap(state)}`)}</span>
       <span>${t("ugBest")}</span><span>${gold(`${best} / ${UG.floors}`)}</span>
-    </div><div class="pca-kv"><span>${t("ugGeodes")}</span><span>${gold(UG.geodes.map((geode, tier) => `${language() === "en" ? geode.shortEn : geode.shortZh}${geodes[tier]}`).join(" ｜ "))}</span></div></div>`;
+    </div><div class="pca-kv"><span>${t("ugGeodes")}</span><span>${gold(ugGeodeText(geodePending))}</span></div><div class="pca-kv"><span>${t("ugGeodeOpened")}</span><span>${gold(ugGeodeText(geodeOpened))}</span></div></div>`;
 
     let running;
     if (!slots.length) {
@@ -8321,7 +8348,9 @@
       .map((slot) => Number(slot?.end || 0))
       .filter((end) => end > Date.now())
       .sort((a, b) => a - b)[0] || 0;
-    return { left, ready, freeBays, buy, dispatch: left > 0 && freeBays > 0, running: slots.length, soonestEnd };
+    // 待敲的晶洞：和「还能派几趟」完全无关 —— 次数用光、槽位空着的时候照样有晶洞堆着。
+    const geodes = ugGeodesPending(state);
+    return { left, ready, freeBays, buy, dispatch: left > 0 && freeBays > 0, running: slots.length, soonestEnd, geodes };
   }
 
   // 什么时候值得打开地下通道页面。真机反馈：别一直去看，等跑完再去；
@@ -8336,6 +8365,28 @@
     // 每轮切一次页，碎片不够买不成会一直切，正是用户看到"一直在看地下通道"。
     if (work.running > 0 && now - Number(lastLookAt || 0) >= UG_QUIET_MS) return { look: true, reason: "stale" };
     return { look: false, reason: "wait" };
+  }
+
+  // ★ 晶洞是唯一「不派远征也得去看一眼」的事：敲一颗只要一次点击，收益却是白给的。
+  // 以前它被挂在同一个 ugWatchDecision 后面，而那一天次数用光、槽位空着时
+  // `left=0 / ready=0 / running=0` → 判定 "wait" → **一整天一次都不打开地下通道**，
+  // 于是 1 颗晶洞压在页签上没人敲（真机 2026-12-09 20:13 截图：徽章写 1）。
+  // 但也不能没完没了：敲完存档里 `geodes` 会归零，签名不变就说明这一轮没敲动（服务器没回、
+  // 或游戏改了界面），十分钟内不再去第二次。
+  const UG_GEODE_RETRY_MS = 10 * 60 * 1000;
+
+  function ugGeodeSig(state) {
+    const list = Array.isArray(state?.geodes) ? state.geodes : [];
+    if (!ugGeodesPending(state)) return "";
+    return list.slice(0, UG_GEODE_TIERS).map((count) => Number(count) || 0).join(",");
+  }
+
+  function ugGeodeWatch(state, { autoOpen = true, now = Date.now(), tried = null } = {}) {
+    if (!autoOpen) return false;
+    const sig = ugGeodeSig(state);
+    if (!sig) return false;
+    if (tried && tried.sig === sig && now - Number(tried.at || 0) < UG_GEODE_RETRY_MS) return false;
+    return true;
   }
 
   async function ugDispatchBay(bayIndex) {
@@ -8428,12 +8479,66 @@
     return true;
   }
 
+  // 敲晶洞。两种入口都在游戏那边：
+  //   ① 待开总数 > 1 → 有「全部打开」(`[data-ug-all]`)，一下全敲；
+  //   ② 只剩 1 颗 → 游戏**根本不渲染**这个按钮（包里就写着 `${it>1?...:""}`），
+  //      只能一颗一颗点 `[data-ug-geode="tier"]`（数量为 0 的档位是 disabled，跳过）。
+  // 敲开后的动画 `.gd-fx` 画在 canvas 上，靠 pointerdown 前进，所以交给 tapThroughFx 收尾。
+  async function ugCrackGeodes() {
+    const before = ugGeodesPending(ugState(readSave()));
+    if (!before) return 0;
+    // 游戏把上次看的页签存在 localStorage `pc-ug-tab`；不在晶洞页就先切过去，
+    // 不然可能点在一张 display:none 的页面上（点了也不报错，看起来就是「没打开」）。
+    const tab = document.querySelector('[data-ug-tab="geo"]');
+    if (tab && !tab.classList.contains("on")) {
+      await pacedClick(tab, "晶洞页签");
+      await sleep(280);
+    }
+    const all = document.querySelector("[data-ug-all]:not([disabled])");
+    if (all) {
+      await pacedClick(all, "打开全部晶洞");
+      await ugSettleGeodes();
+      log(`地下通道：全部打开，敲了 ${before} 颗晶洞`);
+      return before;
+    }
+    let cracked = 0;
+    for (let tier = 0; tier < UG_GEODE_TIERS; tier += 1) {
+      const button = document.querySelector(`[data-ug-geode="${tier}"]:not([disabled])`);
+      if (!button) continue;
+      await pacedClick(button, "敲开晶洞");
+      await ugSettleGeodes();
+      cracked += 1;
+    }
+    if (cracked) log(`地下通道：敲开 ${cracked} 颗晶洞`);
+    return cracked;
+  }
+
+  // 等晶洞动画收尾：一个 .gd-fx 里要先敲 canvas（.gd-hint 还在就必须敲），
+  // 再点「跳过 / 点击继续」。tapThroughFx 已经认这套，直接借来用。
+  async function ugSettleGeodes({ max = 24 } = {}) {
+    for (let guard = 0; guard < max; guard += 1) {
+      if (!document.querySelector(".gd-fx")) {
+        await dismissGameModal();
+        await sleep(320);
+        return true;
+      }
+      if (!(await tapThroughFx({ force: true }))) await sleep(220);
+    }
+    return !document.querySelector(".gd-fx");
+  }
+
   async function undergroundAutoTick(save) {
     if (!settings.autoUnderground) return false;
     const work = ugAutoWork(save);
     if (!work) return false;
-    // 只在"有趟跑完了 / 有空槽还有次数"时才去看；全都在跑就等，最多等一小时。
-    const decision = ugWatchDecision(work, Date.now(), runtime.ugLastLookAt);
+    const state = ugState(save);
+    // 晶洞单独一条触发线：次数用光、槽位空着的时候 ugWatchDecision 永远说 "wait"。
+    const geodeLook = ugGeodeWatch(state, {
+      autoOpen: settings.ugAutoOpenGeodes,
+      tried: runtime.ugGeodeTried,
+    });
+    // 只在"有趟跑完了 / 有空槽还有次数 / 有晶洞没敲"时才去看；全都在跑就等，最多等一小时。
+    const decision = geodeLook ? { look: true, reason: "geodes" } : ugWatchDecision(work, Date.now(), runtime.ugLastLookAt);
     if (!decision.look) return false;
     if (decision.reason === "stale") log("地下通道：一小时没有结果，去看一眼");
     // 切页面不会中断游戏自己的推进（区/联盟/塔/事件都照跑），推图时也一样 ——
@@ -8447,6 +8552,7 @@
     if (!wasActive) await openGameScreen("underground");
     let collected = 0;
     let sent = 0;
+    let cracked = 0;
     try {
       for (let guard = 0; guard < 6; guard += 1) {
         const bay = ugBayNodes().find((node) => ugBayPhase(node) === "ready");
@@ -8471,21 +8577,19 @@
         sent += 1;
         await jitter(600, 1_200);
       }
-      if (settings.ugAutoOpenGeodes) {
-        const all = document.querySelector("[data-ug-all]:not([disabled])");
-        if (all) {
-          await pacedClick(all, "打开全部晶洞");
-          await sleep(700);
-          await dismissGameModal();
-        }
-      }
+      if (settings.ugAutoOpenGeodes) cracked = await ugCrackGeodes();
     } finally {
       await restoreAdventure(wasActive);
+      // 敲完把「试过的签名」记下来：签名没变说明这次没敲动，十分钟内别再来。
+      if (settings.ugAutoOpenGeodes) {
+        runtime.ugGeodeTried = { sig: ugGeodeSig(ugState(readSave())), at: Date.now() };
+      }
     }
     const parts = [];
     if (collected) parts.push(`收了 ${collected} 趟`);
     if (sent) parts.push(`派了 ${sent} 趟`);
-    autoNote("underground", parts.length ? `上一轮：${parts.join("，")}` : "上一轮：只买了槽位");
+    if (cracked) parts.push(`敲开 ${cracked} 颗晶洞`);
+    autoNote("underground", parts.length ? `上一轮：${parts.join("，")}` : "上一轮：没有可做的事");
     return true;
   }
 
