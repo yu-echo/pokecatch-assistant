@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.11
+// @version      261209.12
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -23,9 +23,10 @@
   const DATA = /*__GAME_DATA__*/;
   const SAVE_KEY = "gachamon-save-v1";
   const SETTINGS_KEY = "pca.settings.v1";
+  const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.11";
+  const VERSION = "261209.12";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -275,6 +276,7 @@
       berryTitle: "战斗增益果子（全部默认关闭）", reserve: "最低保留数量", berryNote: "右侧数字为最低保留量；普通与金色捕获果同时开启时优先金色。",
       stock: "库存", pensionBerryTitle: "培育屋专用果子", pensionBerryButton: "前往培育屋使用", pensionBerryNote: "这些果子只显示效果和库存，需要在培育屋满足条件时手动使用；助手不会自动消耗。",
       notifications: "通知", sound: "页面提示音", desktop: "桌面通知", diagnostic: "诊断", noError: "无异常", copyDiagnostic: "复制诊断", logs: "日志",
+      logArchive: "日志存档", persistLogs: "把日志存进浏览器（刷新不丢）", persistLogsNote: "只在有新日志时写，每 8 秒最多一次、关页面再补写一次。默认 500 条约 74 KB、一次写盘约 9 毫秒，对推图没有影响；选 1000 条一次约 16 毫秒。关掉后日志只留在当前页面，刷新就没了。", logLimitLabel: "最多保留条数", logCopy: "复制全部", logDownload: "下载 .log", logClear: "清空",
       author: "作者",
       selfCheck: "自检", selfCheckResult: "自检结果", updateAvailable: "有新版本，点这里去更新", checkUpdate: "查更新", exportSave: "存档", exportSaveNote: "只读导出游戏存档（JSON 下载），助手不会写回游戏。", selfCheckNote: "只读，不碰页面也不改设置。把页面、进度、任务、队伍、每日任务、地下和当日记账一次摊开，卡住时贴给别人就能定位。", selfCheckRun: "跑一次自检", selfCheckCopy: "复制结果", selfCheckEmpty: "还没跑过。",
       updateBanner: "已发布新版本 {v}（当前 v{c}）", updateNow: "更新", updateLater: "以后再说",
@@ -421,7 +423,8 @@
       duplicateKeepIdle: "Not run", duplicateKeepConfirmOn: "Check every accessible Pokédex number in the selected regions and enable Keep duplicates?", duplicateKeepConfirmOff: "Check every accessible Pokédex number in the selected regions and disable Keep duplicates?",
       berryTitle: "Battle berries (all off by default)", reserve: "Minimum reserve", berryNote: "The number on the right is the reserve. Golden Razz is preferred when both catch berries are enabled.",
       stock: "Stock", pensionBerryTitle: "Day Care berries", pensionBerryButton: "Open Day Care", pensionBerryNote: "These berries show their effects and stock here, but must be used manually in the Day Care. The assistant never auto-consumes them.",
-      notifications: "Notifications", sound: "Page sound", desktop: "Desktop notifications", diagnostic: "Diagnostics", noError: "No errors", copyDiagnostic: "Copy diagnostics", logs: "Logs", diagnosticMore: "Notifications / debug / diagnostics / links",
+      notifications: "Notifications", sound: "Page sound", desktop: "Desktop notifications", diagnostic: "Diagnostics", noError: "No errors", copyDiagnostic: "Copy diagnostics", logs: "Logs",
+      logArchive: "Log archive", persistLogs: "Keep logs in the browser (survives a reload)", persistLogsNote: "Written only when there is something new, at most once every 8 seconds plus once when the page hides. 500 lines is about 74 KB and one write costs about 9 ms; 1000 lines about 16 ms. Off = logs live only in this page and vanish on reload.", logLimitLabel: "Keep at most", logCopy: "Copy all", logDownload: "Download .log", logClear: "Clear", diagnosticMore: "Notifications / debug / diagnostics / links",
       author: "Author",
       selfCheck: "Self-check", selfCheckResult: "Self-check result", updateAvailable: "New version available — click to update", checkUpdate: "Check updates", exportSave: "Save", exportSaveNote: "Read-only export of the game save (JSON download). The assistant never writes it back.", selfCheckNote: "Read-only: it never touches the page and never changes a setting. Dumps the screen, progress, task, team, dailies, Underground and today's bookkeeping in one block, so a stuck run can be diagnosed from a paste.", selfCheckRun: "Run self-check", selfCheckCopy: "Copy result", selfCheckEmpty: "Not run yet.",
       updateBanner: "Version {v} is out (you have v{c})", updateNow: "Update", updateLater: "Not now",
@@ -445,6 +448,10 @@
     // 想全自动的人自己勾上，勾了才会在发现新版时打开安装页（装不装还是 Tampermonkey 那一关）。
     autoOpenUpdate: false,
     autoResume: true,
+    // 日志落盘：默认开 —— 刷新一次页面就把现场全丢了，找 bug 全靠截图。
+    // 上限按条数算，500 条约 100 KB；写入是「标脏 + 四秒后合并写一次」，不是逐条写。
+    persistLogs: true,
+    logLimit: 500,
     // 多页互斥默认关：只有一个标签页时这套判定只会误伤（见 tabGuard 的注释）。
     multiTabGuard: false,
     autoTapFx: true,
@@ -544,6 +551,9 @@
     lastBerryCheckAt: 0,
     lastBuddyCheckAt: 0,
     buddyStatus: "",
+    buddyBlockUntil: 0,
+    buddySetUid: "",
+    buddySetAt: 0,
     lastRoamTries: {},
     lastDeaths: {},
     failureTeams: new Map(),
@@ -552,6 +562,11 @@
     deathSeries: new Map(),
     attempts: 0,
     logs: [],
+    logSeq: 0,
+    logDirty: false,
+    logFlushTimer: null,
+    logRenderQueued: false,
+    logPersistFailed: false,
     error: null,
     timer: null,
     chapterReset: null,
@@ -693,10 +708,14 @@
     // 第二刀的数据先攒着：面板渲染次数、每日清单重算次数。
     renderCalls: 0,
     checklistRuns: 0,
+    // 日志落盘值不值这个价：写了几次、平均/最长多少毫秒。
+    logFlushes: 0,
+    logFlushMsTotal: 0,
+    logFlushMsMax: 0,
+    logBytes: 0,
   };
   let saveCacheRaw = null;
   let saveCacheValue = null;
-  let saveRevision = 0;
 
   function readSave() {
     perf.readSaveCalls += 1;
@@ -712,13 +731,7 @@
     perf.saveParses += 1;
     saveCacheRaw = raw;
     saveCacheValue = save;
-    saveRevision += 1;
     return save;
-  }
-
-  // 存档版本号：同一份 raw 只涨一次，给"按存档做缓存"的地方当键用。
-  function saveRev() {
-    return saveRevision;
   }
 
   function gameBuild() {
@@ -794,12 +807,155 @@
     }
   }
 
+  // ── 日志 ────────────────────────────────────────────────────────────────
+  // 内存一份（面板画最近 LOG_RENDER_LINES 条），盘上一份（persistLogs 开时，刷新不丢）。
+  //
+  // 为什么不是逐条落盘：一条日志一次 JSON.stringify(整份) 会把一拍 tick 拖长；
+  // 改成「标脏 + 八秒后合并写一次」，关页面 / 切后台再强制补写一次，刷新就不丢了。
+  // 实测（.cache/bench-logs.mjs）：200/500/1000 条写一次约 2.8 / 8.9 / 15.8 ms，
+  // 且**只在有新日志时**才写 —— 日常几分钟一条，一拍 900 ms，摊下来可以忽略。
+  // 代价最大的其实不是写盘而是「读盘合并」（多标签不互相抹日志），所以上限默认 500。
+  const LOG_RENDER_LINES = 200;
+  const LOG_FLUSH_DELAY = 8_000;
+
+  function logLimitFrom(value) {
+    const numeric = Number(value);
+    return [200, 500, 1000].includes(numeric) ? numeric : 500;
+  }
+
+  function logLimit() {
+    return logLimitFrom(settings.logLimit);
+  }
+
+  function isLogItem(item) {
+    return Boolean(item) && typeof item === "object"
+      && Number.isFinite(Number(item.at)) && typeof item.message === "string";
+  }
+
   function log(message, level = "info") {
-    const item = { at: Date.now(), message, level };
+    runtime.logSeq = (Number(runtime.logSeq) || 0) + 1;
+    const item = {
+      at: Date.now(),
+      message,
+      level,
+      // 找 bug 时最有用的是「这条是哪一拍、什么模式下出来的」：
+      // 两条日志之间隔了几拍、当时在推图还是打团体战，比光看时间戳更能定位。
+      mode: runtime.mode || "idle",
+      tick: Number(perf.ticks) || 0,
+      seq: runtime.logSeq,
+      v: VERSION,
+    };
     runtime.logs.unshift(item);
-    runtime.logs.length = Math.min(runtime.logs.length, 80);
+    runtime.logs.length = Math.min(runtime.logs.length, logLimit());
     console[level === "error" ? "error" : "log"](`[PCA] ${message}`);
+    scheduleLogRender();
+    scheduleLogFlush();
+  }
+
+  // 多条日志挤在同一拍里时，别每条都重画一遍面板。
+  function scheduleLogRender() {
+    if (runtime.logRenderQueued) return;
+    runtime.logRenderQueued = true;
+    const run = () => {
+      runtime.logRenderQueued = false;
+      renderLog();
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+    else setTimeout(run, 16);
+  }
+
+  function logsPersistable() {
+    return settings.persistLogs !== false;
+  }
+
+  function scheduleLogFlush() {
+    if (!logsPersistable()) return;
+    runtime.logDirty = true;
+    if (runtime.logFlushTimer) return;
+    runtime.logFlushTimer = setTimeout(() => {
+      runtime.logFlushTimer = null;
+      flushLogs();
+    }, LOG_FLUSH_DELAY);
+  }
+
+  // 写盘。多个标签页同时开着时别把别人的日志抹掉：先读盘、按 at 合并去重、再截断。
+  function flushLogs() {
+    if (!runtime.logDirty || !logsPersistable()) return false;
+    runtime.logDirty = false;
+    try {
+      const limit = logLimit();
+      let stored = [];
+      try {
+        const parsed = JSON.parse(localStorage.getItem(LOG_KEY) || "[]");
+        if (Array.isArray(parsed)) stored = parsed.filter(isLogItem);
+      } catch { stored = []; }
+      const merged = new Map();
+      for (const item of [...stored, ...runtime.logs]) {
+        if (!isLogItem(item)) continue;
+        merged.set(`${item.at}|${item.seq}|${item.message}`, item);
+      }
+      const all = [...merged.values()].sort((a, b) => Number(b.at) - Number(a.at)).slice(0, limit);
+      runtime.logs = all;
+      const startedAt = performance.now();
+      const payload = JSON.stringify(all);
+      localStorage.setItem(LOG_KEY, payload);
+      const ms = performance.now() - startedAt;
+      perf.logFlushes += 1;
+      perf.logFlushMsTotal += ms;
+      if (ms > perf.logFlushMsMax) perf.logFlushMsMax = ms;
+      perf.logBytes = payload.length;
+      runtime.logPersistFailed = false;
+      return true;
+    } catch {
+      // 配额满了 / 隐私模式：降级成「只留内存」，日志本身不能把助手搞崩。
+      runtime.logPersistFailed = true;
+      return false;
+    }
+  }
+
+  function loadPersistedLogs() {
+    if (!logsPersistable()) return 0;
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LOG_KEY) || "[]");
+      if (!Array.isArray(parsed)) return 0;
+      const items = parsed.filter(isLogItem).sort((a, b) => Number(b.at) - Number(a.at)).slice(0, logLimit());
+      if (!items.length) return 0;
+      runtime.logs = [...items, ...runtime.logs].slice(0, logLimit());
+      return items.length;
+    } catch { return 0; }
+  }
+
+  function logsAsText(items = runtime.logs) {
+    return items.map((item) => {
+      const time = new Date(item.at).toLocaleString("zh-CN", { hour12: false });
+      const mark = item.level === "error" ? "×" : "·";
+      const meta = [
+        item.v ? `v${item.v}` : "",
+        item.mode || "",
+        Number.isFinite(Number(item.tick)) ? `tick ${item.tick}` : "",
+      ].filter(Boolean).join(" ");
+      return `${time} ${mark} ${meta ? `[${meta}] ` : ""}${item.message}`;
+    }).join("\n");
+  }
+
+  function clearLogs() {
+    runtime.logs = [];
+    runtime.logDirty = false;
+    try { localStorage.removeItem(LOG_KEY); } catch { /* 删不掉也不影响内存 */ }
     renderLog();
+  }
+
+  function downloadLogFile() {
+    const blob = new Blob([logsAsText()], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T-]/g, "");
+    const link = Object.assign(document.createElement("a"), {
+      href: url,
+      download: `pokecatch-log-${stamp}.log`,
+    });
+    // 走 dispatchEvent 而不是程序化 click()，全文件只留 pacedClick 里那一处
+    link.dispatchEvent(new MouseEvent("click"));
+    setTimeout(() => URL.revokeObjectURL(url), 1_000);
   }
 
   // 出事那一刻留一份战场快照 —— 顶替掉被删掉的那套 227 行 IndexedDB 记录。
@@ -894,7 +1050,7 @@
   // 的通道。这里把该看的运行状态摊成一段纯文本：点一下按钮，读 DOM 就等于
   // 拿到了快照。全程只读 —— 不点页面、不改设置、不写存档，
   // 免得诊断动作本身变成一次故障源。
-  const SELF_CHECK_LOG_LINES = 6;
+  const SELF_CHECK_LOG_LINES = 15;
 
   function selfCheckScreens() {
     const ids = [...document.querySelectorAll("[id^='screen-']")]
@@ -974,6 +1130,9 @@
     put("tick", `${perf.ticks} 次 · 平均 ${avg.toFixed(2)} ms · 最长 ${perf.tickMsMax.toFixed(1)} ms · 上一拍 ${perf.tickMsLast.toFixed(2)} ms`);
     put("存档读取", `${perf.readSaveCalls} 次调用 / ${perf.saveParses} 次解析（缓存命中 ${Math.max(0, perf.readSaveCalls - perf.saveParses)}）· 存档 ${(perf.saveBytes / 1024).toFixed(0)} KB`);
     put("面板渲染", `${perf.renderCalls} 次 · 每日清单重算 ${perf.checklistRuns} 次（平均每拍 ${(perf.ticks ? perf.renderCalls / perf.ticks : 0).toFixed(1)} 次渲染）`);
+    put("日志落盘", settings.persistLogs === false
+      ? "已关（只留内存）"
+      : `${perf.logFlushes} 次 · 平均 ${(perf.logFlushes ? perf.logFlushMsTotal / perf.logFlushes : 0).toFixed(1)} ms · 最长 ${perf.logFlushMsMax.toFixed(1)} ms · ${runtime.logs.length}/${logLimit()} 条 · ${(perf.logBytes / 1024).toFixed(0)} KB`);
 
     section("任务");
     put("模式", `${runtime.mode}${runtime.paused ? " · 暂停" : ""}${runtime.busy ? " · 忙" : ""}`);
@@ -1307,7 +1466,15 @@
 
   // 打开安装页。Tampermonkey 那边才有权决定装不装 —— 脚本能做的就是把它送到用户面前。
   // 旧版本在这之前一直照常跑，所以这不是「必须点」的东西。
+  //
+  // 两秒内只开一次：真机 2026-12-10 点一次「更新」弹出了两个安装页标签 ——
+  // 横幅的按钮和「自动打开安装页」的定时检查可能撞在同一刻，各开各的。
+  let lastUpdateOpenedAt = 0;
+
   function openUpdatePage({ auto = false } = {}) {
+    const now = Date.now();
+    if (now - lastUpdateOpenedAt < 2_000) return;
+    lastUpdateOpenedAt = now;
     const latest = runtime.remoteVersion || "最新版";
     log(auto
       ? `已自动打开安装页（${latest}）；装完刷新页面即可，不装就继续用 v${VERSION}`
@@ -2504,12 +2671,6 @@
     return plan;
   }
 
-  function targetEnemyIdsForChapter(chapterIndex) {
-    const ids = chapter(chapterIndex)?.boss?.team?.map(([id]) => id) || [];
-    const observed = runtime.observedEnemies.get(chapterIndex) || new Set();
-    return [...new Set([...ids, ...observed])];
-  }
-
   function targetEnemiesForChapter(chapterIndex) {
     const item = chapter(chapterIndex);
     const levels = new Map(scaledBossTeam(chapterIndex).map(({ id, level }) => [id, level]));
@@ -3508,13 +3669,17 @@
     try {
       const toggle = detail.querySelector(".dc-buddy");
       if (!toggle) throw new Error("宝可梦详情中缺少伙伴按钮");
+      const settled = () => String(readSave().buddy?.uid) === String(mon.uid);
+      const label = language() === "en" ? "Buddy update" : "伙伴更新";
       if (toggle.getAttribute("aria-pressed") !== "true") {
         await pacedClick(toggle, language() === "en" ? "Set Buddy" : "设置伙伴", quickPacing);
-        await waitFor(
-          () => String(readSave().buddy?.uid) === String(mon.uid),
-          { label: language() === "en" ? "Buddy update" : "伙伴更新" },
-        );
+        await waitFor(settled, { label });
+        return true;
       }
+      // 按钮已经写着「已设置」—— 再点一下会把伙伴取消掉，所以不能点。
+      // 但也不能就此当成成功：真机 2026-12-10 日志里同一只被连着记了两次「自动伙伴」，
+      // 就是因为这条分支不点也不复核。按钮说的不算，存档说了才算。
+      return await waitFor(settled, { label, timeout: 3_000 }).then(() => true).catch(() => false);
     } finally {
       const close = detail.querySelector(".dc-x");
       if (close) await pacedClick(close, language() === "en" ? "close details" : "关闭详情", quickPacing);
@@ -3529,6 +3694,8 @@
     if (!settings.autoBuddy || save?.adv?.battle || save?.adv?.event) return false;
     if (Date.now() - runtime.lastBuddyCheckAt < 5_000) return false;
     runtime.lastBuddyCheckAt = Date.now();
+    // 上一次游戏没认这次设置：十分钟内不再碰它，别每 5 秒重试一遍。
+    if (Date.now() < Number(runtime.buddyBlockUntil || 0)) return false;
     const candidate = bestBuddyCandidate(save);
     if (!candidate) {
       runtime.buddyStatus = t("buddyComplete");
@@ -3536,13 +3703,28 @@
     }
     runtime.buddyStatus = buddyStatusText(save);
     if (String(save.buddy?.uid) === String(candidate.mon.uid)) return false;
+    // 刚把它设上去、转眼游戏又换回来了（换队 / 回血会重置伙伴）：
+    // 一分钟内不再折腾同一个候选，日志也不会刷屏。
+    const uid = String(candidate.mon.uid);
+    if (runtime.buddySetUid === uid && Date.now() - Number(runtime.buddySetAt || 0) < 60_000) return false;
+    const name = species(candidate.mon.id)?.n || candidate.mon.id;
     const changed = await exclusive(t("autoBuddyTitle"), () => setBuddyThroughGame(candidate.mon));
-    if (!changed) return false;
     const current = readSave();
     runtime.buddyStatus = buddyStatusText(current);
+    if (!changed) return false;
+    // exclusive 只保证「没抛错」，不保证游戏真的照办了 —— 以存档为准再确认一遍。
+    if (String(current.buddy?.uid) !== uid) {
+      runtime.buddyBlockUntil = Date.now() + 10 * 60_000;
+      log(language() === "en"
+        ? `Automatic Buddy: the game did not keep ${name} as Buddy; retrying in ten minutes`
+        : `自动伙伴：游戏没认这次设置（${name}），十分钟后再试`, "error");
+      return false;
+    }
+    runtime.buddySetUid = uid;
+    runtime.buddySetAt = Date.now();
     log(language() === "en"
-      ? `Automatic Buddy: ${species(candidate.mon.id)?.n || candidate.mon.id} · Lv.${candidate.mon.level}/${candidate.cap} · combined ${candidate.power}`
-      : `自动伙伴：${species(candidate.mon.id)?.n || candidate.mon.id} · Lv.${candidate.mon.level}/${candidate.cap} · 综合能力${candidate.power}`);
+      ? `Automatic Buddy: ${name} · Lv.${candidate.mon.level}/${candidate.cap} · combined ${candidate.power}`
+      : `自动伙伴：${name} · Lv.${candidate.mon.level}/${candidate.cap} · 综合能力${candidate.power}`);
     return true;
   }
 
@@ -5983,6 +6165,10 @@
   // 真机 2026-12-03 的刷屏（12:14:21–12:15:43 每 5 秒一条「已启用兰萨果，但页面没有对应按钮」）
   // 根因是 #bag-panel 只在冒险页才渲染（游戏 `Ln()` 里 `ia() && …`），
   // 助手当时停在地下通道/团体战，格子当然找不到 —— 这不是异常，不该报警。
+  //
+  // 真机 2026-12-10 又见到一种「半渲染」：别的格子都在、就这一颗不在（背包面板是上一屏留下的
+  // 旧 DOM，或者游戏刚在重画）。核对过游戏包：八个树果的 data-k 与助手用的 key 完全一致，
+  // 也不是版本问题 —— 就是时机。所以这条按**普通日志**记（不是红字），下一轮自己会好。
   const BERRY_MISSING_WINDOW = 10 * 60_000;
 
   function noteBerryMissing(key) {
@@ -5993,7 +6179,7 @@
     runtime.berryMissing[key] = { at: now };
     // 面板里连别的格子都没有 = 根本没渲染（不在冒险页），安静跳过。
     if (!document.querySelector("#bag-panel .bag-cell")) return;
-    log(`${berryLabel(BERRIES[key])}：背包里有货，但页面没渲染出这个格子，先不用它`, "error");
+    log(`${berryLabel(BERRIES[key])}：背包里有货，但页面没渲染出这个格子，下一轮再试`);
   }
 
   async function manageBerries(save) {
@@ -9775,6 +9961,12 @@
             <div id="pca-error" class="pca-note pca-diag-line">${t("noError")}</div>
             <div id="pca-log" class="pca-log"></div>
           </div>
+          <details class="pca-diag-more"><summary>${t("logArchive")}</summary>
+            <label class="pca-row"><input type="checkbox" data-setting="persistLogs" ${settings.persistLogs ? "checked" : ""}>${t("persistLogs")}</label>
+            <div class="pca-note">${t("persistLogsNote")}</div>
+            <div class="pca-row"><label>${t("logLimitLabel")}</label><select class="pca-select" data-select-setting="logLimit">${[200, 500, 1000].map((value) => `<option value="${value}" ${Number(settings.logLimit) === value ? "selected" : ""}>${value}</option>`).join("")}</select></div>
+            <div class="pca-row"><button class="pca-btn pca-mini" data-act="log-copy">${t("logCopy")}</button><button class="pca-btn pca-mini" data-act="log-download">${t("logDownload")}</button><button class="pca-btn pca-mini" data-act="log-clear">${t("logClear")}</button></div>
+          </details>
           <details class="pca-diag-more" id="pca-selfcheck-box"><summary>${t("selfCheckResult")}</summary>
             <div class="pca-note">${t("selfCheckNote")}</div>
             <pre id="pca-selfcheck" class="pca-selfcheck">${t("selfCheckEmpty")}</pre>
@@ -9838,6 +10030,21 @@
         const box = panel.querySelector("#pca-selfcheck-box");
         if (box) box.open = true;
         log("自检完成，结果已展开");
+      } else if (action === "log-copy") {
+        const text = logsAsText();
+        navigator.clipboard.writeText(text)
+          .then(() => log(`日志已复制（${runtime.logs.length} 条）`))
+          .catch((error) => log(`复制日志失败：${error.message}`, "error"));
+      } else if (action === "log-download") {
+        try {
+          downloadLogFile();
+          log(`日志已下载（${runtime.logs.length} 条）`);
+        } catch (error) {
+          log(`下载日志失败：${error.message}`, "error");
+        }
+      } else if (action === "log-clear") {
+        clearLogs();
+        log("日志已清空");
       } else if (action === "selfcheck-copy") {
         const text = runtime.selfCheck || renderSelfCheck();
         navigator.clipboard.writeText(text)
@@ -9910,6 +10117,10 @@
           autoSetReady(retry.key, 0);
           log("已清掉今天的「跳过」，稍后重新尝试");
         }
+        if (setting === "persistLogs") {
+          // 关掉不等于删：盘上的留着，下次打开还在。
+          if (settings.persistLogs) { runtime.logDirty = true; scheduleLogFlush(); }
+        }
         if (setting === "autoBuddy") {
           runtime.lastBuddyCheckAt = 0;
           runtime.buddyStatus = "";
@@ -9966,6 +10177,14 @@
         runtime.guideMissing = null;
         saveSettings();
         renderStatus();
+      }
+      if (selectSetting === "logLimit") {
+        settings.logLimit = logLimitFrom(event.target.value);
+        runtime.logs.length = Math.min(runtime.logs.length, logLimit());
+        runtime.logDirty = true;
+        saveSettings();
+        scheduleLogFlush();
+        renderLog();
       }
       if (selectSetting === "buddyScope") {
         settings.buddyScope = ["all", "team", "box"].includes(event.target.value) ? event.target.value : "all";
@@ -10828,7 +11047,7 @@
   function renderLog() {
     const root = document.querySelector("#pca-log");
     if (!root) return;
-    root.innerHTML = runtime.logs.slice(0, 60).map((item) => `<div class="${item.level === "error" ? "error" : ""}">${new Date(item.at).toLocaleTimeString()} ${escapeHtml(item.message)}</div>`).join("");
+    root.innerHTML = runtime.logs.slice(0, LOG_RENDER_LINES).map((item) => `<div class="${item.level === "error" ? "error" : ""}">${new Date(item.at).toLocaleTimeString()} ${escapeHtml(item.message)}</div>`).join("");
   }
 
   function escapeHtml(value) {
@@ -10885,6 +11104,13 @@
 
   function init() {
     renderPanel();
+    const restored = loadPersistedLogs();
+    renderLog();
+    // 关页面 / 切后台时补写一次，四秒的节流窗口就不会吃掉最后几条。
+    window.addEventListener("pagehide", () => { flushLogs(); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flushLogs();
+    });
     // 上次点过「以后再说」的版本号：按版本记，下一版照样提示。
     try { runtime.updateDismissed = localStorage.getItem(UPDATE_DISMISS_KEY) || ""; } catch { runtime.updateDismissed = ""; }
     offerResume();

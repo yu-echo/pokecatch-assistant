@@ -7,7 +7,7 @@
 面向 [Poke'Catch](https://pokecatch-online.netlify.app/) 的中英双语 Tampermonkey 助手
 
 <p>
-  <a href="CHANGELOG.md"><img alt="Version 261209.11" src="https://img.shields.io/badge/version-261209.11-blue"></a>
+  <a href="CHANGELOG.md"><img alt="Version 261209.12" src="https://img.shields.io/badge/version-261209.12-blue"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Tampermonkey userscript" src="https://img.shields.io/badge/Tampermonkey-userscript-00485b?logo=tampermonkey">
   <img alt="Simplified Chinese and English" src="https://img.shields.io/badge/UI-简体中文%20%7C%20English-7c3aed">
@@ -67,6 +67,7 @@
 | ⛏️ 地下通道情报 | 位于“地下”页，按游戏内置掉落权重表推算收益，跟踪远征进度，并按洞窟主题给出配队建议 | 纯计算只读（要真动手就打开下方“每日自动”，默认关闭）；数值为期望值，实际掉落由游戏结算 |
 | 🤖 每日自动（地下 / 培育屋） | 自动领取已完成的远征、用游戏自带“优化”配队再派出、次数还有却满槽时买一个槽位、顺手全开晶洞；培育屋自动孵化（含图鉴卡确认）、按需喂靛莓果 | 只用游戏自己的按钮，不写存档；推图 / 收集 / 神兽在跑时不动手；地下**当天派几趟自己记账**（防“跑完退次数”导致的无限切页），培育屋到点优先；失败连挂 2 次退 2 分钟；结算层没弹出来只记一条、退避十分钟后重试，不牵连主线 |
 | 🩺 诊断与保护 | 诊断页只留日志，工具按钮挤在标题行（复制诊断 / 自检 / 复制结果）；正常时那行灰字就是「游戏包 + 数据包」版本，出错才转红；未知游戏版本会警告，存档结构或关键页面不兼容时安全暂停 |
+| 📝 日志存档 | 每条日志带模式、第几拍、序号和版本号；默认存进浏览器，刷新 / 关页面都不丢（可关，上限 200 / 500 / 1000），「复制全部」或「下载 .log」直接贴给别人定位 |
 | 🐙 源码入口 | 标题栏 GitHub 图标直达本仓库（`yu-echo/pokecatch-assistant`），诊断页底部标版本与作者 |
 
 ### 🗺️ 攻略阵容表
@@ -245,6 +246,7 @@ node scripts/audit-compat.mjs .cache/live/app.<构建号>.js
 | ⛏️ Underground intel | Lives under Underground, forecasts loot from the game's own drop-weight tables, tracks active expedition progress, and ranks mons per cave theme | Read-only by itself (the Daily auto switches below do the clicking, off by default); figures are expected values and the game still rolls the real drops |
 | 🤖 Daily auto (Underground / Day Care) | Collects finished expeditions, re-teams with the game's own Optimise and sends again, buys one bay when runs are left but every bay is busy, cracks all geodes; hatches ready eggs and feeds a Belue Berry only when it flips the result | Clicks the game's own buttons and never writes the save; stays out while push / collect / roaming runs, at most once per 15 s; one bay purchase per day |
 | 🩺 Diagnostics and safeguards | The tab is just the log, with copy / self-check / copy-result buttons inline in the card header; the grey line under it is the live game-build + data-build version and turns red on error; unknown builds warn, incompatible saves or missing controls pause safely |
+| 📝 Log archive | Every line carries the mode, the tick number, a sequence number and the assistant version; kept in the browser by default so a reload or a closed tab loses nothing (can be switched off, 200 / 500 / 1000 lines), with "Copy all" and "Download .log" for pasting it to someone else |
 | 🐙 Source | The GitHub icon in the title bar opens this private repo (`yu-echo/pokecatch-assistant`); the diagnostics footer prints version and author |
 
 ### 🎯 Automation modes

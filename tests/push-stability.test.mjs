@@ -153,5 +153,6 @@ test("the diagnostics tab leads with a tall log pane", () => {
     assert.equal(panel.includes(gone), false, `${gone} 不该再出现在诊断页`);
   }
   assert.ok(template.includes(".pca-log-card .pca-log{max-height:min(56vh,440px)"), "the log pane is tall");
-  assert.ok(template.includes("runtime.logs.slice(0, 60)"), "and shows more than 25 lines");
+  assert.ok(template.includes("runtime.logs.slice(0, LOG_RENDER_LINES)"), "and shows more than 25 lines");
+  assert.ok(template.includes("const LOG_RENDER_LINES = 200"), "面板画最近 200 条（原来是 60）");
 });

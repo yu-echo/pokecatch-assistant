@@ -340,7 +340,7 @@ test("a berry that is really missing from a rendered bag is reported once, not e
   const harness = berryHarness({ cells: 3 });
   for (let i = 0; i < 20; i += 1) harness.noteBerryMissing("lansat-berry");
   assert.equal(harness.calls.logs.length, 1, "十分钟一条就够");
-  assert.match(harness.calls.logs[0], /^error\|兰萨果（金币 \+25%）：背包里有货/);
+  assert.match(harness.calls.logs[0], /^info\|兰萨果（金币 \+25%）：背包里有货/, '半渲染是时机问题，不是错误，不该是红字');
   // 换一颗树果各记各的。
   harness.noteBerryMissing("razz-berry");
   assert.equal(harness.calls.logs.length, 2);

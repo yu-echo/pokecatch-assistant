@@ -472,7 +472,7 @@ test("new regions accept missing presets and only recommend locally available Po
     };
     vm.createContext(sandbox);
     vm.runInContext(
-      `let saveCacheRaw = null; let saveCacheValue = null; let saveRevision = 0;\n${readSave}\nresult = readSave;`,
+      `let saveCacheRaw = null; let saveCacheValue = null;\n${readSave}\nresult = readSave;`,
       sandbox,
     );
     return sandbox.result;

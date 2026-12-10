@@ -48,10 +48,8 @@ function saveHarness(initial) {
   vm.runInContext(`
     let saveCacheRaw = null;
     let saveCacheValue = null;
-    let saveRevision = 0;
     ${block('readSave')}
-    ${block('saveRev')}
-    result = { readSave, saveRev };
+    result = { readSave };
   `, sandbox);
   return { api: sandbox.result, perf: sandbox.perf, store };
 }
@@ -62,7 +60,6 @@ test('同一份存档读二十次，只解析一次', () => {
   for (let i = 0; i < 19; i += 1) assert.equal(api.readSave(), first, '同一个对象');
   assert.equal(perf.saveParses, 1);
   assert.equal(perf.readSaveCalls, 20);
-  assert.equal(api.saveRev(), 1);
   assert.equal(store.reads, 20, 'getItem 每次照旧调 —— 新鲜度不靠缓存');
 });
 
@@ -85,7 +82,6 @@ test('存档变了以后同一个上下文里也是新对象', () => {
   assert.notEqual(second, first);
   assert.equal(second.adv.chapter, 88);
   assert.equal(perf.saveParses, 2);
-  assert.equal(api.saveRev(), 2);
 });
 
 test('缓存不改变内容：和直接 parse 一模一样', () => {
