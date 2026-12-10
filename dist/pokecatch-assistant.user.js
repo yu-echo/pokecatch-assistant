@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.12
+// @version      261209.13
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.12";
+  const VERSION = "261209.13";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -702,6 +702,13 @@
     tickMsTotal: 0,
     tickMsMax: 0,
     tickMsLast: 0,
+    // 一拍里有多少是在等游戏（sleep 累计）、多少是真在算。
+    // 真机 261209.12 自检：tick 平均 158 ms、最长 1856 ms —— 那是墙钟时间，
+    // 含 `waitFor` / `pacedClick` 的 sleep；不拆开就没法判断该不该优化。
+    waitMs: 0,
+    tickWaitMsTotal: 0,
+    tickMsMaxWait: 0,
+    tickCpuMsMax: 0,
     readSaveCalls: 0,
     saveParses: 0,
     saveBytes: 0,
@@ -753,7 +760,17 @@
     };
   }
 
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // 所有等待都走这里（waitFor 的轮询、jitter、pacedAction 的前后停顿），
+  // 所以在这里攒耗时，自检里才能分清「tick 慢」是在等游戏（正常）还是在算东西（该优化）。
+  const sleep = (ms) => new Promise((resolve) => {
+    const startedAt = typeof performance !== "undefined" ? performance.now() : 0;
+    setTimeout(() => {
+      if (typeof performance !== "undefined" && typeof perf !== "undefined") {
+        perf.waitMs += performance.now() - startedAt;
+      }
+      resolve();
+    }, ms);
+  });
   const jitter = (min = 350, max = 750) => sleep(Math.round(min + Math.random() * (max - min)));
 
   async function pacedAction(action, {
@@ -1127,12 +1144,13 @@
     section("性能");
     // 一把尺子量优化前后：tick 耗时、readSave 调用次数 vs 真正解析次数。
     const avg = perf.ticks ? perf.tickMsTotal / perf.ticks : 0;
-    put("tick", `${perf.ticks} 次 · 平均 ${avg.toFixed(2)} ms · 最长 ${perf.tickMsMax.toFixed(1)} ms · 上一拍 ${perf.tickMsLast.toFixed(2)} ms`);
+    const waitAvg = perf.ticks ? perf.tickWaitMsTotal / perf.ticks : 0;
+    put("tick", `${perf.ticks} 次 · 平均 ${avg.toFixed(2)} ms（等游戏 ${waitAvg.toFixed(2)} · 计算 ${Math.max(0, avg - waitAvg).toFixed(2)}）· 最长 ${perf.tickMsMax.toFixed(1)} ms（其中等 ${perf.tickMsMaxWait.toFixed(1)}）· 计算峰值 ${perf.tickCpuMsMax.toFixed(1)} ms · 上一拍 ${perf.tickMsLast.toFixed(2)} ms`);
     put("存档读取", `${perf.readSaveCalls} 次调用 / ${perf.saveParses} 次解析（缓存命中 ${Math.max(0, perf.readSaveCalls - perf.saveParses)}）· 存档 ${(perf.saveBytes / 1024).toFixed(0)} KB`);
     put("面板渲染", `${perf.renderCalls} 次 · 每日清单重算 ${perf.checklistRuns} 次（平均每拍 ${(perf.ticks ? perf.renderCalls / perf.ticks : 0).toFixed(1)} 次渲染）`);
     put("日志落盘", settings.persistLogs === false
       ? "已关（只留内存）"
-      : `${perf.logFlushes} 次 · 平均 ${(perf.logFlushes ? perf.logFlushMsTotal / perf.logFlushes : 0).toFixed(1)} ms · 最长 ${perf.logFlushMsMax.toFixed(1)} ms · ${runtime.logs.length}/${logLimit()} 条 · ${(perf.logBytes / 1024).toFixed(0)} KB`);
+      : `${perf.logFlushes} 次 · 平均 ${(perf.logFlushes ? perf.logFlushMsTotal / perf.logFlushes : 0).toFixed(1)} ms · 最长 ${perf.logFlushMsMax.toFixed(1)} ms · ${runtime.logs.length}/${logLimit()} 条 · ${(perf.logBytes / 1024).toFixed(1)} KB`);
 
     section("任务");
     put("模式", `${runtime.mode}${runtime.paused ? " · 暂停" : ""}${runtime.busy ? " · 忙" : ""}`);
@@ -11091,14 +11109,22 @@
   // 数字只进 perf，面板「自检」里能直接看到——优化前后用同一把尺子量。
   async function timedTick() {
     const startedAt = performance.now();
+    const waitedBefore = Number(perf.waitMs) || 0;
     try {
       await tick();
     } finally {
       const ms = performance.now() - startedAt;
+      // 等待可能并发（Promise.all），累计值偶尔会比墙钟还大 —— 算「计算」时夹到 0。
+      const waited = Math.min(ms, Math.max(0, (Number(perf.waitMs) || 0) - waitedBefore));
       perf.ticks += 1;
       perf.tickMsTotal += ms;
+      perf.tickWaitMsTotal += waited;
       perf.tickMsLast = ms;
-      if (ms > perf.tickMsMax) perf.tickMsMax = ms;
+      if (ms > perf.tickMsMax) {
+        perf.tickMsMax = ms;
+        perf.tickMsMaxWait = waited;
+      }
+      if (ms - waited > perf.tickCpuMsMax) perf.tickCpuMsMax = ms - waited;
     }
   }
 
