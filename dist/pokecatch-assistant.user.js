@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.7
+// @version      261209.8
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.7";
+  const VERSION = "261209.8";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -3309,6 +3309,9 @@
   }
 
   async function revealPokemonCard(mon) {
+    // 图鉴卡 / 结算卡挡在队伍页上时，点卡片只会点在遮罩上 —— 先把它们清掉，
+    // 否则后面等「宝可梦详情」必然超时（真机 2026-12-10 03:41 就是这么暂停的）。
+    if (document.querySelector(".oc-modal, .dexcard-modal, #modal-root.open")) await dismissGameModal();
     await openScreen("team");
     const quickPacing = { beforeMin: 180, beforeMax: 420, afterMin: 120, afterMax: 300 };
     const evoFilter = document.querySelector("#pc-evo.on");
@@ -5963,6 +5966,11 @@
         renderStatus();
         return;
       }
+      // 图鉴卡 / 结算卡同样压在忙着的动作上面：点掉它，那个 await 才等得到页面。
+      if (await dismissIdleModal()) {
+        renderStatus();
+        return;
+      }
       renderStatus();
       return;
     }
@@ -5998,6 +6006,11 @@
         return;
       }
       if (await tapThroughFx()) {
+        renderStatus();
+        return;
+      }
+      // 普通弹窗（图鉴卡 / 结算卡 / 通用 modal）没人管就会一直挡着，先关掉再往下走。
+      if (await dismissIdleModal()) {
         renderStatus();
         return;
       }
@@ -7868,6 +7881,36 @@
     await pacedClick(closer, "关闭弹窗");
     await sleep(220);
     return !document.querySelector(".oc-modal, .dexcard-modal, #modal-root.open");
+  }
+
+  // 图鉴卡 / 结算卡这类"没人管的普通弹窗"会把整页挡住：`gameOverlayOpen()` 恒真，
+  // 每个动作都在等一个永远不会出现的界面。
+  // 真机 2026-12-10 03:41：捕获结算的「大舌贝 异色」卡挡在队伍页上，自动伙伴练级点卡片
+  // 只点在遮罩上，等「宝可梦详情」六秒超时 → diagnostic → 安全暂停，一停五小时没人知道。
+  // 所以在 tick 里给它们一条统一出口：能关就关掉，关不掉就退避二十分钟，别每 tick 都点。
+  const MODAL_RETRY_MS = 20 * 60 * 1000;
+
+  async function dismissIdleModal() {
+    if (dangerModal()) return false;
+    const modal = document.querySelector(".oc-modal, .dexcard-modal, #modal-root.open");
+    if (!modal) return false;
+    // 用户刚动过手（自己点开了详情/图鉴卡）就先别抢，八秒内不碰。
+    if (Date.now() - Number(runtime.userInputAt || 0) < USER_FX_HANDOFF_MS) return true;
+    const sig = `${modal.className || ""}|${(modal.textContent || "").trim().slice(0, 40)}`;
+    if (runtime.modalSig === sig && Date.now() - Number(runtime.modalAt || 0) < MODAL_RETRY_MS) return true;
+    runtime.modalSig = sig;
+    runtime.modalAt = Date.now();
+    const closed = await dismissGameModal();
+    if (closed) {
+      runtime.modalWarned = "";
+      return true;
+    }
+    if (runtime.modalWarned !== sig) {
+      runtime.modalWarned = sig;
+      runtime.autoSkip = "有个弹窗关不掉，等你处理";
+      log(`有个弹窗点了关不掉：${sig.split("|")[1] || sig} —— 先去界面里看一眼`, "error");
+    }
+    return true;
   }
 
   // ── 版本更新 / 刷新回场 ──────────────────────────────────────────────
