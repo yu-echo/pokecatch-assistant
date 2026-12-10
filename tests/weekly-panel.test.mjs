@@ -74,7 +74,7 @@ test("the events tab really renders the weekly card, and re-renders it", () => {
   assert.ok(template.includes("renderWeekly();"), "状态刷新时要重画（解锁状态会变）");
   const weekly = block("  function renderWeekly() {", "  function renderPanel(");
   assert.ok(weekly.includes('document.getElementById("pca-weekly")'), "画到那个容器里");
-  assert.ok(weekly.includes("dataset.sig === html"), "内容没变就别重排");
+  assert.ok(weekly.includes("dataset.sig !== html"), "内容没变就别重排");
   assert.ok(weekly.includes("escapeHtml(row.label)"), "名字要转义");
 });
 

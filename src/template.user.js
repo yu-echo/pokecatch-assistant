@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.13
+// @version      261209.14
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.13";
+  const VERSION = "261209.14";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -716,6 +716,15 @@
     renderCalls: 0,
     checklistRuns: 0,
     // 日志落盘值不值这个价：写了几次、平均/最长多少毫秒。
+    // 面板每拍都要重画一次：把状态栏 / 每日清单 / 周卡三段各花了多少记下来，
+    // 才知道「计算 12 ms」到底花在哪。
+    statusMs: 0,
+    statusRuns: 0,
+    dailyMs: 0,
+    weeklyMs: 0,
+    weeklyRuns: 0,
+    slowestWaitMs: 0,
+    slowestWaitLabel: "",
     logFlushes: 0,
     logFlushMsTotal: 0,
     logFlushMsMax: 0,
@@ -798,13 +807,26 @@
     return clicked;
   }
 
+  // 最长的一次等待是谁 —— 真机 261209.13 自检里最长那拍 11.7 秒全是等待，
+  // 不记标签就只能猜（8s / 12s 的远征结算重试？等页面渲染？）。
+  function noteSlowWait(label, ms) {
+    if (ms > (Number(perf.slowestWaitMs) || 0)) {
+      perf.slowestWaitMs = ms;
+      perf.slowestWaitLabel = String(label || "页面状态");
+    }
+  }
+
   async function waitFor(getter, { timeout = 6_000, interval = 80, label = "页面状态" } = {}) {
     const start = Date.now();
     while (Date.now() - start < timeout) {
       const value = getter();
-      if (value) return value;
+      if (value) {
+        noteSlowWait(label, Date.now() - start);
+        return value;
+      }
       await sleep(interval);
     }
+    noteSlowWait(label, Date.now() - start);
     throw new Error(`等待${label}超时`);
   }
 
@@ -1148,6 +1170,10 @@
     put("tick", `${perf.ticks} 次 · 平均 ${avg.toFixed(2)} ms（等游戏 ${waitAvg.toFixed(2)} · 计算 ${Math.max(0, avg - waitAvg).toFixed(2)}）· 最长 ${perf.tickMsMax.toFixed(1)} ms（其中等 ${perf.tickMsMaxWait.toFixed(1)}）· 计算峰值 ${perf.tickCpuMsMax.toFixed(1)} ms · 上一拍 ${perf.tickMsLast.toFixed(2)} ms`);
     put("存档读取", `${perf.readSaveCalls} 次调用 / ${perf.saveParses} 次解析（缓存命中 ${Math.max(0, perf.readSaveCalls - perf.saveParses)}）· 存档 ${(perf.saveBytes / 1024).toFixed(0)} KB`);
     put("面板渲染", `${perf.renderCalls} 次 · 每日清单重算 ${perf.checklistRuns} 次（平均每拍 ${(perf.ticks ? perf.renderCalls / perf.ticks : 0).toFixed(1)} 次渲染）`);
+    put("面板耗时", `状态栏 ${perf.statusRuns} 次 · 平均 ${(perf.statusRuns ? perf.statusMs / perf.statusRuns : 0).toFixed(2)} ms · 每日清单 ${perf.checklistRuns} 次 · 平均 ${(perf.checklistRuns ? perf.dailyMs / perf.checklistRuns : 0).toFixed(2)} ms · 周卡 ${perf.weeklyRuns} 次 · 平均 ${(perf.weeklyRuns ? perf.weeklyMs / perf.weeklyRuns : 0).toFixed(2)} ms`);
+    put("最长等待", perf.slowestWaitMs
+      ? `${perf.slowestWaitLabel} · ${(perf.slowestWaitMs / 1000).toFixed(1)} 秒`
+      : "—");
     put("日志落盘", settings.persistLogs === false
       ? "已关（只留内存）"
       : `${perf.logFlushes} 次 · 平均 ${(perf.logFlushes ? perf.logFlushMsTotal / perf.logFlushes : 0).toFixed(1)} ms · 最长 ${perf.logFlushMsMax.toFixed(1)} ms · ${runtime.logs.length}/${logLimit()} 条 · ${(perf.logBytes / 1024).toFixed(1)} KB`);
@@ -3722,9 +3748,10 @@
     runtime.buddyStatus = buddyStatusText(save);
     if (String(save.buddy?.uid) === String(candidate.mon.uid)) return false;
     // 刚把它设上去、转眼游戏又换回来了（换队 / 回血会重置伙伴）：
-    // 一分钟内不再折腾同一个候选，日志也不会刷屏。
+    // 真机 2026-12-10 17:32 / 17:34 同一只暴鲤龙被设了两次（间隔 106 秒），
+    // 所以冷却拉到五分钟 —— 伙伴本身不影响收益，频繁重设只会刷日志、抢屏幕。
     const uid = String(candidate.mon.uid);
-    if (runtime.buddySetUid === uid && Date.now() - Number(runtime.buddySetAt || 0) < 60_000) return false;
+    if (runtime.buddySetUid === uid && Date.now() - Number(runtime.buddySetAt || 0) < 5 * 60_000) return false;
     const name = species(candidate.mon.id)?.n || candidate.mon.id;
     const changed = await exclusive(t("autoBuddyTitle"), () => setBuddyThroughGame(candidate.mon));
     const current = readSave();
@@ -9673,18 +9700,24 @@
     return false;
   }
 
-  function renderDailyList() {    const host = document.getElementById("pca-daily-list");
+  function renderDailyList() {
+    const host = document.getElementById("pca-daily-list");
     if (!host) return;
     perf.checklistRuns += 1;
+    const startedAt = performance.now();
     let save = null;
     try { save = readSave(); } catch { /* 读不到就全按待办显示 */ }
     const rows = dailyChecklist(save);
     // 勾选框放最右：左边是"今天做完没"（✓/○ + 状态文字），右边是"这个自动任务
     // 开不开"（配置）。两种语义混在一起会被看成同一个意思，所以刻意分开。
     const html = rows.map((row) => `<div class="pca-daily-item ${row.done ? "done" : ""} ${row.on ? "" : "off"}" data-daily="${row.key}"><span class="pca-daily-tick">${row.done ? "✓" : "○"}</span><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.text)}</small><input type="checkbox" data-setting="${row.setting}" title="${escapeHtml(row.label)}" aria-label="${escapeHtml(row.label)}" ${row.on ? "checked" : ""}></div>`).join("");
-    if (host.dataset.sig === html) return;
+    if (host.dataset.sig === html) {
+      perf.dailyMs += performance.now() - startedAt;
+      return;
+    }
     host.dataset.sig = html;
     host.innerHTML = html;
+    perf.dailyMs += performance.now() - startedAt;
   }
 
   // ── 每周玩法：先只登记界面 ────────────────────────────────────────────
@@ -9713,12 +9746,16 @@
   function renderWeekly() {
     const host = document.getElementById("pca-weekly");
     if (!host) return;
+    const startedAt = performance.now();
     let save = null;
     try { save = readSave(); } catch { /* 读不到就当没通关，标成锁着 */ }
     const html = weeklyRows(save).map((row) => `<div class="pca-weekly-item ${row.locked ? "locked" : ""}" data-weekly="${row.key}"><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.cycle)}</small><span class="pca-weekly-state">${escapeHtml(row.status)}</span></div>`).join("");
-    if (host.dataset.sig === html) return;
-    host.dataset.sig = html;
-    host.innerHTML = html;
+    if (host.dataset.sig !== html) {
+      host.dataset.sig = html;
+      host.innerHTML = html;
+    }
+    perf.weeklyMs += performance.now() - startedAt;
+    perf.weeklyRuns += 1;
   }
 
   function renderPanel() {
@@ -10949,10 +10986,27 @@
     root.textContent = `${t("region")}：${regions.join(language() === "en" ? ", " : "、") || (language() === "en" ? "None selected" : "未选择地区")}`;
   }
 
+  // 值没变就别碰 DOM：textContent 赋同样的字符串也会触发 mutation 与重排，
+  // 而面板每拍（900 ms）都要走一遍 renderStatus。
+  function setText(node, value) {
+    if (!node) return;
+    const text = value == null ? "" : String(value);
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  // 面板上那几组静态节点只在 renderPanel 里生成一次，重建时整个 panel 换新对象，
+  // 缓存自然失效 —— 所以挂在 panel 自己身上，不会有过期引用。
+  function statusNodes(panel, selector) {
+    const cache = panel._pcaNodes || (panel._pcaNodes = {});
+    if (!(selector in cache)) cache[selector] = [...panel.querySelectorAll(selector)];
+    return cache[selector];
+  }
+
   function renderStatus() {
     const panel = document.getElementById(PANEL_ID);
     if (!panel) return;
     perf.renderCalls += 1;
+    const startedAt = performance.now();
     let save = null;
     try { save = readSave(); } catch { /* ignore */ }
     const modeLabel = {
@@ -10963,8 +11017,8 @@
       idle: t("idle"),
     }[runtime.mode] || t("idle");
     const modeText = `${modeLabel}${runtime.paused ? ` (${t("paused")})` : runtime.busy ? ` (${t("working")})` : ""}`;
-    panel.querySelectorAll('[data-status="mode"]').forEach((node) => {
-      node.textContent = modeText;
+    statusNodes(panel, '[data-status="mode"]').forEach((node) => {
+      setText(node, modeText);
       node.className = runtime.error ? "pca-status err" : runtime.paused ? "pca-status pause" : runtime.mode !== "idle" ? "pca-status run" : "";
     });
     const raidEvent = save?.adv?.event?.raid ? save.adv.event : null;
@@ -10977,31 +11031,31 @@
         : runtime.targetPlan?.prerequisiteFor ? `${language() === "en" ? "Prerequisite" : "图鉴前置"} · ${species(runtime.targetPlan.speciesId)?.n || runtime.targetPlan.speciesId}`
         : runtime.targetPlan?.moneyFarm ? t("moneyFarm")
         : runtime.targetPlan?.speciesId ? species(runtime.targetPlan.speciesId)?.n : runtime.targetPlan?.chapterName;
-    panel.querySelectorAll('[data-status="target"]').forEach((node) => { node.textContent = targetName || "—"; });
+    statusNodes(panel, '[data-status="target"]').forEach((node) => { setText(node, targetName || "—"); });
     // 自动化的"为什么没动手"，直接写在卡片上，省得开了没反应只能猜。
     const autoSkipText = runtime.autoSkip || "";
-    panel.querySelectorAll('[data-auto-hint="pension"]').forEach((node) => {
-      node.textContent = settings.autoPension ? (autoNoteOf("pension") || autoSkipText || t("autoSkipPension")) : "";
+    statusNodes(panel, '[data-auto-hint="pension"]').forEach((node) => {
+      setText(node, settings.autoPension ? (autoNoteOf("pension") || autoSkipText || t("autoSkipPension")) : "");
     });
-    panel.querySelectorAll('[data-auto-hint="underground"]').forEach((node) => {
-      node.textContent = settings.autoUnderground ? (autoNoteOf("underground") || autoSkipText || t("autoSkipUnderground")) : "";
+    statusNodes(panel, '[data-auto-hint="underground"]').forEach((node) => {
+      setText(node, settings.autoUnderground ? (autoNoteOf("underground") || autoSkipText || t("autoSkipUnderground")) : "");
     });
-    panel.querySelectorAll('[data-auto-hint="candy"]').forEach((node) => {
-      node.textContent = settings.autoCandy ? (autoNoteOf("candy") || autoSkipText || t("autoSkipCandy")) : "";
+    statusNodes(panel, '[data-auto-hint="candy"]').forEach((node) => {
+      setText(node, settings.autoCandy ? (autoNoteOf("candy") || autoSkipText || t("autoSkipCandy")) : "");
     });
-    panel.querySelectorAll('[data-auto-hint="bloc"]').forEach((node) => {
-      node.textContent = settings.autoBloc ? (autoNoteOf("bloc") || autoSkipText || t("autoSkipBloc")) : "";
+    statusNodes(panel, '[data-auto-hint="bloc"]').forEach((node) => {
+      setText(node, settings.autoBloc ? (autoNoteOf("bloc") || autoSkipText || t("autoSkipBloc")) : "");
     });
     // 攻略阵容那一行：这一章按攻略要哪六只、缺哪几只。关掉的时候留空。
-    panel.querySelectorAll('[data-guide-hint="team"]').forEach((node) => {
-      node.textContent = settings.guideTeam && save ? guideSummary(save, Number(save.adv?.chapter)).text : "";
+    statusNodes(panel, '[data-guide-hint="team"]').forEach((node) => {
+      setText(node, settings.guideTeam && save ? guideSummary(save, Number(save.adv?.chapter)).text : "");
     });
     renderDailyList();
     renderWeekly();
-    panel.querySelectorAll('[data-status="place"]').forEach((node) => {
-      node.textContent = runtime.dailyRaidActiveRegion || raidEvent
+    statusNodes(panel, '[data-status="place"]').forEach((node) => {
+      setText(node, runtime.dailyRaidActiveRegion || raidEvent
         ? `${t("dailyRaid")} · ${t(runtime.dailyRaidActiveRegion || raidEvent?.reg)}`
-        : `${chapter(save?.adv?.chapter)?.name || "—"}${runtime.targetPlan?.zone ? ` / ${runtime.targetPlan.zone}` : ""}`;
+        : `${chapter(save?.adv?.chapter)?.name || "—"}${runtime.targetPlan?.zone ? ` / ${runtime.targetPlan.zone}` : ""}`);
     });
     let attemptText = runtime.targetPlan?.orbFarm
       ? (language() === "en" ? `Restarts: ${runtime.attempts}` : `重开 ${runtime.attempts} 轮`)
@@ -11021,33 +11075,33 @@
     if (runtime.specialFight && Number(save?.adv?.zone?.id) === runtime.specialFight.id) {
       attemptText += language() === "en" ? ` · Losses ${runtime.specialFight.losses}/3` : ` · 连败 ${runtime.specialFight.losses}/3`;
     }
-    panel.querySelectorAll('[data-status="attempts"]').forEach((node) => { node.textContent = attemptText; });
+    statusNodes(panel, '[data-status="attempts"]').forEach((node) => { setText(node, attemptText); });
     const activeBuffs = Object.values(save?.buffs || {}).filter((buff) => buff?.until > Date.now()).map((buff) => {
       const left = Math.max(0, buff.until - Date.now());
       return `${berryLabel(BERRIES[buff.key]) || buff.key} ${Math.ceil(left / 60_000)} ${t("minutes")}`;
     });
-    panel.querySelectorAll('[data-status="buffs"]').forEach((node) => { node.textContent = activeBuffs.join(language() === "en" ? ", " : "、") || "—"; });
+    statusNodes(panel, '[data-status="buffs"]').forEach((node) => { setText(node, activeBuffs.join(language() === "en" ? ", " : "、") || "—"); });
     const manual = panel.querySelector('[data-act="fixed-manual"]');
     if (manual) {
       manual.hidden = !fixedManualPlan(save);
       manual.disabled = Boolean(runtime.manualFixedTeam);
     }
-    panel.querySelectorAll('[data-status="team-label"]').forEach((node) => {
-      node.textContent = fixedManualPlan(save) ? (language() === "en" ? "Zone team" : "专属队伍") : t("fifthTeam");
+    statusNodes(panel, '[data-status="team-label"]').forEach((node) => {
+      setText(node, fixedManualPlan(save) ? (language() === "en" ? "Zone team" : "专属队伍") : t("fifthTeam"));
     });
-    panel.querySelectorAll('[data-status="team"]').forEach((node) => { node.textContent = runtime.teamStatus === "未生成" ? t("notGenerated") : runtime.teamStatus; });
+    statusNodes(panel, '[data-status="team"]').forEach((node) => { setText(node, runtime.teamStatus === "未生成" ? t("notGenerated") : runtime.teamStatus); });
     const buddyStatus = panel.querySelector("#pca-buddy-status");
-    if (buddyStatus) buddyStatus.textContent = runtime.buddyStatus || buddyStatusText(save);
-    panel.querySelectorAll("[data-berry-stock]").forEach((node) => { node.textContent = String(save?.items?.[node.dataset.berryStock] || 0); });
+    if (buddyStatus) setText(buddyStatus, runtime.buddyStatus || buddyStatusText(save));
+    statusNodes(panel, "[data-berry-stock]").forEach((node) => { setText(node, String(save?.items?.[node.dataset.berryStock] || 0)); });
     const errorLine = panel.querySelector("#pca-error");
     if (errorLine) {
       const foot = saveFootprint();
       const saveNote = foot
         ? ` · ${(foot.bytes / 1024).toFixed(0)} KB${foot.healthy ? "" : "（结构异常）"}`
         : "";
-      errorLine.textContent = runtime.error
+      setText(errorLine, runtime.error
         ? `${runtime.error.phase}: ${runtime.error.observed}\n${t("suggestion")}: ${runtime.error.suggestion}`
-        : `${t("noError")} · ${t("game")} ${gameBuild()} · ${t("data")} ${DATA.appBuild}${saveNote}`;
+        : `${t("noError")} · ${t("game")} ${gameBuild()} · ${t("data")} ${DATA.appBuild}${saveNote}`);
       // 正常态是灰色版本行，出错才转红 —— 一眼能分出「有没出事」
       errorLine.classList.toggle("error", Boolean(runtime.error));
     }
@@ -11060,6 +11114,8 @@
     // 版本号是异步拿到的，renderPanel 早就砌完了，所以每次刷状态都补一次徽章 / 横幅。
     // 有 dataset.sig 挡着，没变化时不碰 DOM。
     syncUpdateUi();
+    perf.statusMs += performance.now() - startedAt;
+    perf.statusRuns += 1;
   }
 
   function renderLog() {

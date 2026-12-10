@@ -95,16 +95,16 @@ test('退避十分钟后才再试', async () => {
   assert.equal(logs.length, 2, '十一分钟后再试一次');
 });
 
-test('同一只刚设成功、转眼被游戏换回来：一分钟内不再折腾', async () => {
+test('同一只刚设成功、转眼被游戏换回来：五分钟内不再折腾', async () => {
   const { api, logs, runtime, now, save } = buddySandbox({ saveBuddyUid: 'u-1', afterUid: 'u-9' });
   await api.manageBuddy(save);
   assert.equal(logs.length, 1);
   // 游戏把伙伴换回 u-1，候选还是 u-9
   const again = { buddy: { uid: 'u-1' } };
-  now.at += 20_000;
+  now.at += 4 * 60_000;
   assert.equal(await api.manageBuddy(again), false);
-  assert.equal(logs.length, 1, '一分钟内不重复设');
-  now.at += 60_000;
+  assert.equal(logs.length, 1, '五分钟内不重复设');
+  now.at += 2 * 60_000;
   await api.manageBuddy(again);
   assert.equal(logs.length, 2, '冷却过了再设一次');
 });

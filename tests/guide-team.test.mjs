@@ -217,7 +217,7 @@ test("toggling the switch clears the retry clock too", () => {
 
 test("the panel hint says which route is in use and what is missing", () => {
   assert.ok(source.includes('data-guide-hint="team"'), "the team tab needs a hint slot");
-  assert.ok(source.includes('node.textContent = settings.guideTeam && save ? guideSummary(save, Number(save.adv?.chapter)).text : "";'), "the hint must be filled from guideSummary");
+  assert.ok(source.includes('setText(node, settings.guideTeam && save ? guideSummary(save, Number(save.adv?.chapter)).text : "");'), "the hint must be filled from guideSummary");
   const summary = sliceBetween(source, "  function guideSummary(save, chapterIndex) {", "  async function applyGuideTeam() {");
   assert.ok(summary.includes('t("guideNoRow")'), "an uncovered chapter must say so instead of looking empty");
   assert.ok(summary.includes("guideMissingText(resolved.missing)"), "the hint must name the missing members");
