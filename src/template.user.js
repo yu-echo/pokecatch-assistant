@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.10
+// @version      261209.11
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.10";
+  const VERSION = "261209.11";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -671,15 +671,54 @@
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   }
 
+  // ── 存档读取缓存 ─────────────────────────────────────────────────────
+  // `readSave()` 全文件被调了一百多次，一轮 tick 里能到十几二十次（面板渲染、
+  // 每日清单、每条 waitFor 的轮询条件各调各的），每次都把整份存档 JSON.parse 一遍。
+  // 基准（.cache/bench-save.mjs，合成存档）：111 KB ≈ 0.65 ms/次、272 KB ≈ 1.65 ms、
+  // 702 KB ≈ 3.56 ms —— 一轮 tick 调 10 次就是 6.5 ~ 35 ms，全花在重复解析同一份字符串上。
+  //
+  // 原始字符串没变就复用上一次解析出来的对象：语义不变（游戏一存盘 raw 就变，下一次读
+  // 自然拿到新对象），省掉的是重复解析。localStorage.getItem 每次照旧调，新鲜度不受影响。
+  //
+  // ★ 缓存出来的对象是**只读**的：全文件不许往 save 上写（tests/perf-save.test.mjs 有守卫，
+  //   抓到赋值就红）。谁要改存档，那是游戏的事。
+  const perf = {
+    ticks: 0,
+    tickMsTotal: 0,
+    tickMsMax: 0,
+    tickMsLast: 0,
+    readSaveCalls: 0,
+    saveParses: 0,
+    saveBytes: 0,
+    // 第二刀的数据先攒着：面板渲染次数、每日清单重算次数。
+    renderCalls: 0,
+    checklistRuns: 0,
+  };
+  let saveCacheRaw = null;
+  let saveCacheValue = null;
+  let saveRevision = 0;
+
   function readSave() {
+    perf.readSaveCalls += 1;
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) throw new Error("找不到游戏存档");
+    perf.saveBytes = raw.length;
+    if (raw === saveCacheRaw && saveCacheValue) return saveCacheValue;
     const save = JSON.parse(raw);
     const validTeamSets = save?.teamSets == null || Array.isArray(save.teamSets.list);
     if (!save?.adv || !Array.isArray(save.mons) || !save.dex || !Array.isArray(save.team) || !validTeamSets) {
       throw new Error("游戏存档结构不兼容");
     }
+    perf.saveParses += 1;
+    saveCacheRaw = raw;
+    saveCacheValue = save;
+    saveRevision += 1;
     return save;
+  }
+
+  // 存档版本号：同一份 raw 只涨一次，给"按存档做缓存"的地方当键用。
+  function saveRev() {
+    return saveRevision;
   }
 
   function gameBuild() {
@@ -928,6 +967,13 @@
       put("上次切回战斗页", ago(runtime.lastScreenAt));
       put("战败次数", selfCheckDeaths(adv));
     }
+
+    section("性能");
+    // 一把尺子量优化前后：tick 耗时、readSave 调用次数 vs 真正解析次数。
+    const avg = perf.ticks ? perf.tickMsTotal / perf.ticks : 0;
+    put("tick", `${perf.ticks} 次 · 平均 ${avg.toFixed(2)} ms · 最长 ${perf.tickMsMax.toFixed(1)} ms · 上一拍 ${perf.tickMsLast.toFixed(2)} ms`);
+    put("存档读取", `${perf.readSaveCalls} 次调用 / ${perf.saveParses} 次解析（缓存命中 ${Math.max(0, perf.readSaveCalls - perf.saveParses)}）· 存档 ${(perf.saveBytes / 1024).toFixed(0)} KB`);
+    put("面板渲染", `${perf.renderCalls} 次 · 每日清单重算 ${perf.checklistRuns} 次（平均每拍 ${(perf.ticks ? perf.renderCalls / perf.ticks : 0).toFixed(1)} 次渲染）`);
 
     section("任务");
     put("模式", `${runtime.mode}${runtime.paused ? " · 暂停" : ""}${runtime.busy ? " · 忙" : ""}`);
@@ -9425,6 +9471,7 @@
 
   function renderDailyList() {    const host = document.getElementById("pca-daily-list");
     if (!host) return;
+    perf.checklistRuns += 1;
     let save = null;
     try { save = readSave(); } catch { /* 读不到就全按待办显示 */ }
     const rows = dailyChecklist(save);
@@ -10668,6 +10715,7 @@
   function renderStatus() {
     const panel = document.getElementById(PANEL_ID);
     if (!panel) return;
+    perf.renderCalls += 1;
     let save = null;
     try { save = readSave(); } catch { /* ignore */ }
     const modeLabel = {
@@ -10820,13 +10868,28 @@
     notifyUser("发现未结束任务", "为安全起见没有自动恢复，请在面板中确认启动。");
   }
 
+  // 计时包一层，不动 tick 本体（很多测试按 `async function tick()` 定位它的分支）。
+  // 数字只进 perf，面板「自检」里能直接看到——优化前后用同一把尺子量。
+  async function timedTick() {
+    const startedAt = performance.now();
+    try {
+      await tick();
+    } finally {
+      const ms = performance.now() - startedAt;
+      perf.ticks += 1;
+      perf.tickMsTotal += ms;
+      perf.tickMsLast = ms;
+      if (ms > perf.tickMsMax) perf.tickMsMax = ms;
+    }
+  }
+
   function init() {
     renderPanel();
     // 上次点过「以后再说」的版本号：按版本记，下一版照样提示。
     try { runtime.updateDismissed = localStorage.getItem(UPDATE_DISMISS_KEY) || ""; } catch { runtime.updateDismissed = ""; }
     offerResume();
     observeFixedFightLog();
-    runtime.timer = setInterval(tick, 900);
+    runtime.timer = setInterval(timedTick, 900);
     // 每次刷新页面进来就先查一次版本（force：绕开六小时节流）。
     // 拖 1.2 秒只是让首屏和游戏自己的加载先走完，不是"等半分钟再说"——
     // 原来拖 20 秒，用户开游戏那一下就以为脚本不检查更新。

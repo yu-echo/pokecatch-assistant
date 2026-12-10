@@ -463,13 +463,18 @@ test("Rotom static plans honor ownership, daytime, and route weather", () => {
 test("new regions accept missing presets and only recommend locally available Pokemon", () => {
   const readSave = sourceFunctionText("readSave");
   const makeReader = (value) => {
+    // readSave 现在带缓存：沙盒里得把缓存状态和 perf 计数器一起给它。
     const sandbox = {
       SAVE_KEY: "gachamon-save-v1",
       localStorage: { getItem: () => JSON.stringify(value) },
+      perf: { readSaveCalls: 0, saveParses: 0, saveBytes: 0 },
       result: null,
     };
     vm.createContext(sandbox);
-    vm.runInContext(`${readSave}\nresult = readSave;`, sandbox);
+    vm.runInContext(
+      `let saveCacheRaw = null; let saveCacheValue = null; let saveRevision = 0;\n${readSave}\nresult = readSave;`,
+      sandbox,
+    );
     return sandbox.result;
   };
   const separatedSave = {
@@ -802,7 +807,8 @@ test("collection queue UI shows at most five automatic targets and waiting farms
   assert.ok(source.includes(".filter((plan) => !settings.manualTargets.includes(plan.speciesId))"));
   assert.ok(source.includes("const COLLECTION_QUEUE_LIMIT = 5;"));
   assert.ok(source.includes(".slice(0, COLLECTION_QUEUE_LIMIT)"));
-  assert.ok(source.includes("runtime.timer = setInterval(tick, 900)"));
+  // 计时包了一层（timedTick），周期没变。
+  assert.ok(source.includes("runtime.timer = setInterval(timedTick, 900)"));
   assert.ok(source.includes("Number(item?.until) > now ? 1 : 0"));
   assert.ok(source.includes("JSON.stringify(save.stats?.byReg || {})"));
   assert.ok(source.includes('collectTick(current, { trackRoamers: false, collectMissing: true })'));
