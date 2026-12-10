@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.8
+// @version      261209.9
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.8";
+  const VERSION = "261209.9";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -42,7 +42,11 @@
   // 逐字比对过 —— 长度、30 个关键选择器/字段的出现次数全部相同，只有混淆器的
   // 随机种子不同（变量名映射 + 移位参数），功能没变。旧包留在列表里，
   // 免得 CDN 还发着旧文件时被误判成「未验证」。
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
+  // 2026-12-10：线上又打包了一次（8a5d825966 → 4a1547283b）。同样只换哈希 —— 用新包重建后
+  // 与旧包逐字段比对 DATA：species 906 / chapters 102 / moves 663 / specialZones 56 /
+  // encounters 74 / habitats 265 / battle 参数全部相同，0 章有差异，新物种 0 个。
+  // 旧包留在列表里，免得 CDN 还发着旧文件时被误判成「未验证」。
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
@@ -580,6 +584,8 @@
     // 地下通道：上次真正打开页面看的时间 / 买槽位失败后的退避截止。
     ugLastLookAt: 0,
     ugBuyBlockUntil: 0,
+    // 领取远征奖励失败（结算层没弹）后的退避截止 —— 见 ugCollectBay。
+    ugCollectBlockUntil: 0,
     dockResizeBound: false,
     duplicateKeep: null,
     collectionQueue: [],
@@ -594,6 +600,13 @@
     // 团体战占着冒险屏的起点时刻（0 = 现在没有正在进行中的团体战）
     dailyRaidScreenAt: 0,
     dailyRaidScreenGiven: false,
+    // 异色团体战的推进看门狗：进度签名的最后一次变化时刻 / 当前签名 / 已经报过"没动静"的那份签名。
+    // 用户原话「异色就是打的比较慢，只要左上角这个进度有变化就行」—— 所以判的是"有没有在动"，
+    // 不是"打了几分钟"。签名见 raidProgressKey()。
+    raidProgress: null,
+    raidProgressKey: "",
+    raidProgressAt: 0,
+    raidStuckLogged: "",
     // 自检结果：按钮点完留一份，复制和复查都用它，不用再算一遍。
     selfCheck: "",
     // 远端最新版本号（拿不到就是 null）；比 VERSION 新才在头部挂提示。
@@ -2483,6 +2496,66 @@
     }).formatToParts(timestamp);
     const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
     return `${values.year}-${values.month}-${values.day}`;
+  }
+
+  // ── 异色团体战的"进度" ───────────────────────────────────────────────
+  // 真机 2026-12-10：异色团体战卡在 `adv.event.raid` 里跑了半个多小时，助手只会
+  // 干等 + 二十分钟报一次「还没收尾」。用户原话：
+  //   「这个为啥超时了，异色就是打的比较慢，只要左上角这个进度有变化就行」。
+  // 左上角那张卡（`#chapter-btn`）对 raid 显示的是**大师球保底表** `n / 150`
+  // （游戏内 `RAID.PITY = 150`，每次上球 +1、抓到清零），存档里对应
+  // `raids.pity[地区] = { n, date }`；同一场里还有 `event.raid.loops`（第几次尝试）
+  // 与 `raids.tries / raids.clears`。这几样只要动一个，就说明游戏自己在推进 ——
+  // 异色慢是常态，不该按分钟判死。
+  function raidProgressOf(save) {
+    const raid = save?.adv?.event?.raid;
+    if (!raid) return null;
+    const pity = save?.raids?.pity?.[raid.reg];
+    // 保底表按地区按天记：日期对不上说明是昨天的，别当成今天的进度。
+    const gauge = pity && pity.date === raid.date ? Number(pity.n) || 0 : 0;
+    return {
+      region: raid.reg || null,
+      id: Number(raid.id) || 0,
+      date: raid.date || "",
+      loops: Number(raid.loops) || 0,
+      tries: Number(save?.raids?.tries) || 0,
+      clears: Number(save?.raids?.clears) || 0,
+      pity: gauge,
+      pityMax: 150,
+    };
+  }
+
+  // 签名只放"会自己变"的字段：动了 = 活着。换地区 / 换 boss / 换天也算动。
+  function raidProgressKey(progress) {
+    if (!progress) return "";
+    return [progress.id, progress.date, progress.loops, progress.tries, progress.clears, progress.pity].join("|");
+  }
+
+  // 面板和日志共用一句话：「保底 75/150 · 第 12 次」。
+  function raidProgressText(progress) {
+    if (!progress) return "";
+    return language() === "en"
+      ? `${progress.pity}/${progress.pityMax} · try ${progress.loops + 1}`
+      : `${progress.pity}/${progress.pityMax} · 第 ${progress.loops + 1} 次`;
+  }
+
+  // 每个 tick 在团体战分支里喂一口。只在"十分钟一点没动"时说话，且同一个签名只说一次。
+  function noteRaidProgress(save, now = Date.now()) {
+    const progress = raidProgressOf(save);
+    if (!progress) return;
+    const key = raidProgressKey(progress);
+    runtime.raidProgress = progress;
+    if (runtime.raidProgressKey !== key) {
+      runtime.raidProgressKey = key;
+      runtime.raidProgressAt = now;
+      // 动过就允许下次卡住再报一条（换了一场 / 又动了十分钟）。
+      runtime.raidStuckLogged = "";
+      return;
+    }
+    if (runtime.raidStuckLogged === key) return;
+    if (now - Number(runtime.raidProgressAt) < 10 * 60 * 1000) return;
+    runtime.raidStuckLogged = key;
+    log(`异色团体战十分钟没有推进（还停在 ${raidProgressText(progress)}），先照常等它；糖果 / 方块不耽误`, "error");
   }
 
   function raidSetupStatus(save, region) {
@@ -6064,9 +6137,15 @@
       }
       if (save.adv?.event?.raid) {
         runtime.dailyRaidActiveRegion = save.adv.event.reg || null;
+        // 异色打得慢是常态：这里只喂进度看门狗，不判超时（判超时的是"十分钟没动"）。
+        noteRaidProgress(save);
         renderStatus();
         return;
       }
+      runtime.raidProgress = null;
+      runtime.raidProgressKey = "";
+      runtime.raidProgressAt = 0;
+      runtime.raidStuckLogged = "";
       if (!settings.prioritizeDailyRaid) runtime.dailyRaidActiveRegion = null;
       const fixedZone = save.adv.zone && DATA.specialZones.some((zone) => zone.id === Number(save.adv.zone.id));
       if (fixedZone && document.querySelector("#screen-map.active")) {
@@ -8640,15 +8719,42 @@
     return true;
   }
 
+  // 领取一个槽位的远征奖励。
+  // 真机 2026-12-10 09:52:45「自动远征：等待远征结算超时」→ diagnostic → 安全暂停，
+  // 一停就是半个多小时（用户看到的是「这个为啥超时了」）。结算层是游戏自己在
+  // `collect()` 成功后才弹的，弹不弹得出来取决于那一帧的重绘/动画 —— 六秒一刀切太紧。
+  // 现在：点两次、第二次等更久；两次都没弹就**只记一条、跳过这个槽位**，绝不抛异常。
+  // （抛异常会被 `exclusive` 接走 → 整条自动化暂停，代价和收益完全不成比例。）
   async function ugCollectBay(bayIndex) {
-    const bay = document.querySelector(`${UG_BAY}[data-bay="${bayIndex}"]`);
-    const take = ugBayTake(bay);
+    const readBay = () => document.querySelector(`${UG_BAY}[data-bay="${bayIndex}"]`);
+    const take = ugBayTake(readBay());
     if (!take) return false;
-    await pacedClick(take, "领取远征奖励");
-    await waitFor(() => document.querySelector(".oc-modal.ug-back"), { label: "远征结算", timeout: 6_000 });
+    const settle = () => document.querySelector(".oc-modal.ug-back");
+    let shown = false;
+    for (let attempt = 0; attempt < 2 && !shown; attempt += 1) {
+      // 每轮重新取按钮：游戏收下奖励会把整个 `.ug-veil-in` 重绘掉。
+      const button = ugBayTake(readBay()) || take;
+      await pacedClick(button, "领取远征奖励");
+      shown = await waitFor(settle, {
+        label: "远征结算",
+        timeout: attempt === 0 ? 8_000 : 12_000,
+      }).then(() => true).catch(() => false);
+      if (!shown) log(`地下通道：第 ${Number(bayIndex) + 1} 号槽位点了领取，结算层还没出来，再点一次`, "error");
+    }
+    if (!shown) {
+      if (ugBayTake(readBay())) {
+        // 领取按钮还在 = 确实没领到。退避十分钟再说，别每 90 秒戳一次。
+        runtime.ugCollectBlockUntil = Date.now() + 10 * 60_000;
+        log(`地下通道：第 ${Number(bayIndex) + 1} 号槽位的奖励没领到（结算层没弹），十分钟后再试`, "error");
+        return false;
+      }
+      // 按钮没了 = 游戏其实收下了，只是没弹结算层。当成功处理，别漏记这一趟。
+      log(`地下通道：第 ${Number(bayIndex) + 1} 号槽位已收下（结算层没弹，跳过）`);
+      return true;
+    }
     await sleep(500);
     await dismissGameModal();
-    await waitFor(() => !document.querySelector(".oc-modal.ug-back"), { label: "结算关闭", timeout: 6_000 });
+    await waitFor(() => !settle(), { label: "结算关闭", timeout: 6_000 }).catch(() => {});
     return true;
   }
 
@@ -8728,10 +8834,12 @@
     let cracked = 0;
     try {
       for (let guard = 0; guard < 6; guard += 1) {
+        if (Date.now() < Number(runtime.ugCollectBlockUntil || 0)) break;
         const bay = ugBayNodes().find((node) => ugBayPhase(node) === "ready");
         if (!bay) break;
         log(`地下通道：领取第 ${Number(bay.dataset.bay) + 1} 号槽位`);
-        await ugCollectBay(bay.dataset.bay);
+        const done = await ugCollectBay(bay.dataset.bay);
+        if (!done) break;
         collected += 1;
         await jitter();
       }
@@ -9227,10 +9335,15 @@
     // 只拦 raid，不拦别的 event：`adv.event` 一刀切曾经把整个自动化饿死一整天
     // （见 dailyTodoToday 上面那段注释），那个坑不能再踩一次。
     // 团体战自己的收尾在 tick 里（`if (save.adv?.event?.raid) return`），这里只管别去抢屏。
-    // 一条时间阀：团体战二十分钟还没收尾，多半是卡住了，别把今天的糖果 / 方块一起拖死。
+    // 一条时间阀：团体战**二十分钟一点没推进**才算卡住，别把今天的糖果 / 方块一起拖死。
+    // 原来这阀是死时钟（`dailyRaidScreenAt` 起算二十分钟），异色本来就要打很久 ——
+    // 用户 2026-12-10：「异色就是打的比较慢，只要左上角这个进度有变化就行」。
+    // 现在改看进度签名：只要 `event.loops / raids.pity` 还在动就一直让路。
     if (save?.adv?.event?.raid) {
       runtime.dailyRaidScreenAt ||= now;
-      if (now - runtime.dailyRaidScreenAt < 20 * 60_000) {
+      noteRaidProgress(save, now);
+      const stillMoving = now - Number(runtime.raidProgressAt || runtime.dailyRaidScreenAt) < 20 * 60_000;
+      if (stillMoving) {
         const reason = t("dailyCandyWaitingRaid");
         autoNote("candy", reason);
         autoNote("bloc", reason);
@@ -9238,7 +9351,7 @@
       }
       if (!runtime.dailyRaidScreenGiven) {
         runtime.dailyRaidScreenGiven = true;
-        log("今天的团体战二十分钟还没收尾，糖果 / 方块照跑，团体战等它自己结束", "error");
+        log("团体战二十分钟没有推进，糖果 / 方块照跑，团体战等它自己结束", "error");
       }
     } else {
       runtime.dailyRaidScreenAt = 0;
@@ -10563,6 +10676,12 @@
     let attemptText = runtime.targetPlan?.orbFarm
       ? (language() === "en" ? `Restarts: ${runtime.attempts}` : `重开 ${runtime.attempts} 轮`)
       : String(runtime.attempts);
+    // 团体战在进行时，"进度"写它自己的：左上角那张卡的保底表 + 第几次尝试。
+    // 原来这里一律写 runtime.attempts（团体战里是 0），用户看到「进度 0」以为停了。
+    if (raidEvent) {
+      const raidProgress = raidProgressOf(save);
+      if (raidProgress) attemptText = raidProgressText(raidProgress);
+    }
     if (runtime.targetPlan?.roaming && runtime.attempts > 0) {
       const captureKey = save?.buffs?.capture?.key;
       const multiplier = captureKey === "golden-razz-berry" ? 1.5 : captureKey === "razz-berry" ? 1.25 : 1;

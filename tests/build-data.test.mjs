@@ -57,12 +57,16 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  // 04653a29e3 是 2026-12-09 19:30 游戏自己弹「有新版本」那次换的包：**只换了哈希** ——
-  // 章节 / 等级上限 / 战斗参数 / 栖息地跟 d013573e60 逐字段相同（比过 DATA，0 处差异）。
+  // 4a1547283b 是 2026-12-10 换的包（8a5d825966 → 4a1547283b）：**又是一次只换哈希**。
+  // 用新包重建后与 04653a29e3 逐字段比对：species 906 / chapters 102 / moves 663 /
+  // specialZones 56 / encounters 74 / habitats 265 / battle 参数全部相同，0 章有差异，
+  // 新物种 0 个。所以「活动界面变了」是 v0.6.0 的新布局（横幅开在侧边面板、异色卡片换版式），
+  // 不是数据变动 —— 数据这边只需要把两个 build 号追上来。
+  // 04653a29e3 是 2026-12-09 19:30 游戏自己弹「有新版本」那次换的包：同样**只换了哈希**。
   // d013573e60（12-08 23:01）是上一版：章节没变，只有朋友狩猎区从 197 个物种缩到 94。
   // bd2af65dff（12-08 中午）带进来的卡洛斯（dex 650–721、章节 84–101）全部保留。
-  assert.equal(data.appBuild, "04653a29e3");
-  assert.equal(data.langBuild, "8b3062d6c4");
+  assert.equal(data.appBuild, "4a1547283b");
+  assert.equal(data.langBuild, "7e87a6c308");
   assert.equal(Object.keys(data.species).length, 906);
   assert.equal(data.chapters.length, 102);
   assert.equal(data.species[4].n, "小火龙");
@@ -134,7 +138,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   };
   const { validateCompatibility } = sourceFunctions(["gameBuild", "validateCompatibility"], {
     DATA: data,
-    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "fa3dcbd8be", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
+    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "04653a29e3", "fa3dcbd8be", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
     document,
   });
   assert.deepEqual(
@@ -149,7 +153,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "04653a29e3, fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "4a1547283b, 04653a29e3, fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);
