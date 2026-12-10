@@ -149,7 +149,7 @@ test('the tick branch feeds the watchdog before it returns', () => {
   const at = source.indexOf('if (save.adv?.event?.raid) {');
   assert.ok(at > 0);
   const body = source.slice(at, at + 700);
-  assert.match(body, /noteRaidProgress\(save\)/);
+  assert.match(body, /noteRaidProgress\(save, Date\.now\(\), raidCardGauge\(\)\)/);
   assert.match(body, /return;/);
 });
 
@@ -157,18 +157,126 @@ test('the candy / bloc valve waits on progress, not on a fixed twenty minutes', 
   const at = source.indexOf('if (save?.adv?.event?.raid) {\n      runtime.dailyRaidScreenAt ||= now;');
   assert.ok(at > 0, '找不到团体战时间阀');
   const body = source.slice(at, at + 900);
-  assert.match(body, /noteRaidProgress\(save, now\)/);
+  assert.match(body, /noteRaidProgress\(save, now, raidCardGauge\(\)\)/);
   assert.match(body, /runtime\.raidProgressAt/);
   assert.match(body, /20 \* 60_000/);
   assert.match(body, /没有推进/);
 });
 
 test('the panel shows the raid gauge instead of a flat zero', () => {
-  assert.match(source, /if \(raidEvent\) \{\n      const raidProgress = raidProgressOf\(save\);/);
+  assert.match(source, /if \(raidEvent\) \{\n      const raidProgress = raidProgressOf\(save, raidCardGauge\(\)\);/);
   assert.match(source, /attemptText = raidProgressText\(raidProgress\)/);
 });
 
-// ── ③ 远征结算：软失败，不许抛 ────────────────────────────────────────
+// ── ②b 左上角那张卡才是准的 ───────────────────────────────────────────
+// 真机 2026-12-10 12:35：卡片上 `102 / 150`，面板却写 `0/150 · 第 1 次`。
+// 存档里的 `raids.pity` 没对上（字段/日期口径），所以以卡片为准。
+function gaugeSandbox(cardHtml) {
+  const sandbox = {
+    document: {
+      querySelector: (selector) => {
+        if (selector !== '#chapter-btn') return null;
+        if (cardHtml == null) return null;
+        const card = {
+          querySelector: (inner) => (inner === '.ac-pity b' || inner === '.ac-lvl' ? { textContent: cardHtml } : null),
+        };
+        return card;
+      },
+    },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${block('raidCardGauge')}\nthis.api = { raidCardGauge };`, sandbox);
+  return sandbox.api;
+}
+
+test('the left-top card is read as the gauge the player sees', () => {
+  // 跨 vm 上下文的对象原型不同，只比字段。
+  const { n, max } = gaugeSandbox('102 / 150').raidCardGauge();
+  assert.equal(n, 102);
+  assert.equal(max, 150);
+  const spaced = gaugeSandbox(' 12 /150 ').raidCardGauge();
+  assert.equal(spaced.n, 12);
+  assert.equal(spaced.max, 150);
+});
+
+test('a full gauge shows its own words, so it counts as full', () => {
+  const full = gaugeSandbox('Prête !').raidCardGauge();
+  assert.equal(full.n, 150);
+  assert.equal(full.max, 150);
+});
+
+test('a chapter card (Niv. 100) or a missing card is not a gauge', () => {
+  assert.equal(gaugeSandbox('Niv. 100').raidCardGauge(), null);
+  assert.equal(gaugeSandbox(null).raidCardGauge(), null);
+  assert.equal(gaugeSandbox('').raidCardGauge(), null);
+});
+
+test('the card overrides a save that disagrees', () => {
+  const { api } = raidSandbox();
+  const progress = api.raidProgressOf(raidSave(), { n: 102, max: 150 });
+  assert.equal(progress.pity, 102);
+  assert.equal(progress.pityMax, 150);
+  assert.equal(api.raidProgressText(progress), '102/150 · 第 12 次');
+});
+
+test('the try counter is left out when the save does not carry one', () => {
+  const { api } = raidSandbox();
+  const progress = api.raidProgressOf(raidSave({ raid: { loops: undefined } }), { n: 102, max: 150 });
+  assert.equal(progress.loops, 0);
+  assert.equal(api.raidProgressText(progress), '102/150');
+});
+
+test('a gauge that ticks over counts as progress for the watchdog', () => {
+  const { api, runtime, logs } = raidSandbox();
+  api.noteRaidProgress(raidSave(), 0, { n: 100, max: 150 });
+  api.noteRaidProgress(raidSave(), 9 * 60_000, { n: 101, max: 150 });
+  assert.equal(runtime.raidProgressAt, 9 * 60_000);
+  assert.deepEqual(logs, []);
+  // 卡片不动了十分钟才允许说一句。
+  api.noteRaidProgress(raidSave(), 20 * 60_000, { n: 101, max: 150 });
+  assert.equal(logs.length, 1);
+  assert.match(logs[0].message, /101\/150/);
+});
+
+// ── ②c 打完把具体计数打出来（用户 12:38：「打完之后要把具体的计数输出来」）──
+function summaryText(save, gauge = null) {
+  const sandbox = {
+    language: () => 'zh',
+    t: (key) => ({ sinnoh: '神奥' }[key] || key),
+    species: (id) => ({ 327: { n: '钳尾蝎' } }[id] || null),
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(
+    [block('raidProgressOf'), block('raidSummaryText')].join('\n')
+    + '\nthis.api = { raidProgressOf, raidSummaryText };',
+    sandbox,
+  );
+  return sandbox.api.raidSummaryText(sandbox.api.raidProgressOf(save, gauge));
+}
+
+test('the closing line carries the real counts', () => {
+  assert.equal(
+    summaryText(raidSave(), { n: 102, max: 150 }),
+    '神奥 · 钳尾蝎 | 保底 102/150 | 今日第 12 次 | 累计 42 局 · 抓到 7',
+  );
+});
+
+test('no try count is invented when the save has none', () => {
+  assert.equal(
+    summaryText(raidSave({ raid: { loops: undefined } }), { n: 102, max: 150 }),
+    '神奥 · 钳尾蝎 | 保底 102/150 | 累计 42 局 · 抓到 7',
+  );
+  assert.equal(summaryText(null), '');
+});
+
+test('the tick logs that summary when the raid screen goes away', () => {
+  const at = source.indexOf('if (runtime.raidProgress) {\n        log(`异色团体战结束：');
+  assert.ok(at > 0, '找不到收尾那句');
+  const tail = source.slice(at, at + 420);
+  assert.match(tail, /raidSummaryText\(runtime\.raidProgress\)/);
+  assert.match(tail, /runtime\.raidProgress = null;/);
+});
+
 function collectHarness({ settleAfter = Infinity, takeStays = true } = {}) {
   const calls = { clicks: [], logs: [], dismissed: 0, waits: [] };
   let clicks = 0;

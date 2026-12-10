@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.9
+// @version      261209.10
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -25,7 +25,7 @@
   const SETTINGS_KEY = "pca.settings.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.9";
+  const VERSION = "261209.10";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -2507,12 +2507,32 @@
   // `raids.pity[地区] = { n, date }`；同一场里还有 `event.raid.loops`（第几次尝试）
   // 与 `raids.tries / raids.clears`。这几样只要动一个，就说明游戏自己在推进 ——
   // 异色慢是常态，不该按分钟判死。
-  function raidProgressOf(save) {
+  // 左上角那张「选择冒险」卡（`#chapter-btn`）才是玩家眼里的进度：有 raids 时游戏把
+  // 大师球保底表画在 `.ac-lvl > .ac-pity > b` 里，形如 `102 / 150`（满了写 `Prête !`）。
+  // 真机 2026-12-10 12:35 面板写 `0/150`、卡片上明明是 `102/150` —— 存档那条路
+  // （`raids.pity[地区].date === event.raid.date`）靠不住，字段名/日期口径对不上。
+  // 所以**以卡片为准**，存档只当兜底：用户要的就是"左上角那个数有没有变"。
+  function raidCardGauge() {
+    const card = document.querySelector("#chapter-btn");
+    if (!card) return null;
+    const node = card.querySelector(".ac-pity b") || card.querySelector(".ac-lvl");
+    const text = (node?.textContent || "").replace(/\s+/g, " ").trim();
+    if (!text) return null;
+    if (/Prête|Ready/i.test(text)) return { n: 150, max: 150 };
+    const match = text.match(/(\d+)\s*\/\s*(\d+)/);
+    if (!match) return null;
+    const n = Number(match[1]);
+    const max = Number(match[2]);
+    if (!Number.isFinite(n) || !Number.isFinite(max) || !max) return null;
+    return { n, max };
+  }
+
+  function raidProgressOf(save, gauge = null) {
     const raid = save?.adv?.event?.raid;
     if (!raid) return null;
     const pity = save?.raids?.pity?.[raid.reg];
     // 保底表按地区按天记：日期对不上说明是昨天的，别当成今天的进度。
-    const gauge = pity && pity.date === raid.date ? Number(pity.n) || 0 : 0;
+    const saved = pity && pity.date === raid.date ? Number(pity.n) || 0 : 0;
     return {
       region: raid.reg || null,
       id: Number(raid.id) || 0,
@@ -2520,28 +2540,49 @@
       loops: Number(raid.loops) || 0,
       tries: Number(save?.raids?.tries) || 0,
       clears: Number(save?.raids?.clears) || 0,
-      pity: gauge,
-      pityMax: 150,
+      // 卡片读到了就用卡片的，读不到才退回存档。
+      pity: gauge ? gauge.n : saved,
+      pityMax: gauge ? gauge.max : 150,
     };
   }
 
   // 签名只放"会自己变"的字段：动了 = 活着。换地区 / 换 boss / 换天也算动。
   function raidProgressKey(progress) {
     if (!progress) return "";
-    return [progress.id, progress.date, progress.loops, progress.tries, progress.clears, progress.pity].join("|");
+    return [progress.id, progress.date, progress.loops, progress.tries, progress.clears, `${progress.pity}/${progress.pityMax}`].join("|");
   }
 
-  // 面板和日志共用一句话：「保底 75/150 · 第 12 次」。
+  // 面板和日志共用一句话：「102/150」。第几次只有**真的读到**才写 ——
+  // `event.raid.loops` 不在存档里时，原来那句「第 1 次」是假的（真机 12:35 就是）。
   function raidProgressText(progress) {
     if (!progress) return "";
-    return language() === "en"
-      ? `${progress.pity}/${progress.pityMax} · try ${progress.loops + 1}`
-      : `${progress.pity}/${progress.pityMax} · 第 ${progress.loops + 1} 次`;
+    const head = `${progress.pity}/${progress.pityMax}`;
+    if (!(progress.loops > 0)) return head;
+    return language() === "en" ? `${head} · try ${progress.loops + 1}` : `${head} · 第 ${progress.loops + 1} 次`;
+  }
+
+  // 打完那一条要带上具体计数（用户 2026-12-10 12:38：「打完之后要把具体的计数输出来」）：
+  // 地区 · boss | 保底 n/max | 今日第 k 次 | 累计 tries 局、抓到 clears。
+  function raidSummaryText(progress) {
+    if (!progress) return "";
+    const zh = language() !== "en";
+    const where = [
+      progress.region ? t(progress.region) : "",
+      progress.id ? species(progress.id)?.n || progress.id : "",
+    ].filter(Boolean).join(" · ");
+    const parts = [];
+    if (where) parts.push(where);
+    parts.push(`${zh ? "保底" : "gauge"} ${progress.pity}/${progress.pityMax}`);
+    if (progress.loops > 0) parts.push(zh ? `今日第 ${progress.loops + 1} 次` : `try ${progress.loops + 1}`);
+    parts.push(zh
+      ? `累计 ${progress.tries} 局 · 抓到 ${progress.clears}`
+      : `all-time ${progress.tries} runs · ${progress.clears} caught`);
+    return parts.join(" | ");
   }
 
   // 每个 tick 在团体战分支里喂一口。只在"十分钟一点没动"时说话，且同一个签名只说一次。
-  function noteRaidProgress(save, now = Date.now()) {
-    const progress = raidProgressOf(save);
+  function noteRaidProgress(save, now = Date.now(), gauge = null) {
+    const progress = raidProgressOf(save, gauge);
     if (!progress) return;
     const key = raidProgressKey(progress);
     runtime.raidProgress = progress;
@@ -6138,9 +6179,13 @@
       if (save.adv?.event?.raid) {
         runtime.dailyRaidActiveRegion = save.adv.event.reg || null;
         // 异色打得慢是常态：这里只喂进度看门狗，不判超时（判超时的是"十分钟没动"）。
-        noteRaidProgress(save);
+        noteRaidProgress(save, Date.now(), raidCardGauge());
         renderStatus();
         return;
+      }
+      // 收尾：那一屏没了（抓到 / 放了 / 换天了）→ 把这一场的计数打出来，再清空。
+      if (runtime.raidProgress) {
+        log(`异色团体战结束：${raidSummaryText(runtime.raidProgress)}`);
       }
       runtime.raidProgress = null;
       runtime.raidProgressKey = "";
@@ -9341,7 +9386,7 @@
     // 现在改看进度签名：只要 `event.loops / raids.pity` 还在动就一直让路。
     if (save?.adv?.event?.raid) {
       runtime.dailyRaidScreenAt ||= now;
-      noteRaidProgress(save, now);
+      noteRaidProgress(save, now, raidCardGauge());
       const stillMoving = now - Number(runtime.raidProgressAt || runtime.dailyRaidScreenAt) < 20 * 60_000;
       if (stillMoving) {
         const reason = t("dailyCandyWaitingRaid");
@@ -10679,7 +10724,7 @@
     // 团体战在进行时，"进度"写它自己的：左上角那张卡的保底表 + 第几次尝试。
     // 原来这里一律写 runtime.attempts（团体战里是 0），用户看到「进度 0」以为停了。
     if (raidEvent) {
-      const raidProgress = raidProgressOf(save);
+      const raidProgress = raidProgressOf(save, raidCardGauge());
       if (raidProgress) attemptText = raidProgressText(raidProgress);
     }
     if (runtime.targetPlan?.roaming && runtime.attempts > 0) {
