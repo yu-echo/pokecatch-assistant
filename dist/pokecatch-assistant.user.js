@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.14
+// @version      261209.15
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.14";
+  const VERSION = "261209.15";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -3012,7 +3012,15 @@
           : `每日团体战页没打开（${error.message}），先接着推图，5 分钟后再试`);
         return;
       }
-      const root = await waitFor(() => document.querySelector("#raid-root"), { label: t("dailyRaid") });
+      let root = null;
+      try {
+        root = await waitFor(() => document.querySelector("#raid-root"), { label: t("dailyRaid") });
+      } catch {
+        deferDailyRaidCheck(language() === "en"
+          ? "Daily raid page did not finish rendering; retrying in five minutes"
+          : "每日团体战页还没渲染完，5 分钟后再试");
+        return;
+      }
       let entry;
       try {
         entry = await waitFor(
@@ -3035,11 +3043,23 @@
         return;
       }
       if (entry.type === "draw") {
-        await pacedClick(entry.element, language() === "en" ? "daily raid draw" : "抽取每日团体战");
-        await waitFor(
-          () => root.querySelector("[data-raid-page=\"chroma\"], .rc-card, .rc-det[data-rc], [data-p]"),
-          { timeout: 20_000, label: language() === "en" ? "daily raid draw" : "每日团体战抽取" },
-        );
+        // 真机 2026-12-11 07:12：点完抽取，20 秒内 #raid-root 里没出现团体战卡 → 等待超时
+        // → exclusive → diagnostic → 推图被按成「暂停」，人还得手动点一次启动。
+        // 同一段里别的分支都有兜底，只有这条漏了。团体战是每天一次的软任务：
+        // 抽取可能要服务器确认（离线时点不动），横幅也可能开在侧边面板而不是冒险屏 ——
+        // 两种都只推迟五分钟，绝不牵连主线。
+        try {
+          await pacedClick(entry.element, language() === "en" ? "daily raid draw" : "抽取每日团体战");
+          await waitFor(
+            () => document.querySelector("[data-raid-page=\"chroma\"], .rc-card, .rc-det[data-rc], [data-p]"),
+            { timeout: 20_000, label: language() === "en" ? "daily raid draw" : "每日团体战抽取" },
+          );
+        } catch {
+          deferDailyRaidCheck(language() === "en"
+            ? "Daily raid draw did not show a raid card (offline, or it opens in the side panel); retrying in five minutes"
+            : "抽取后没看到团体战卡（可能离线，或开在侧边面板），5 分钟后再试");
+          return;
+        }
       }
 
       const raidPage = entry.type === "page" ? entry.element : root.querySelector('[data-raid-page="chroma"]');
