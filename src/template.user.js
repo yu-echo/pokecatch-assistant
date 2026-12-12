@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.15
+// @version      261209.16
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.15";
+  const VERSION = "261209.16";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -43,11 +43,12 @@
   // 逐字比对过 —— 长度、30 个关键选择器/字段的出现次数全部相同，只有混淆器的
   // 随机种子不同（变量名映射 + 移位参数），功能没变。旧包留在列表里，
   // 免得 CDN 还发着旧文件时被误判成「未验证」。
+  // 2026-12-12：线上又打包了一次（4a1547283b → 95e43dca13），同样只换哈希 —— 数据逐字段无差异。
   // 2026-12-10：线上又打包了一次（8a5d825966 → 4a1547283b）。同样只换哈希 —— 用新包重建后
   // 与旧包逐字段比对 DATA：species 906 / chapters 102 / moves 663 / specialZones 56 /
   // encounters 74 / habitats 265 / battle 参数全部相同，0 章有差异，新物种 0 个。
   // 旧包留在列表里，免得 CDN 还发着旧文件时被误判成「未验证」。
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
@@ -151,6 +152,21 @@
       autoBlocNote: "有首领时用游戏自带的「优化」直接配队，再点游戏自己的「攻击」；没有首领时不动手。",
       autoSkipCandy: "今天已经跑过了", autoSkipBloc: "今天已经打过，或没有首领",
       blocLocked: "还没解锁（要先打通合众）",
+      autoTower: "对战塔", autoTowerOn: "每周自动开跑一趟",
+      autoTowerNote: "塔不用选队：游戏自己从 PC 里按种族值从强到弱上，每物种只上一次、中途不回复，差 10 级以上的自动休息。助手只点游戏自己的「开始 / 继续」，绝不点「放弃」。一周一趟 —— 本周已经有成绩就不再開（重爬第 1 层不发任何奖励）。",
+      autoSkipTower: "本周已经跑过了",
+      towerLocked: "还没解锁（要先打通丰缘联盟）",
+      towerWaitingRaid: "等今天的团体战打完",
+      towerRunning: "塔在冒险页里跑，等它自己结束",
+      towerBusy: "按钮暂时不可用（云端锁定，或 PC 里没有可出战的宝可梦）",
+      towerGaveUpWeek: "连续没认出状态，本周跳过",
+      towerSkippedWeek: "本周已跳过",
+      towerShopTab: "停在商店页签，先切回塔",
+      weeklyTowerLocked: "🔒 丰缘联盟通关后开放",
+      weeklyTowerReady: "本周可开跑",
+      weeklyTowerRunning: "进行中 · 第 {n} 层",
+      weeklyTowerBest: "本周最高 {n} 层",
+      weeklyTowerSkipped: "本周已跳过",
       candyTeamHint: "用游戏自己的克制标记选队",
       dailyTitle: "今日清单", dailyDone: "已完成", dailyTodo: "待办",
       dailyPension: "培育屋", dailyCandy: "糖果工厂", dailyBloc: "宝可方块", dailyUg: "地下通道",
@@ -224,14 +240,14 @@
       // 先只登记界面 —— 自动进入、配队这些等真机测过再说。
       weeklyTitle: "每周玩法",
       weeklyTower: "对战塔", weeklyTowerCycle: "每周一换周",
-      weeklyTowerNote: "本周最高层、阶段奖励（对战点数、异色蛋、边框）都在活动页 → 对战塔。助手还没接入，先占个位置。",
+      weeklyTowerNote: "游戏自己从 PC 里按强弱上、每物种只上一次、中途不回复。助手只负责点「开始 / 继续」，奖励（对战点数、异色蛋、边框）由游戏自己发。",
       weeklyBoss: "世界首领 · 阿尔宙斯", weeklyBossCycle: "每周六 07:00 换期",
       weeklyBossNote: "全服一起打一条血条，每期只能捕捉一次、捕获率低。助手还没接入。",
       weeklyLegend: "传说超级团体战", weeklyLegendCycle: "每周二",
       weeklyLegendLocked: "🔒 卡洛斯联盟通关后开放",
       weeklyLegendOpen: "已开放 · 每周二刷新",
       weeklyPending: "待接入",
-      weeklyNote: "这三项先只写在面板上；进入、配队、开打这些行为等真机测试过再接。",
+      weeklyNote: "对战塔已接入自动化（勾上上面的开关即可）；世界首领和传说超级团体战还只登记在面板上。",
       selectCollection: "选择收集任务", dexCollection: "普通图鉴收集", roamOnly: "神兽收集", combined: "普通 + 神兽协同",
       collectionNote: "三个入口互相独立：神兽收集只处理神兽。协同模式优先追踪已出现的徘徊神兽，再按手填顺序或固定地点收集。",
       ordinaryTargets: "普通野外目标", region: "地区", currentRegion: "当前地区", allRegions: "所有已解锁地区", customRegions: "自定义地区",
@@ -301,6 +317,21 @@
       autoBlocNote: "With a boss up it uses the game's own Optimise, then taps the game's own Attack. Does nothing when no boss is up.",
       autoSkipCandy: "Already ran today", autoSkipBloc: "Already attacked, or no boss today",
       blocLocked: "locked (clear the Unova league first)",
+      autoTower: "Battle Tower", autoTowerOn: "Start one run every week",
+      autoTowerNote: "The tower needs no team picking: the game itself sends your PC from strongest to weakest, one per species, with no healing, and benches anything more than 10 levels under the floor. The assistant only taps the game's own Start / Resume and never taps Abandon. One run a week — it stops once the week already has a result, because climbing again from floor 1 pays nothing.",
+      autoSkipTower: "already ran this week",
+      towerLocked: "locked (clear the Hoenn league first)",
+      towerWaitingRaid: "waits for today's raid to finish",
+      towerRunning: "the run is going on the adventure page, waiting for it to end",
+      towerBusy: "button temporarily disabled (cloud hold, or no usable Pokémon in the PC)",
+      towerGaveUpWeek: "unrecognised, skipped this week",
+      towerSkippedWeek: "skipped this week",
+      towerShopTab: "on the shop tab, switching back to the tower",
+      weeklyTowerLocked: "🔒 Opens after beating the Hoenn League",
+      weeklyTowerReady: "ready to run this week",
+      weeklyTowerRunning: "in progress · floor {n}",
+      weeklyTowerBest: "best this week: floor {n}",
+      weeklyTowerSkipped: "skipped this week",
       candyTeamHint: "Picked with the game's own effectiveness marks",
       dailyTitle: "Today", dailyDone: "done", dailyTodo: "to do",
       dailyPension: "Day Care", dailyCandy: "Candy Factory", dailyBloc: "Pokéblock boss", dailyUg: "Underground",
@@ -372,14 +403,14 @@
       dailyHowto: "Notes & last run",
       weeklyTitle: "Weekly activities",
       weeklyTower: "Battle Tower", weeklyTowerCycle: "new week every Monday",
-      weeklyTowerNote: "Best floor and milestone rewards (BP, shiny egg, frame) live on the Events page under Battle Tower. The assistant does not drive it yet.",
+      weeklyTowerNote: "The game sends your PC from strongest to weakest, one per species, with no healing. The assistant only taps Start / Resume; the game hands out the rewards (BP, shiny eggs, frames) itself.",
       weeklyBoss: "World boss · Arceus", weeklyBossCycle: "new edition every Saturday 07:00",
       weeklyBossNote: "The whole community hits one shield; one capture per edition and the catch rate is low. Not automated yet.",
       weeklyLegend: "Legendary super raid", weeklyLegendCycle: "every Tuesday",
       weeklyLegendLocked: "🔒 Opens after beating the Kalos League",
       weeklyLegendOpen: "Open · resets every Tuesday",
       weeklyPending: "not wired up",
-      weeklyNote: "These three are listed here only; entering, team picking and fighting will come after they are tested on the live site.",
+      weeklyNote: "The Battle Tower is wired up (tick the switch above); the world boss and the legendary super raid are still listed only.",
       selectCollection: "Choose a collection task", dexCollection: "Pokédex collection", roamOnly: "Legendary collection", combined: "Pokédex + legendaries",
       collectionNote: "Legendary collection focuses on Legendary Pokémon. Combined prioritizes active roamers, then manual targets and fixed locations.",
       ordinaryTargets: "Ordinary wild targets", region: "Region", currentRegion: "Current region", allRegions: "All unlocked regions", customRegions: "Custom regions",
@@ -487,6 +518,12 @@
     autoBloc: false,
     blocRunDay: "",
     blocLockedDay: "",
+    // 对战塔按**周**记账（UTC 周一换周），不是按天 —— 见 towerWeekKey。
+    autoTower: false,
+    towerRunWeek: "",
+    towerDoneWeek: "",
+    towerSkipWeek: "",
+    towerLockedWeek: "",
     ugAutoFloor: 0,
     ugAutoOpenGeodes: true,
     ugAutoBuySlot: true,
@@ -1226,6 +1263,7 @@
     put("地下", `day=${settings.ugSentDay || "-"} count=${settings.ugSentCount || 0} fix=${settings.ugSentFixDay || "-"}`);
     put("团体战", `done=${settings.raidDoneDay || "-"}`);
     put("方块", `run=${settings.blocRunDay || "-"} locked=${settings.blocLockedDay || "-"}`);
+    put("对战塔", `week=${towerWeekKey()} run=${settings.towerRunWeek || "-"} done=${settings.towerDoneWeek || "-"} skip=${settings.towerSkipWeek || "-"} locked=${settings.towerLockedWeek || "-"}`);
     put("巴黎日", ugParisDay());
 
     section("最近日志");
@@ -8872,6 +8910,167 @@
     return true;
   }
 
+  // ── 对战塔（每周）──────────────────────────────────────────────────────
+  // 塔和糖果工厂 / 宝可方块最大的不同：**没有选队按钮**。游戏自己从 PC 里按种族值总和
+  // 从强到弱上（`newRun()`），每物种只上一次、中途不回复，差 MARGIN(10) 级以上的自动休息。
+  // 所以助手只做一件事 —— 点游戏自己的「开始 / 继续」。`[data-tw-quit]`（放弃）永远不点：
+  // 它的回调会 `leaveTower()` + 重开一趟，把这一趟的层数白扔掉。
+  const TOWER = {
+    root: "#tower-root",
+    tab: '[data-raid-page="tower"]',
+    go: "[data-tw-go]",
+    follow: "[data-tw-follow]",
+    quit: "[data-tw-quit]", // 只用来认状态，绝不点
+    towerTab: '[data-tw-tab="tower"]',
+    // 同一趟最多点几次「继续」。点多了还在原地 = 卡住了，本周放弃。
+    resumeLimit: 8,
+    // 连着认不出页面状态几次就本周不再碰（塔一周才换一次，别死磕一整周）。
+    giveUpAt: 3,
+    // 按钮一直禁用（云端锁定 / PC 里没有可出战的宝可梦）时，最多探几次就收手。
+    busyLimit: 5,
+  };
+
+  // 塔页的状态同样靠**按钮组合**认，不看文案（中/法/英三套都会变）。
+  // 游戏 `A(M)` 渲染时三态互斥：
+  //   watching [data-tw-follow]「跟随」—— run 正在冒险页里跑，本页没得点
+  //   resume   [data-tw-go] + [data-tw-quit] —— 中途停下，可以「继续」
+  //   start    只有 [data-tw-go] —— 还没开跑
+  //   busy     [data-tw-go] 但 disabled —— 云端锁定（`Cloud.hold`）或 PC 里没有可出战的
+  //   shop     停在「商店」页签上：上面三种按钮都不渲染，得先切回「塔」页签
+  function towerPageState(root = document.querySelector(TOWER.root)) {
+    if (!root) return "missing";
+    if (root.querySelector(TOWER.follow)) return "watching";
+    const go = root.querySelector(TOWER.go);
+    if (go && !go.disabled) return root.querySelector(TOWER.quit) ? "resume" : "start";
+    if (go) return "busy";
+    if (root.querySelector(`${TOWER.towerTab}:not(.on)`)) return "shop";
+    return "unknown";
+  }
+
+  // 塔的「放弃」记账：不用 autoRun 的 giveUpDay —— 那个写的是巴黎日期，塔要按周算。
+  function towerGiveUp(week, message, fails) {
+    runtime.towerFails = 0;
+    settings.towerSkipWeek = week;
+    saveSettings();
+    autoNote("tower", t("towerGaveUpWeek"));
+    log(`${message}，本周先跳过（下周一自动再来）`, "error");
+    notifyUser("对战塔本周先跳过", `${message}，已停止重试。需要的话手动点一下，下周会自动接着做。`);
+    return fails;
+  }
+
+  function towerFail(week, reason) {
+    const fails = (runtime.towerFails = (Number(runtime.towerFails) || 0) + 1);
+    if (fails >= TOWER.giveUpAt) towerGiveUp(week, `对战塔：连续 ${fails} 次没认出页面状态`, fails);
+    throw new Error(reason);
+  }
+
+  // 一周一趟：开跑、接着跑、跑完、认不出 —— 四件事分开办。
+  // 真正的"要不要动"判据在 towerTodoThisWeek（纯函数，面板和调度共用），这里只管动手。
+  async function towerAutoTick() {
+    if (!settings.autoTower) return false;
+    const save = readSave();
+    if (save?.adv?.battle || save?.adv?.pending) return false;
+    const snap = towerSnapshot(save);
+    const week = snap.week;
+    if (settings.towerSkipWeek === week) return autoSkip(t("towerSkippedWeek"));
+    // 塔正在冒险页里跑：本页只有「跟随」，什么都不用点，等它自己结束。
+    if (snap.running) {
+      autoNote("tower", t("towerRunning"));
+      return true;
+    }
+    // 本周已经有成绩、也没有进行中的 run：再开一趟从第 1 层重爬，不发任何奖励。
+    if (snap.best && !snap.run) {
+      if (settings.towerDoneWeek !== week) {
+        settings.towerDoneWeek = week;
+        saveSettings();
+        autoNote("tower", t("autoSkipTower"));
+      }
+      return autoSkip(t("autoSkipTower"));
+    }
+    // 今日团体战还在跑：开塔会 `Raids.clear()` 把团体战的战场顶掉。
+    if (save?.adv?.event?.raid) {
+      autoNote("tower", t("towerWaitingRaid"));
+      return false;
+    }
+
+    const root = await gotoRaidPage(TOWER.tab, TOWER.root, "对战塔页", { optional: true });
+    if (!root) {
+      // 活动首页没有塔的卡片 = 还没打通丰缘联盟。本周不再试，也别在面板上冒充「已完成」。
+      if (settings.towerLockedWeek !== week) {
+        settings.towerLockedWeek = week;
+        saveSettings();
+      }
+      autoNote("tower", t("towerLocked"));
+      return autoSkip(t("towerLocked"));
+    }
+    await sleep(400);
+
+    const recognize = () => waitFor(() => {
+      const value = towerPageState();
+      return value === "missing" || value === "unknown" || value === "shop" ? null : value;
+    }, { label: "对战塔按钮", timeout: 8_000 }).catch(() => "unknown");
+
+    let state = await recognize();
+    // 停在「商店」页签上：三种按钮都不渲染，先切回「塔」再认一次。
+    if (state === "shop" || towerPageState(root) === "shop") {
+      const tab = root.querySelector(TOWER.towerTab);
+      if (tab) {
+        autoNote("tower", t("towerShopTab"));
+        await pacedClick(tab, "切回对战塔页签");
+        await sleep(400);
+        state = await recognize();
+      }
+    }
+
+    if (state === "watching") {
+      autoNote("tower", t("towerRunning"));
+      return true;
+    }
+    if (state === "busy") {
+      // 云端锁定 / PC 里没有可出战的宝可梦：这不是"认不出状态"，别拿去计数放弃。
+      const probes = (runtime.towerBusyProbes = (Number(runtime.towerBusyProbes) || 0) + 1);
+      autoNote("tower", t("towerBusy"));
+      if (probes >= TOWER.busyLimit) {
+        runtime.towerBusyProbes = 0;
+        towerGiveUp(week, `对战塔：按钮连续 ${probes} 次都是禁用的`, probes);
+      }
+      return true;
+    }
+    if (state === "unknown" || state === "missing") towerFail(week, `对战塔页没认出可用状态（${state}）`);
+
+    const go = document.querySelector(`${TOWER.root} ${TOWER.go}`);
+    if (!go || go.disabled) towerFail(week, "对战塔的开始按钮不见了");
+
+    if (state === "resume") {
+      // 同一趟点了太多次还在原地 = 点了也不往前走，别死磕。
+      const resumes = (runtime.towerResumes = (Number(runtime.towerResumes) || 0) + 1);
+      if (resumes > TOWER.resumeLimit) {
+        runtime.towerResumes = 0;
+        towerGiveUp(week, `对战塔：点了 ${resumes} 次「继续」还在原地`, resumes);
+        return false;
+      }
+      await pacedClick(go, "继续对战塔");
+      settings.towerRunWeek = week;
+      saveSettings();
+      autoNote("tower", `已点继续（第 ${resumes} 次）`);
+      log(`对战塔：接着跑这一趟（第 ${resumes} 次）`, "info");
+      return true;
+    }
+
+    // state === "start"：塔不用选队，游戏自己从 PC 里挑，点一下就开跑。
+    await pacedClick(go, "开始对战塔");
+    await sleep(900);
+    settings.towerRunWeek = week;
+    settings.towerSkipWeek = "";
+    saveSettings();
+    runtime.towerFails = 0;
+    runtime.towerResumes = 0;
+    runtime.towerBusyProbes = 0;
+    autoNote("tower", "已开跑，游戏自己配队");
+    log("对战塔：已点开始 —— 游戏自己从 PC 里按强弱上，助手不配队", "info");
+    return true;
+  }
+
   function ugBayNodes() {
     return [...document.querySelectorAll(UG_BAY)];
   }
@@ -9495,8 +9694,49 @@
     return { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集" }[mode] || "目标";
   }
 
+  // ── 对战塔：按周记账的纯函数（面板和调度共用，不碰 DOM）──────────────
+  // 塔的一周以 **UTC 周一** 为起点 —— 游戏 `Tower.weekKey()` 就是这么算的：
+  // `(getUTCDay()+6)%7` 往回退到周一，再取 UTC 日期。跨周时游戏会把没跑完的 run
+  // 直接作废（`run()` 里 `week !== weekKey() && (save.tower.run = null)`），`best` 也只认
+  // 本周的。所以我们的记账必须按周而不是按天 —— 用巴黎日期会差出一整天。
+  function towerWeekKey(now = Date.now()) {
+    const date = new Date(now);
+    const back = (date.getUTCDay() + 6) % 7;
+    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - back)).toISOString().slice(0, 10);
+  }
+
+  // 存档里的塔状态。`save.tower` = { best:{week,floor,ms}, run:{week,floor,ms,mons,log,plated}, ... }，
+  // 两个都带 `week`，只有本周的才算数（游戏 `best()` / `run()` 也是这么判的）。
+  function towerSnapshot(save, now = Date.now()) {
+    const tower = save?.tower || {};
+    const week = towerWeekKey(now);
+    const run = tower.run && tower.run.week === week ? tower.run : null;
+    const best = tower.best && tower.best.week === week ? tower.best : null;
+    return {
+      week,
+      run,
+      best,
+      floor: Math.max(1, Number(run?.floor) || 1),
+      bestFloor: Number(best?.floor) || 0,
+      // 塔正在冒险页里跑：`adv.tower` 存在且没有 `kind`（`kind:"candy"` 是糖果工厂）。
+      running: Boolean(save?.adv?.tower) && save.adv.tower.kind !== "candy",
+    };
+  }
+
+  // 本周还有没有值得做的。一周里只有「首次过层」发对战点数和阶段奖励
+  // （`cleared()` 里 `floor > best.floor` 才发），所以本周已经有成绩、又没有进行中的
+  // run 时再开一趟是从第 1 层重爬、一点奖励都没有 —— 直接收工。
+  function towerTodoThisWeek(save, now = Date.now()) {
+    const snap = towerSnapshot(save, now);
+    if (snap.running) return false; // 正在跑，等它结束
+    if (settings.towerSkipWeek === snap.week || settings.towerLockedWeek === snap.week) return false;
+    if (settings.towerDoneWeek === snap.week) return false;
+    if (snap.best && !snap.run) return false; // 本周已有成绩
+    return true;
+  }
+
   function dailyLabelOf(key) {
-    return { candy: t("dailyCandy"), raid: t("dailyRaid"), bloc: t("dailyBloc") }[key] || key;
+    return { candy: t("dailyCandy"), raid: t("dailyRaid"), bloc: t("dailyBloc"), tower: t("autoTower") }[key] || key;
   }
 
   // 今天还没处理掉的每日项。已完成 / 已跳过 / 未解锁的都不算挡路。
@@ -9508,6 +9748,9 @@
     // 团体战入口不可用时会进五分钟退避（deferDailyRaidCheck）—— 退避期间别挡，先推图。
     if (settings.prioritizeDailyRaid && settings.raidDoneDay !== day && !(Number(runtime.dailyRaidRetryAt) > Date.now())) left.push("raid");
     if (settings.autoBloc && settings.blocRunDay !== day && settings.blocSkipDay !== day && settings.blocLockedDay !== day) left.push("bloc");
+    // 对战塔是**每周**的，但挡路的机制和每日一样（它一开跑就占住冒险屏），
+    // 所以挂在同一个闸门上。默认关着（autoTower=false），不影响原来的每日优先。
+    if (settings.autoTower && towerTodoThisWeek(save)) left.push("tower");
     return left;
   }
 
@@ -9586,7 +9829,8 @@
     const ugWork = settings.autoUnderground ? ugAutoWork(save) : null;
     const candyOn = Boolean(settings.autoCandy);
     const blocOn = Boolean(settings.autoBloc);
-    if (!pensionAny && !ugWork && !candyOn && !blocOn) return autoSkip("");
+    const towerOn = Boolean(settings.autoTower);
+    if (!pensionAny && !ugWork && !candyOn && !blocOn && !towerOn) return autoSkip("");
 
     // 推图 / 收集 / 神兽在跑的时候，一般不抢屏幕。但有两类必须放行：
     //  - 培育屋：蛋到点就占着孵化栏，越晚孵越亏，而且它只是点两下再切回来；
@@ -9689,6 +9933,7 @@
         const reason = t("dailyCandyWaitingRaid");
         autoNote("candy", reason);
         autoNote("bloc", reason);
+        autoNote("tower", t("towerWaitingRaid"));
         return autoSkip(reason);
       }
       if (!runtime.dailyRaidScreenGiven) {
@@ -9707,7 +9952,24 @@
       const done = await autoRun("bloc", t("autoBloc"), () => blocAutoTick(), { ok: 120_000, giveUpDay: "blocSkipDay" });
       if (done) return true;
     }
-    // ③ 地下：只在"有得收 / 有得派 / 该买槽位"时才切页面。
+    // ③ 对战塔（每周）：只在"本周还没成绩、也没在跑、团体战也没占着屏"时才去。
+    // 塔一开跑就占住冒险屏，而且游戏自己配队、不用我们选 —— 所以排在糖果 / 方块之后。
+    // 放弃记账不走 autoRun 的 giveUpDay（那个写的是巴黎日期，塔要按周算），由 towerAutoTick 自己记。
+    if (towerOn && now >= autoReadyAt("tower")) {
+      if (save?.adv?.event?.raid) {
+        autoNote("tower", t("towerWaitingRaid"));
+      } else if (!towerTodoThisWeek(save)) {
+        const snap = towerSnapshot(save);
+        autoNote("tower", settings.towerSkipWeek === snap.week ? t("towerSkippedWeek")
+          : settings.towerLockedWeek === snap.week ? t("towerLocked")
+          : snap.running ? t("towerRunning")
+          : t("autoSkipTower"));
+      } else {
+        const done = await autoRun("tower", t("autoTower"), () => towerAutoTick(), { ok: 180_000, fail: 300_000 });
+        if (done) return true;
+      }
+    }
+    // ④ 地下：只在"有得收 / 有得派 / 该买槽位"时才切页面。
     // 页面结构变了 / 一直点不动时同样别死磕 —— 当天跳过。
     if (ugWork && settings.ugSkipDay !== ugParisDay() && now >= autoReadyAt("underground")) {
       if (ugWork.ready || ugWork.dispatch || ugWork.buy) {
@@ -9740,17 +10002,32 @@
     perf.dailyMs += performance.now() - startedAt;
   }
 
-  // ── 每周玩法：先只登记界面 ────────────────────────────────────────────
+  // ── 每周玩法 ────────────────────────────────────────────────────────
   // 真机 2026-12-09 用户给的三张活动卡：
-  //   ① 每周 · 对战塔（每周一换周，卡面写「N 天后进入新的一周」）
-  //   ② 世界首领 · 阿尔宙斯（每周六 07:00 换期，卡面写「下一期：星期六07:00」）
-  //   ③ 每周二 · 传说超级团体战（🔒 卡洛斯联盟通关后开放）
-  // 这一版**只做面板**：不自动进入、不配队、不点击。规则文案按卡面写死，
-  // 唯一从存档读的是第 ③ 项的解锁状态（`regionChampionDone`，和等级上限用的是同一个徽章判据）。
-  function weeklyRows(save) {
+  //   ① 每周 · 对战塔（每周一换周，卡面写「N 天后进入新的一周」）—— **已接入自动化**
+  //   ② 世界首领 · 阿尔宙斯（每周六 07:00 换期，卡面写「下一期：星期六07:00」）—— 只登记
+  //   ③ 每周二 · 传说超级团体战（🔒 卡洛斯联盟通关后开放）—— 只登记
+  // 塔的状态全部从存档 + 记账推出来（towerSnapshot），这里**不点任何东西**：
+  // 点不点由 manageDailyAuto 里的 towerAutoTick 决定。
+  function weeklyRows(save, now = Date.now()) {
     const kalosOpen = regionChampionDone(save, "kalos");
+    const snap = towerSnapshot(save, now);
+    let towerStatus = t("weeklyTowerReady");
+    let towerLocked = false;
+    if (settings.towerLockedWeek === snap.week) {
+      towerStatus = t("weeklyTowerLocked");
+      towerLocked = true;
+    } else if (settings.towerSkipWeek === snap.week) {
+      towerStatus = t("weeklyTowerSkipped");
+    } else if (snap.running) {
+      towerStatus = t("weeklyTowerRunning").replace("{n}", snap.floor);
+    } else if (snap.run) {
+      towerStatus = t("weeklyTowerReady");
+    } else if (snap.best) {
+      towerStatus = t("weeklyTowerBest").replace("{n}", snap.bestFloor);
+    }
     return [
-      { key: "tower", label: t("weeklyTower"), cycle: t("weeklyTowerCycle"), status: t("weeklyPending"), note: t("weeklyTowerNote") },
+      { key: "tower", label: t("weeklyTower"), cycle: t("weeklyTowerCycle"), status: towerStatus, note: t("weeklyTowerNote"), locked: towerLocked },
       { key: "worldboss", label: t("weeklyBoss"), cycle: t("weeklyBossCycle"), status: t("weeklyPending"), note: t("weeklyBossNote") },
       {
         key: "legendraid",
@@ -10027,6 +10304,9 @@
           </div>
           <div class="pca-card"><h4>${t("weeklyTitle")}</h4>
             <div class="pca-weekly" id="pca-weekly"></div>
+            <label class="pca-row"><input type="checkbox" data-setting="autoTower" ${settings.autoTower ? "checked" : ""}>${t("autoTowerOn")}</label>
+            <div class="pca-note" data-auto-hint="tower"></div>
+            <div class="pca-note">${t("autoTowerNote")}</div>
             <div class="pca-note">${t("weeklyNote")}</div>
           </div>
         </div>
@@ -10218,6 +10498,19 @@
         }
         // 清单行内的开关勾完要就地重算「未开启 / 待办」，否则文字还停在旧状态。
         if (DAILY_SETTING_KEYS.has(setting)) renderDailyList();
+        // 对战塔按**周**记账（不是巴黎日期），所以自己清：重新勾上 = 「本周再试一次」。
+        if (setting === "autoTower") {
+          if (event.target.checked) {
+            settings.towerSkipWeek = "";
+            settings.towerLockedWeek = "";
+            runtime.towerFails = 0;
+            runtime.towerResumes = 0;
+            runtime.towerBusyProbes = 0;
+            autoSetReady("tower", 0);
+            log("已清掉本周的「跳过」，稍后重新尝试");
+          }
+          renderWeekly();
+        }
         saveSettings();
       }
       const berry = event.target.dataset.berry;
@@ -11065,6 +11358,9 @@
     });
     statusNodes(panel, '[data-auto-hint="bloc"]').forEach((node) => {
       setText(node, settings.autoBloc ? (autoNoteOf("bloc") || autoSkipText || t("autoSkipBloc")) : "");
+    });
+    statusNodes(panel, '[data-auto-hint="tower"]').forEach((node) => {
+      setText(node, settings.autoTower ? (autoNoteOf("tower") || autoSkipText || t("autoSkipTower")) : "");
     });
     // 攻略阵容那一行：这一章按攻略要哪六只、缺哪几只。关掉的时候留空。
     statusNodes(panel, '[data-guide-hint="team"]').forEach((node) => {

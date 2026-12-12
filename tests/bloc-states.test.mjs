@@ -16,7 +16,7 @@ function block(startMarker, endMarker) {
 }
 
 const DAY = "2026-12-07";
-const SOURCE = block("  async function blocAutoTick() {", "  function ugBayNodes() {");
+const SOURCE = block("  async function blocAutoTick() {", "  // ── 对战塔（每周）");
 
 // 宝可方块只有三种按钮状态，而且互斥：
 //   今天已打 → 一个 .mp-go[disabled]，data-bb-go 和 data-bb-team 都不在

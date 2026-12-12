@@ -445,7 +445,7 @@ test("a missing button is only read as done when the game itself says so", () =>
 
   const bloc = template.slice(
     template.indexOf("  async function blocAutoTick("),
-    template.indexOf("  function ugBayNodes("),
+    template.indexOf("  // ── 对战塔（每周）"),
   );
   // 方块：还没队伍时只渲染 data-bb-team，压根没有 data-bb-go。
   // 先查 data-bb-go 再查 data-bb-team，两个都没有才说明是「明天再来」。

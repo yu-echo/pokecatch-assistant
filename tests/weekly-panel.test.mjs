@@ -19,21 +19,28 @@ function block(startMarker, endMarker) {
 //   每周 · 对战塔「4天11小时后进入新的一周」
 //   世界首领 · 阿尔宙斯「下一期：星期六07:00 · 2天4小时」
 //   每周二 · 传说超级团体战「🔒 在卡洛斯联盟获胜后，传说超级团体战就会开放。」
-// 这一版只登记界面，所以这里测的是「面板里有没有这三行、锁没锁对」，不是谁来点它。
+// 塔从 261209.16 起**已经接入自动化**（towerAutoTick），但面板这一层仍然只读存档：
+// 它不点任何东西，状态全靠 towerSnapshot 推出来。
 const CHAPTERS = [
   { index: 87, region: "kalos", steps: [{ kind: "gym", badge: "岩壁徽章" }] },
   { index: 91, region: "kalos", steps: [{ kind: "champion", badge: "卡洛斯冠军" }] },
   { index: 36, region: "unova", steps: [{ kind: "champion", badge: "合众冠军" }] },
 ];
 
-function weeklyApi({ chapters = CHAPTERS } = {}) {
+// 2026-12-14 是周一（UTC），用它当"本周"基准。
+const MONDAY = Date.UTC(2026, 11, 14, 12, 0, 0);
+const WEEK = "2026-12-14";
+
+function weeklyApi({ chapters = CHAPTERS, settings = {} } = {}) {
   return new Function(`
     const DATA = { chapters: arguments[0] };
+    const settings = arguments[1];
     const t = (key) => key;
     ${block("  function regionChampionDone(save, region) {", "  function currentRegion(save) {")}
-    ${block("  function weeklyRows(save) {", "  function renderWeekly() {")}
-    return { weeklyRows, regionChampionDone };
-  `)(chapters);
+    ${block("  // ── 对战塔：按周记账的纯函数", "  function dailyLabelOf(key) {")}
+    ${block("  function weeklyRows(save", "  function renderWeekly() {")}
+    return { weeklyRows, regionChampionDone, towerSnapshot, towerWeekKey, towerTodoThisWeek, settings };
+  `)(chapters, settings);
 }
 
 test("the weekly card lists the three activities the game shows", () => {
@@ -42,8 +49,10 @@ test("the weekly card lists the three activities the game shows", () => {
   assert.deepEqual(rows.map((row) => row.key), ["tower", "worldboss", "legendraid"]);
   assert.deepEqual(rows.map((row) => row.label), ["weeklyTower", "weeklyBoss", "weeklyLegend"]);
   assert.deepEqual(rows.map((row) => row.cycle), ["weeklyTowerCycle", "weeklyBossCycle", "weeklyLegendCycle"]);
-  // 前两项一律「待接入」—— 这一版故意不给它们任何状态推断。
-  assert.equal(rows[0].status, "weeklyPending");
+  // 塔已经接入了：没成绩、没在跑、没记账 → 「本周可开跑」。
+  assert.equal(rows[0].status, "weeklyTowerReady");
+  assert.equal(rows[0].locked, false);
+  // 世界首领仍然只是登记。
   assert.equal(rows[1].status, "weeklyPending");
 });
 
@@ -56,6 +65,56 @@ test("the legendary super raid is shown as locked until the Kalos champion badge
   const open = api.weeklyRows({ adv: { badges: ["岩壁徽章", "卡洛斯冠军"] } });
   assert.equal(open[2].locked, false);
   assert.equal(open[2].status, "weeklyLegendOpen");
+});
+
+test("the tower row reports the real weekly state read from the save", () => {
+  const api = weeklyApi();
+  const row = (save, settings = {}) => weeklyApi({ settings }).weeklyRows(save, MONDAY)[0];
+
+  // 本周还没有任何成绩：可以开跑。
+  assert.equal(row({ adv: {} }).status, "weeklyTowerReady");
+
+  // 本周有成绩、run 已经结束 → 报本周最高层。
+  assert.equal(row({ adv: {}, tower: { best: { week: WEEK, floor: 37, ms: 1 } } }).status, "weeklyTowerBest");
+
+  // 上周的成绩不算数（游戏 `best()` 只认本周）。
+  assert.equal(row({ adv: {}, tower: { best: { week: "2026-12-07", floor: 99, ms: 1 } } }).status, "weeklyTowerReady");
+
+  // 塔正在冒险页里跑（adv.tower 没有 kind）→ 报进行中 + 当前层。
+  const running = row({ adv: { tower: { back: 12 } }, tower: { run: { week: WEEK, floor: 41 } } });
+  assert.equal(running.status, "weeklyTowerRunning");
+
+  // 糖果工厂也写 adv.tower，但它带 kind:"candy"，不能被当成塔在跑。
+  assert.equal(row({ adv: { tower: { back: 12, kind: "candy" } }, tower: {} }).status, "weeklyTowerReady");
+
+  // 记账：本周跳过 / 本周判定未解锁。
+  assert.equal(row({ adv: {} }, { towerSkipWeek: WEEK }).status, "weeklyTowerSkipped");
+  const lockedRow = row({ adv: {} }, { towerLockedWeek: WEEK });
+  assert.equal(lockedRow.status, "weeklyTowerLocked");
+  assert.equal(lockedRow.locked, true);
+});
+
+test("the tower week starts on UTC Monday, exactly like the game's weekKey", () => {
+  const api = weeklyApi();
+  // 2026-12-14 是周一。一周 = 周一 00:00 UTC 到周日 23:59:59。
+  assert.equal(api.towerWeekKey(Date.UTC(2026, 11, 14, 0, 0, 0)), "2026-12-14");
+  assert.equal(api.towerWeekKey(Date.UTC(2026, 11, 20, 23, 59, 59)), "2026-12-14", "周日晚上还属于这一周");
+  assert.equal(api.towerWeekKey(Date.UTC(2026, 11, 13, 23, 59, 59)), "2026-12-07", "上一个周日属于上一周");
+  assert.equal(api.towerWeekKey(Date.UTC(2026, 11, 21, 0, 0, 0)), "2026-12-21", "周一 00:00 准时换周");
+  // 跨年：2027-01-01 是周五，往回退四天到 2026-12-28 周一。
+  assert.equal(api.towerWeekKey(Date.UTC(2027, 0, 1, 12, 0, 0)), "2026-12-28");
+});
+
+test("a week that already has a result is not worth another run", () => {
+  const api = weeklyApi({ settings: { autoTower: true } });
+  const todo = (save) => api.towerTodoThisWeek(save, MONDAY);
+  // 只有「首次过层」发奖励（cleared() 里 floor > best.floor 才发），所以有成绩就别重爬。
+  assert.equal(todo({ adv: {} }), true, "nothing done yet → run it");
+  assert.equal(todo({ adv: {}, tower: { best: { week: WEEK, floor: 20 } } }), false, "already has a result");
+  assert.equal(todo({ adv: {}, tower: { best: { week: "2026-12-07", floor: 20 } } }), true, "last week's result does not count");
+  assert.equal(todo({ adv: { tower: { back: 3 } }, tower: { run: { week: WEEK, floor: 5 } } }), false, "already running");
+  assert.equal(todo({ adv: { tower: { back: 3, kind: "candy" } } }), true, "a candy run is not a tower run");
+  assert.equal(todo({ adv: {}, tower: { run: { week: WEEK, floor: 5 } } }), true, "a paused run can be resumed");
 });
 
 test("only a champion step badge counts as finishing that league", () => {
@@ -78,8 +137,8 @@ test("the events tab really renders the weekly card, and re-renders it", () => {
   assert.ok(weekly.includes("escapeHtml(row.label)"), "名字要转义");
 });
 
-test("this pass is UI only — nothing in it clicks, navigates or fights", () => {
-  const rows = block("  function weeklyRows(save) {", "  function renderWeekly() {");
+test("the weekly panel itself never clicks — only towerAutoTick does", () => {
+  const rows = block("  function weeklyRows(save", "  function renderWeekly() {");
   const render = block("  function renderWeekly() {", "  function renderPanel(");
   for (const forbidden of ["pacedClick(", "openGameScreen(", "dispatchEvent(", "exclusive(", "notifyUser(", "saveSettings("]) {
     assert.ok(!rows.includes(forbidden), `weeklyRows must not ${forbidden}`);
@@ -88,7 +147,9 @@ test("this pass is UI only — nothing in it clicks, navigates or fights", () =>
 });
 
 test("the two languages have every weekly label", () => {
-  for (const key of ["weeklyTitle", "weeklyTower", "weeklyTowerCycle", "weeklyTowerNote", "weeklyBoss", "weeklyBossCycle", "weeklyBossNote", "weeklyLegend", "weeklyLegendCycle", "weeklyLegendLocked", "weeklyLegendOpen", "weeklyPending", "weeklyNote"]) {
+  for (const key of ["weeklyTitle", "weeklyTower", "weeklyTowerCycle", "weeklyTowerNote", "weeklyBoss", "weeklyBossCycle", "weeklyBossNote", "weeklyLegend", "weeklyLegendCycle", "weeklyLegendLocked", "weeklyLegendOpen", "weeklyPending", "weeklyNote",
+    "weeklyTowerLocked", "weeklyTowerReady", "weeklyTowerRunning", "weeklyTowerBest", "weeklyTowerSkipped",
+    "autoTower", "autoTowerOn", "autoTowerNote", "autoSkipTower", "towerLocked", "towerWaitingRaid", "towerRunning", "towerBusy", "towerGaveUpWeek", "towerSkippedWeek", "towerShopTab"]) {
     const hits = template.split(`${key}:`).length - 1;
     assert.ok(hits >= 2, `${key} needs a zh and an en string`);
   }

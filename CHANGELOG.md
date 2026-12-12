@@ -1,5 +1,43 @@
 # Changelog
 
+## 261209.16 — 2026-12-12
+
+### 新增：对战塔自动化（每周）
+
+面板「活动 → 每周玩法」里的对战塔从「待接入」变成真实状态，并多了一个开关。
+
+| 事实 | 来源（游戏包 `app.95e43dca13`） | 助手怎么做 |
+| --- | --- | --- |
+| 塔**没有选队按钮** | `newRun()` 自己从 `[...allMons(), ...underMons()]` 按种族值总和从强到弱排，每物种只上一次、中途不回复，差 `MARGIN`(10) 级以上的休息 | 只点游戏自己的 `[data-tw-go]`，不碰队伍面板 |
+| 一周以 **UTC 周一** 为起点 | `weekKey()`：`new Date(Date.UTC(y, m, d - (getUTCDay()+6)%7)).toISOString().slice(0,10)` | `towerWeekKey()` 照抄同一套算法，记账按周不按天 |
+| 跨周自动作废 | `run()` 里 `run.week !== weekKey() && (save.tower.run = null)`；`best()` 只认本周 | `towerSnapshot()` 只取本周的 `run` / `best` |
+| 只有**首次过层**发奖励 | `cleared()` 里 `floor > best.floor ? K(floor) : 0` | 本周已有成绩且没有进行中的 run → 直接收工，不再从第 1 层重爬 |
+| 解锁条件 | `unlocked() = regionDone("hoenn") \|\| ignoreLock()`；首页卡片也只在这个条件为真时渲染 | 用 `gotoRaidPage(..., { optional: true })` 探卡片，没有就记 `towerLockedWeek`，本周不再试 |
+| 三态按钮互斥 | 正在跑 → `[data-tw-follow]`+`[data-tw-quit]`；中途停下 → `[data-tw-go]`+`[data-tw-quit]`；没开跑 → 只有 `[data-tw-go]` | `towerPageState()` 靠按钮组合认，不看文案（中/法/英三套都会变） |
+| 停在「商店」页签时三种按钮都不渲染 | 页签是 `[data-tw-tab="tower"]` / `[data-tw-tab="shop"]` | 认出 `shop` 就先点回「塔」页签再认一次 |
+| `[data-tw-quit]` 的回调是 `leaveTower()` + 重开一趟 | 会把这一趟的层数白扔掉 | **永远不点**，只在 `querySelector` 里用来认状态 |
+| `[data-tw-go]` 被禁用 | `fe() = !!Cloud?.hold`，或 PC 里没有可出战的宝可梦 | 认成 `busy`：只等，不算「没认出状态」；连续 5 次才放弃本周 |
+| 开塔会 `Raids.clear()` | 和每日团体战抢同一块冒险屏 | 团体战在跑时让路；塔排在糖果 / 方块之后 |
+
+放弃记账不走 `autoRun` 的 `giveUpDay`（那个写的是巴黎日期），由 `towerAutoTick` 自己按周记：
+连续 3 次认不出页面、或「继续」点了 8 次还在原地，就写 `towerSkipWeek` 并弹一次通知。
+在面板上重新勾选开关会清掉本周的「跳过 / 未解锁」记账。
+
+### 顺带
+
+- 游戏今天又换包（`4a1547283b` → `95e43dca13`），数据逐字段无差异，只追 build 号；`dist` 已用新包重建。
+- 每周卡片的对战塔一行现在报真实状态：未解锁 / 本周可开跑 / 进行中 · 第 N 层 / 本周最高 N 层 / 本周已跳过。
+
+### 测试
+
+新增 `tests/tower-auto.test.mjs` 14 条：开跑只点一次且不配队、暂停的 run 走「继续」、
+正在跑时不碰页面、糖果的 `adv.tower`（带 `kind:"candy"`）不会被当成塔、
+本周有成绩不再重爬、上周成绩不算数、未解锁只记一次、按钮禁用只等不记失败、
+禁用太久才放弃、商店页签先切回、认不出三次放弃、「继续」点太多次放弃、
+调度顺序在糖果 / 方块之后且团体战在跑时让路、面板开关与重勾清账。
+`tests/weekly-panel.test.mjs` 改成断言真实状态，并补了周键算法（UTC 周一、跨年）与
+「本周有成绩就不值得再跑」两条。全量 451 条通过。
+
 ## 261209.15 — 2026-12-11
 
 ### 修复
