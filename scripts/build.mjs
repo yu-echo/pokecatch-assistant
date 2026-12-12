@@ -202,6 +202,194 @@ if (!Number.isFinite(shinyStatBonus) || !undergroundStats) throw new Error("stat
 const kalos = evaluateLiteral(extractLiteralEndingAtPattern(/\.KALOS=\{/, "{", "}"));
 const forms = extractFormsList(kalos, pokedex);
 
+// ── 地下升星 / 宝石（a.Underground）────────────────────────────────────
+// 宝石 key 形如 `"{属性}:{档位}"`，档位 0..4（4 = 蛋白石，只给 supreme mega 升星用）。
+//   `gemKey(id)`  = 主属性 + ":" + ht(id)，`ht` 把 tierIndex 5 压成 4、其余夹到 0..3
+//   `rankKeys(id)`= 该宝可梦全部属性各一个 key（双属性就有两条路）
+//   `fuseTo(key)` = 下一档，且 `档位+1 <= GEM_FUSE_TOP(2)` —— 传说宝石合不出来，最高合到稀有
+//   `fuseCost`    = 传说档 5 换 1，其余 3 换 1
+//   `rankOf(mon)` = { next, need, have, why, key, kinds }；why 依次是
+//                   「满档」/「不在盒子里」/「没到 100 级」/「宝石不够」/ null
+//   `rankUp`      = 扣宝石 → `Object.assign(mon, { rank: next, level: 5, xp: 0 })`，等级回 5 级
+// tierIndex 是 Game 的 `wt()`：捕获率 + 栖息地占比 + 家族种族值 + TIER_MIN + mega 形态加成，
+// mega 的 base 是传说/幻兽 → 5（supreme），普通 base → max(pt(mega), min(3, tierIndex(base)))。
+const gemPrice = evaluateLiteral(extractLiteral("GEM_PRICE:[", "[", "]"));
+const gemFuse = Number(bundle.match(/GEM_FUSE:(\d+)/)?.[1]);
+const gemFuseMega = Number(bundle.match(/GEM_FUSE_MEGA:(\d+)/)?.[1]);
+const gemFuseTop = Number(bundle.match(/GEM_FUSE_TOP:(\d+)/)?.[1]);
+const tierMin = evaluateLiteral(extractLiteral("TIER_MIN:{", "{", "}"));
+const tierList = evaluateLiteral(extractLiteral("TIERS:[", "[", "]"));
+if (![gemFuse, gemFuseMega, gemFuseTop].every(Number.isFinite)) throw new Error("gem fuse constants not found");
+
+// 游戏里的 `r`（DEX）= POKEDEX ∪ FORMS，tierIndex 全靠它。形态条目没有 captureRate / baby。
+const baseOfForm = new Map(forms.map((form) => [form.id, form.base]));
+const baseOfId = (id) => baseOfForm.get(id) ?? id;
+const fullDex = new Map();
+for (const pokemon of pokedex) {
+  fullDex.set(pokemon.id, {
+    types: pokemon.types,
+    stats: pokemon.stats,
+    captureRate: pokemon.captureRate,
+    legendary: !!pokemon.legendary,
+    mythical: !!pokemon.mythical,
+    baby: !!pokemon.baby,
+    mega: false,
+    unique: !!pokemon.unique,
+  });
+}
+for (const form of forms) {
+  const base = fullDex.get(form.base);
+  if (!base) continue;
+  fullDex.set(form.id, {
+    types: form.types || base.types,
+    stats: form.stats || base.stats,
+    captureRate: form.captureRate ?? base.captureRate,
+    legendary: !!form.legendary,
+    mythical: !!form.mythical,
+    baby: false,
+    mega: !!form.mega,
+    unique: !!form.unique,
+  });
+}
+// `ga(f)` = 进化前（from 不能是 baby）；`Xe` 是 {to: {from}} 形状
+const prevoOf = new Map();
+for (const [from, list] of Object.entries(evolutions)) {
+  for (const entry of list) {
+    if (entry?.to != null) prevoOf.set(Number(entry.to), Number(from));
+  }
+}
+const ga = (id) => {
+  const from = prevoOf.get(id);
+  return from != null && fullDex.has(from) && !fullDex.get(from).baby ? from : null;
+};
+const statsTotal = (id) => {
+  const stats = fullDex.get(id)?.stats;
+  return stats ? Object.values(stats).reduce((sum, value) => sum + Number(value || 0), 0) : 0;
+};
+// `da(f)` = 家族（从根往下，跳过传说 / 幻兽 / mega）
+const familyChildren = (() => {
+  const map = new Map();
+  for (const id of fullDex.keys()) {
+    const from = ga(id);
+    if (from == null) continue;
+    if (!map.has(from)) map.set(from, []);
+    map.get(from).push(id);
+  }
+  return map;
+})();
+const familyOf = (id) => {
+  let root = id;
+  for (let cur = ga(id); cur != null; cur = ga(cur)) root = cur;
+  const out = [];
+  const walk = (cur) => {
+    out.push(cur);
+    for (const next of familyChildren.get(cur) || []) {
+      const entry = fullDex.get(next);
+      if (entry && !entry.legendary && !entry.mythical && !entry.mega) walk(next);
+    }
+  };
+  walk(root);
+  return out;
+};
+// `at(f)` = 该宝可梦在所有栖息地变体里出现占比的最大值（按 base 归一）
+const habitatShare = (() => {
+  const map = new Map();
+  for (const zone of Object.values(habitats)) {
+    const base = zone?.base || {};
+    const variants = [["base", base], ...Object.entries(zone)
+      .filter(([key]) => key !== "base" && key !== "lv" && !key.startsWith("quest:"))
+      .map(([key, value]) => [key, { ...base, ...value }])];
+    for (const [, table] of variants) {
+      let total = 0;
+      for (const weight of Object.values(table)) total += Number(weight) || 0;
+      if (!(total > 0)) continue;
+      for (const [rawId, weight] of Object.entries(table)) {
+        if (!(weight > 0)) continue;
+        const id = baseOfId(Number(rawId));
+        const share = (100 * weight) / total;
+        if (share > (map.get(id) || 0)) map.set(id, share);
+      }
+    }
+  }
+  return map;
+})();
+// `pt(stats)`：mega 形态种族值总和 >= 600 记 2 档，否则 1 档；`mt(base)` 取该 base 所有 mega 的最大值
+const megaRankOfBase = (() => {
+  const map = new Map();
+  for (const [id, entry] of fullDex) {
+    if (!entry.mega) continue;
+    const base = baseOfId(id);
+    const baseEntry = fullDex.get(base);
+    if (baseEntry == null || baseEntry.legendary || baseEntry.mythical) continue;
+    const rank = statsTotal(id) >= 600 ? 2 : 1;
+    map.set(base, Math.max(map.get(base) || 0, rank));
+  }
+  return map;
+})();
+const tierCache = new Map();
+const tierIndexOf = (id) => {
+  if (tierCache.has(id)) return tierCache.get(id);
+  const entry = fullDex.get(id);
+  if (!entry) return 0;
+  const base = baseOfForm.get(id);
+  let tier;
+  if (base != null && base !== id && !entry.mega && fullDex.has(base)) {
+    tier = tierIndexOf(base);
+  } else if (entry.unique) {
+    tier = 4;
+  } else if (entry.mega) {
+    const megaBase = base ?? null;
+    const baseEntry = megaBase != null ? fullDex.get(megaBase) : null;
+    tier = baseEntry && !baseEntry.legendary && !baseEntry.mythical
+      ? Math.max(statsTotal(id) >= 600 ? 2 : 1, Math.min(3, tierIndexOf(megaBase)))
+      : 5;
+  } else if (entry.legendary || entry.mythical) {
+    tier = 3;
+  } else {
+    tier = entry.captureRate <= 45 ? 2 : entry.captureRate <= 120 ? 1 : 0;
+    if (entry.baby) {
+      const targets = (evolutions[id] || []).map((evo) => evo.to).filter((to) => fullDex.has(to));
+      if (targets.length) tier = Math.min(tier, ...targets.map(tierIndexOf));
+    }
+    if (!entry.baby) {
+      let share = habitatShare.get(id) || 0;
+      for (let cur = ga(id); cur != null; cur = ga(cur)) share = Math.max(share, habitatShare.get(cur) || 0);
+      const shareRank = share >= 15 ? 0 : share >= 5 ? 1 : 2;
+      const familyMax = Math.max(...familyOf(id).map((member) => statsTotal(member)));
+      const familyTotal = Math.max(statsTotal(id), familyMax - 100);
+      const totalRank = familyTotal >= 500 ? 2 : familyTotal >= 400 ? 1 : 0;
+      tier = shareRank + totalRank >= 3 ? 2 : shareRank + totalRank === 2 ? 1 : 0;
+      const prev = ga(id);
+      if (prev != null) tier = Math.max(tier, 1, Math.min(2, tierIndexOf(prev)));
+      tier = Math.max(tier, tierMin[id] ?? 0, megaRankOfBase.get(id) || 0);
+    }
+  }
+  tierCache.set(id, tier);
+  return tier;
+};
+const isSupremeId = (id) => !!fullDex.get(id)?.mega && tierIndexOf(id) === 5;
+// 宝石 key：档位 5（supreme）压成 4（蛋白石），其余夹到 0..3
+const gemTierOfId = (id) => {
+  const tier = tierIndexOf(id);
+  return tier === 5 ? 4 : Math.max(0, Math.min(3, tier));
+};
+const gemKeysOfId = (id) => {
+  const types = fullDex.get(id)?.types || [];
+  return [...new Set(types.map((type) => `${type}:${gemTierOfId(id)}`))];
+};
+const gemTiers = {};
+const gemKeys = {};
+for (const id of fullDex.keys()) {
+  gemTiers[id] = tierIndexOf(id);
+  const keys = gemKeysOfId(id);
+  if (keys.length) gemKeys[id] = keys;
+}
+// 蛋白石只给 supreme mega 升星：KALOS.megas 里 tierIndex === 5 的那些（base 是传说 / 幻兽）
+const supremeIds = (kalos.megas || [])
+  .map((mega) => mega.id)
+  .filter((id) => fullDex.has(id) && isSupremeId(id))
+  .sort((a, b) => a - b);
+
 // ── 超级进化（a.Mega）──────────────────────────────────────────────────
 // 42 颗石头 + 8 个没有石头的传说 mega。存档形状：
 //   save.mega = { g:{key:[ready,used]}, s:{key:[ready,used]}, n, q, qb, au:[n,n], lab, r0, spot, wait:{key:shiny} }
@@ -260,6 +448,57 @@ for (const [label, value] of [
   if (!Number.isFinite(value)) throw new Error(`mega constant not found: ${label}`);
 }
 const megaGemIds = new Set(megaGems.map((gem) => gem.mega));
+
+// ── 游戏城（老虎机 / 弹珠台 / 推币机）─────────────────────────────────
+// 三台机器共用一份 4 档神秘道具权重表 `Ee`（老虎机 `Ma()` 和弹珠台赔率页都读它）。
+// 老虎机：3 条 20 格 reel、5 条赔付线、每局 5 条线全打；3 连同符号按 `pay × 倍率` 赔，
+//   **线头两个树莓果**赔 2×、**线头两个 Kokiyas**赔 1×（`A=2` / `me=1`）。
+//   倍率 6 档 `W=[1,5,10,50,100,250]`，`ee` 是倍率→系数，`B` 是倍率→奖池。
+// 推币机：一枚硬币 10 jetons；天空每 100 枚掉一个物品，槽位 `[[.3,0],[.4,1],[.5,0],[.6,1],[.7,0]]`，
+//   槽 2 = mega 石头；`kinds` = 宝石 55% / 石头 30% / 进化道具 15%，宝石 4 档权重 `GEM_TIERS`。
+const casinoSymbols = evaluateLiteral(extractLiteralFromPattern(/=\{seven:\{pay:\d+,html:/, "{", "}"));
+const casinoReels = evaluateLiteral(extractLiteralFromPattern(/=\["seven berry psy koki pika bar magneti berry/, "[", "]"))
+  .map((row) => String(row).split(" ").filter(Boolean));
+const casinoLines = evaluateLiteral(extractLiteralFromPattern(/=\[\{id:1,rows:\[1,1,1\]\}/, "[", "]"));
+const casinoLineMult = evaluateLiteral(extractLiteralFromPattern(/=\{1:1,2:3,3:5\}/, "{", "}"));
+const casinoMults = evaluateLiteral(extractLiteralFromPattern(/=\[1,5,10,50,100,250\]/, "[", "]"));
+const casinoMultCoef = evaluateLiteral(extractLiteralFromPattern(/=\{1:1,5:1\.5,10:2,50:3,100:4,250:5\}/, "{", "}"));
+const casinoJackpot = evaluateLiteral(extractLiteralFromPattern(/=\{1:5,5:25,10:50,50:250,100:500\}/, "{", "}"));
+const casinoMystery = evaluateLiteral(extractLiteralFromPattern(/=\[\[\["exp-candy-s"/, "[", "]"));
+const casinoMilestones = evaluateLiteral(extractLiteralFromPattern(/=\[\{at:25e3,id:137\}/, "[", "]"));
+const casinoTwoBerry = Number(bundle.match(/,A=(\d+),me=(\d+),re=\[/)?.[1]);
+const casinoTwoKoki = Number(bundle.match(/,A=(\d+),me=(\d+),re=\[/)?.[2]);
+const casinoBet = Number(bundle.match(/\?\.bet\|\|(\d+)/)?.[1]);
+const casinoSpinMs = Number(bundle.match(/,he=re\[0\]\.length,ne=(\d+),/)?.[1]);
+const casinos = evaluateLiteral(extractLiteral("CASINOS:[", "[", "]"));
+const pusherDef = evaluateLiteral(extractLiteralFromPattern(/=\{W:\d+,D:\d+,R:\d+,PMIN:\d+,PMAX:\d+/, "{", "}"));
+if (!casinoSymbols.seven || !casinoReels.length || !casinoLines.length || !casinoMults.length
+  || !casinoMystery.length || !casinoMilestones.length || !casinos.length || !pusherDef.SKY) {
+  throw new Error("casino data not found");
+}
+for (const [label, value] of [["twoBerry", casinoTwoBerry], ["twoKoki", casinoTwoKoki], ["bet", casinoBet], ["spinMs", casinoSpinMs]]) {
+  if (!Number.isFinite(value)) throw new Error(`casino constant not found: ${label}`);
+}
+if (casinoReels.some((row) => row.length !== casinoReels[0].length)) throw new Error("casino reels have different lengths");
+
+// ── 宝可方块（a.TASTES）───────────────────────────────────────────────
+// `mon.taste = { h, up:{stat:level}, sw:{}, n }`：`h` 是讨厌的口味，`up` 是各能力已提升的等级。
+//   `eff(level)`  = CAP * ((1-LIN) * (1-(1-o)^2) + LIN*o)，o = level / MAX
+//   `mult(stat)`  = 1 + eff(up[stat]) - (stat === h ? DIS0 : 0)
+//   `feed(taste, stat)`：喂一个该口味的方块；`RAISED` 只能同时养 2 项，超了会顶掉最低的那项
+//   `draw(taste, rand)`：神秘糖果重抽口味 —— 随机源是 `zo("taste", uid:td, n)`，
+//                        `td` 是已喂次数，所以**下一次抽到什么可以精确复算**
+const tastesConfig = evaluateLiteral(extractLiteral("TASTES:{", "{", "}"));
+const tasteOrder = evaluateLiteral(extractLiteralFromPattern(/r=\["atk","def","spa","spd","spe"\],/, "[", "]"));
+const tasteNatures = evaluateLiteral(extractLiteralFromPattern(/=\{atk:\{def:"Solo"/, "{", "}"));
+const tasteShopPrice = Number(bundle.match(/"taste-"\+t,price:(\d+)/)?.[1]);
+const tasteShopRegion = bundle.match(/"taste-"\+t,price:\d+,region:"([a-z]+)"/)?.[1];
+const mysteryCandyPrice = Number(bundle.match(/\{id:"mystery-candy",price:(\d+)/)?.[1]);
+const mysteryCandyLeague = bundle.match(/\{id:"mystery-candy",price:\d+,region:"[a-z]+",league:"([a-z]+)"/)?.[1];
+const tasteItems = Object.fromEntries(tasteOrder.map((stat) => [stat, `taste-${tastesConfig.FLAVORS[stat]}`]));
+if (!tastesConfig.FLAVORS || tasteOrder.length !== 5 || !tasteNatures.atk) throw new Error("tastes data not found");
+if (!Number.isFinite(tasteShopPrice) || !Number.isFinite(mysteryCandyPrice)) throw new Error("taste shop prices not found");
+
 // 神兽区数组（SPECIAL ZONES）里引用了几个外壳变量：三兽 / 三鸟 / 蛋门 / 门条件辅助函数。
 // 2026-12-08 的包又多了一个 `{kind:"eggs",key:"legend:716",badge:"Maître Kalos",need:50}`
 // （卡洛斯的那道蛋门），并且辅助函数声明顺序也变了 —— 原来那条「三兽,三鸟,某个对象,门函数」
@@ -860,6 +1099,63 @@ const gameData = {
     shinyFirst: megaShinyFirst,
     // 蛋白石：地下第 5 档宝石（key 形如 "{type}:4"），只给 supreme mega 升星用
     opalTier: 4,
+  },
+  rank: {
+    max: Number(undergroundStats[1]),
+    maxLevel: 100,
+    tiers: tierList.map((tier) => ({ key: tier.key, label: tier.label, color: tier.color })),
+    // 宝石档位名（法文模板 `Gemme {type} commune` … `suprême`）
+    gemNames: ["commune", "peu commune", "rare", "légendaire", "suprême"],
+    price: gemPrice,
+    fuse: { cost: gemFuse, costMega: gemFuseMega, top: gemFuseTop },
+    // 每个物种的 tierIndex（0..5，5 = supreme）和它能用的宝石 key
+    tiers: gemTiers,
+    keys: gemKeys,
+    // 蛋白石只给这些（base 是传说 / 幻兽的 mega 形态）
+    supreme: supremeIds,
+  },
+  casino: {
+    symbols: Object.fromEntries(Object.entries(casinoSymbols).map(([key, value]) => [key, {
+      pay: value.pay,
+      ...(value.mon ? { mon: value.mon } : {}),
+      ...(value.item ? { item: value.item } : {}),
+    }])),
+    reels: casinoReels,
+    lines: casinoLines,
+    lineMult: casinoLineMult,
+    mults: casinoMults,
+    multCoef: casinoMultCoef,
+    jackpot: casinoJackpot,
+    // 老虎机 + 弹珠台共用的 4 档神秘道具权重
+    mystery: casinoMystery,
+    milestones: casinoMilestones,
+    twoBerry: casinoTwoBerry,
+    twoKoki: casinoTwoKoki,
+    bet: casinoBet,
+    spinMs: casinoSpinMs,
+    // 各城市的老虎机（bet + 可兑换的宝可梦）
+    houses: casinos.map((house) => ({
+      name: house.name,
+      city: house.city,
+      regions: house.regions,
+      after: house.after || null,
+      bet: house.bet,
+      prizes: (house.prizes || []).map((prize) => ({ id: prize.id, level: prize.level, price: prize.price })),
+    })),
+    pusher: {
+      coin: pusherDef.COIN,
+      sky: pusherDef.SKY,
+      gemTiers: pusherDef.GEM_TIERS,
+      gemTypes: pusherDef.GEM_TYPES,
+      bins: pusherDef.BINS,
+    },
+  },
+  tastes: {
+    config: tastesConfig,
+    order: tasteOrder,
+    items: tasteItems,
+    natures: tasteNatures,
+    shop: { price: tasteShopPrice, region: tasteShopRegion, mysteryPrice: mysteryCandyPrice, mysteryLeague: mysteryCandyLeague },
   },
 };
 

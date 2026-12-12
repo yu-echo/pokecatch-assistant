@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261212.3
+// @version      261212.4
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261212.3";
+  const VERSION = "261212.4";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -276,6 +276,33 @@
       megaNoOpal: "一颗蛋白石都没有。",
       megaLegendTitle: "没有石头的 mega",
       megaLegendNote: "这几只是 mega 形态，但游戏里没有对应石头 —— 别去白找。",
+      // 升星宝石缺口（只读）
+      rankTitle: "升星 · 宝石缺口",
+      rankNote: "只读：助手不替你升星、不动宝石。升到第 N 星要 N 颗，升满 ★5 共 15 颗；同属性 3 换 1 往上一档，最多合到稀有（传说宝石合不出来）。低阶宝石只折「低阶目标用剩的」。",
+      rankLevelNote: "升星要求：个体直接在盒子里 + 等级 100。升星后等级回 5 级。升过星就 mega 不了。",
+      rankTarget: "目标星级",
+      rankShowAll: "显示全部个体（默认只看闪光和神兽）",
+      rankStockTitle: "宝石库存",
+      rankStockNote: "存档里现有的全部宝石，按档位从高到低。",
+      rankNoGems: "一颗宝石都没有。",
+      rankEmpty: "没有符合条件的个体（默认只看闪光和神兽，可以勾上「显示全部」）。",
+      rankNoSave: "读不到存档。",
+      // 游戏城 + 宝可方块（只读）
+      casinoTab: "游戏城",
+      casinoSlotsTitle: "老虎机 · 赔率",
+      casinoSlotsNote: "只读：助手不替你投币。底注 {bet}，3 条 reel 各 {size} 格、5 条线全打；三连同符号按赔率 × 倍率算，线头两个树莓果赔 {twoBerry}×、线头两个瓦斯弹赔 {twoKoki}×。",
+      casinoLinesNote: "赔付线 {lines}。按 reel 表均匀分布估算，一局至少出一条三连的概率约 {total}%（量级参考，游戏实际停止逻辑未公开）。",
+      casinoMultTitle: "倍率档位（6 档）",
+      casinoMysteryTitle: "神秘道具 · 4 档权重",
+      casinoMysteryNote: "老虎机和弹珠台共用这一份权重表，百分比是档内占比。",
+      casinoPusherTitle: "推币机",
+      casinoPusherNote: "一枚硬币 {coin} jetons；天空每 {every} 枚掉一个物品，槽位 {mega} 是 mega 石头。",
+      casinoHousesTitle: "各城老虎机与兑换",
+      casinoHousesNote: "括号里是兑换要花的 jetons。",
+      tasteTitle: "宝可方块",
+      tasteNote: "只读：助手不替你喂方块。每项最多 {max} 级、同时只能养 {raised} 项（超了会顶掉最低的那项），总加成上限 {cap}%。倍率直接乘进种族值。",
+      tasteShopNote: "普通方块 {price} ₽、神秘糖果 {mystery} ₽，都要合众解锁。",
+      tasteEmpty: "还没有喂过方块的宝可梦。",
       selectCollection: "选择收集任务", dexCollection: "普通图鉴收集", roamOnly: "神兽收集", combined: "普通 + 神兽协同",
       collectionNote: "三个入口互相独立：神兽收集只处理神兽。协同模式优先追踪已出现的徘徊神兽，再按手填顺序或固定地点收集。",
       ordinaryTargets: "普通野外目标", region: "地区", currentRegion: "当前地区", allRegions: "所有已解锁地区", customRegions: "自定义地区",
@@ -467,6 +494,33 @@
       megaNoOpal: "No opals at all.",
       megaLegendTitle: "Megas without a gem",
       megaLegendNote: "These have a mega form but the game ships no gem for it — don't go looking.",
+      // Rank-up gem gap (read-only)
+      rankTitle: "Rank-up · gem gap",
+      rankNote: "Read-only: the assistant never ranks up or touches gems. Rank N costs N gems, a full ★5 costs 15; same-type gems fuse 3:1 up one tier, up to Rare (legendary gems cannot be fused). Lower-tier gems only count what lower-tier targets left over.",
+      rankLevelNote: "Requirements: the Pokémon must sit in the PC box at level 100. Ranking up resets it to level 5, and a ranked Pokémon cannot mega evolve.",
+      rankTarget: "Target rank",
+      rankShowAll: "Show every Pokémon (defaults to Shiny and legendaries only)",
+      rankStockTitle: "Gem stock",
+      rankStockNote: "Every gem in the save, highest tier first.",
+      rankNoGems: "No gems at all.",
+      rankEmpty: "No matching Pokémon (only Shiny and legendaries are shown by default — tick \"Show every Pokémon\").",
+      rankNoSave: "Save not readable.",
+      // Casino + Pokéblocks (read-only)
+      casinoTab: "Casino",
+      casinoSlotsTitle: "Slots · paytable",
+      casinoSlotsNote: "Read-only: the assistant never inserts a coin. Base bet {bet}, 3 reels of {size} stops, all 5 lines play every spin; three matching symbols pay pay × multiplier, two Razz Berries at the start of a line pay {twoBerry}× and two Koffing pay {twoKoki}×.",
+      casinoLinesNote: "Paylines {lines}. Assuming a uniform stop over the reel strips, one spin hits at least one triple about {total}% of the time (order of magnitude only — the real stop logic is not public).",
+      casinoMultTitle: "Multiplier tiers (6)",
+      casinoMysteryTitle: "Mystery items · 4 weight tiers",
+      casinoMysteryNote: "Slots and pachinko share this table; percentages are within-tier shares.",
+      casinoPusherTitle: "Coin pusher",
+      casinoPusherNote: "One coin is {coin} jetons; the sky drops an item every {every} coins, and slot {mega} is the mega gem.",
+      casinoHousesTitle: "Casinos and prize counters",
+      casinoHousesNote: "Jetons needed are in brackets.",
+      tasteTitle: "Pokéblocks",
+      tasteNote: "Read-only: the assistant never feeds a block. Each stat caps at {max} levels, only {raised} stats can be raised at once (the lowest one gets dropped), and the total bonus caps at {cap}%. The multiplier goes straight into the base stats.",
+      tasteShopNote: "Plain blocks cost {price} ₽, Mystery Candy {mystery} ₽, both need Unova unlocked.",
+      tasteEmpty: "No Pokémon has been fed a block yet.",
       selectCollection: "Choose a collection task", dexCollection: "Pokédex collection", roamOnly: "Legendary collection", combined: "Pokédex + legendaries",
       collectionNote: "Legendary collection focuses on Legendary Pokémon. Combined prioritizes active roamers, then manual targets and fixed locations.",
       ordinaryTargets: "Ordinary wild targets", region: "Region", currentRegion: "Current region", allRegions: "All unlocked regions", customRegions: "Custom regions",
@@ -531,6 +585,9 @@
   const DEFAULT_SETTINGS = {
     collapsed: true,
     autoReloadUpdate: true,
+    // 升星缺口面板：默认目标 ★5、默认只看闪光和神兽（满图鉴时一屏几百只没意义）。
+    rankTarget: 5,
+    rankShowAll: false,
     // 挂机守护：崩溃页 / 失联超过一小时就重载（不做心跳巡检）。默认开。
     watchdog: true,
     watchdogReloads: [],
@@ -10375,7 +10432,7 @@
       <div class="pca-update-bar" data-update-bar hidden><span data-update-text>${t("updateBanner").replace("{v}", "—").replace("{c}", VERSION)}</span><button class="pca-btn pca-mini" data-act="update-now">${t("updateNow")}</button><button class="pca-btn pca-mini" data-act="update-later">${t("updateLater")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
-          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["mega",t("megaTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
+          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["mega",t("megaTab")],["casino",t("casinoTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "push" ? "active" : ""}" role="tabpanel" data-tabpanel="push">
           <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="push">${t("startPush")}</button><button class="pca-btn pca-grow" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
@@ -10487,9 +10544,13 @@
             <div class="pca-note">${t("autoUndergroundNote")}</div>
           </div>
           <div id="pca-underground-body"></div>
+          <div id="pca-rank-body"></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "mega" ? "active" : ""}" role="tabpanel" data-tabpanel="mega">
           <div id="pca-mega-body"></div>
+        </div>
+        <div class="pca-tabpanel ${settings.activeTab === "casino" ? "active" : ""}" role="tabpanel" data-tabpanel="casino">
+          <div id="pca-casino-body"></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "raid" ? "active" : ""}" role="tabpanel" data-tabpanel="raid">
           <div class="pca-card"><h4>${t("dailyTitle")}</h4>
@@ -10552,8 +10613,9 @@
         selectPanelTab(panel, tab);
         if (tab === "training") renderCandidatePool();
         if (tab === "pension") renderPensionPanel();
-        if (tab === "underground") renderUndergroundPanel();
-    if (tab === "mega") renderMegaPanel();
+        if (tab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
+        if (tab === "mega") renderMegaPanel();
+        if (tab === "casino") renderCasinoPanel();
         return;
       }
       const action = event.target.closest("[data-act]")?.dataset.act;
@@ -10809,8 +10871,9 @@
     renderLog();
     if (settings.activeTab === "training") renderCandidatePool();
     if (settings.activeTab === "pension") renderPensionPanel();
-    if (settings.activeTab === "underground") renderUndergroundPanel();
+    if (settings.activeTab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
     if (settings.activeTab === "mega") renderMegaPanel();
+    if (settings.activeTab === "casino") renderCasinoPanel();
     if (!runtime.dockResizeBound) {
       window.addEventListener("resize", () => {
         const current = document.getElementById(PANEL_ID);
@@ -10825,7 +10888,7 @@
   }
 
   function selectPanelTab(panel, tab) {
-    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "mega", "raid", "diagnostics"]);
+    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "mega", "casino", "raid", "diagnostics"]);
     if (!allowed.has(tab)) return;
     settings.activeTab = tab;
     saveSettings();
@@ -11199,6 +11262,475 @@
     let save = null;
     try { save = readSave(); } catch { /* ignore */ }
     const html = megaPanelHtml(save);
+    if (holder.dataset.signature === html) return;
+    holder.dataset.signature = html;
+    holder.innerHTML = html;
+  }
+
+  // ── 升星宝石缺口（只读）────────────────────────────────────────────────
+  // 数据来自 DATA.rank（构建期按游戏的 tierIndex 算法算好每只宝可梦的宝石档位）。
+  // 规则（照游戏地下模块的 rankOf / rankSplit / rankUp / fuseTo 逐条核过）：
+  //   · 升到第 N 星要 N 颗，升满 ★5 共 1+2+3+4+5 = 15 颗
+  //   · 能用哪些 key 由物种决定：`{属性}:{档位}`，双属性两条路；档位 5（supreme）压成 4（蛋白石）
+  //   · 合成：同属性 3 换 1 往上一档，`档位+1 <= GEM_FUSE_TOP(2)` —— **传说宝石合不出来**，最高合到稀有
+  //   · 升星要求：个体直接在盒子里（寄养 / 探险队 / 交换中都不行）+ 等级 100
+  //   · 升星后等级回 5 级（`Object.assign(mon, { rank, level: 5, xp: 0 })`）
+  //   · 有 mega 形态但不是 supreme 的个体升过星会被 r0 迁移清零并退蛋白石 —— 面板直接标出来
+  const RANK_TIER_LABELS = ["普通", "少见", "稀有", "传说", "蛋白石"];
+
+  function rankGemTier(key) { return Math.max(0, Number(String(key).split(":")[1]) || 0); }
+  function rankGemType(key) { return String(key).split(":")[0]; }
+
+  function rankKeysOf(id) { return DATA.rank?.keys?.[String(id)] || []; }
+
+  // 从当前星级升到目标星级一共要几颗
+  function rankNeed(rank, target) {
+    const from = Math.max(0, Math.floor(Number(rank) || 0));
+    const to = Math.min(DATA.rank?.max ?? 5, Math.floor(Number(target) || 0));
+    let need = 0;
+    for (let next = from + 1; next <= to; next += 1) need += next;
+    return need;
+  }
+
+  function rankFuseCost(tier) {
+    const fuse = DATA.rank?.fuse || {};
+    return tier === 3 ? (fuse.costMega ?? 5) : (fuse.cost ?? 3);
+  }
+
+  // 同属性往目标档位折算：每层 3 换 1，且下一档不能超过 GEM_FUSE_TOP。
+  // 目标档位比可合成上限还高（传说档 / 蛋白石）时只能靠直接持有 —— 合不出来。
+  // `reserved` 是同一 key 上被别的目标直接占用的数量 —— 只折「用剩的」。
+  function rankFusePool(gems, type, tier, reserved = {}) {
+    const fuseTop = DATA.rank?.fuse?.top ?? 2;
+    const direct = Math.max(0, (Number(gems[`${type}:${tier}`]) || 0) - (Number(reserved[`${type}:${tier}`]) || 0));
+    if (tier > fuseTop) return direct;
+    let carry = 0;
+    for (let level = 0; level < tier; level += 1) {
+      if (level + 1 > fuseTop) break;
+      const key = `${type}:${level}`;
+      const free = Math.max(0, (Number(gems[key]) || 0) - (Number(reserved[key]) || 0));
+      carry = Math.floor((carry + free) / rankFuseCost(level));
+    }
+    return direct + carry;
+  }
+
+  // 一只个体升到目标星级要多少、现在有多少、还缺多少、能不能靠合成补上。
+  function rankPlan(save, mon, target, reserved = {}) {
+    const gems = save?.under?.gems || {};
+    const keys = rankKeysOf(mon?.id);
+    const need = rankNeed(mon?.rank, target);
+    const direct = keys.map((key) => ({
+      key,
+      tier: rankGemTier(key),
+      have: Math.max(0, Number(gems[key]) || 0),
+    }));
+    // 每条属性路各自能凑出多少（直接持有 + 低阶折算），取最优的那条
+    const routes = [...new Set(keys.map(rankGemType))].map((type) => {
+      const tier = rankGemTier(keys.find((key) => rankGemType(key) === type));
+      const own = Math.max(0, Number(gems[`${type}:${tier}`]) || 0);
+      const pool = rankFusePool(gems, type, tier, reserved);
+      const synthesizable = Math.max(0, pool - own);
+      return { type, tier, own, pool, synthesizable };
+    }).sort((a, b) => b.pool - a.pool || a.tier - b.tier);
+    const best = routes[0] || null;
+    const have = best ? Math.min(best.pool, need) : 0;
+    const missing = Math.max(0, need - have);
+    return { need, have, missing, routes, best, direct };
+  }
+
+  // 为什么现在不能升星（照 rankOf 的 why 顺序），外加 mega 互斥的警告。
+  function rankWhy(save, mon) {
+    if (!mon) return "missing";
+    const max = DATA.rank?.max ?? 5;
+    if ((Math.floor(Number(mon.rank) || 0)) >= max) return "max";
+    const inBox = (save?.mons || []).some((item) => String(item?.uid) === String(mon.uid));
+    if (!inBox) return "not-in-box";
+    if ((Number(mon.level) || 0) < (DATA.rank?.maxLevel ?? 100)) return "level";
+    const isSupreme = (DATA.rank?.supreme || []).includes(Number(mon.id));
+    if (!isSupreme && rankMegaFormIds().has(Number(mon.id))) return "mega";
+    return "";
+  }
+
+  // 有 mega 形态的图鉴号（42 颗石头 + 8 个没石头的传说 mega）
+  let rankMegaCache = null;
+  function rankMegaFormIds() {
+    if (!rankMegaCache) {
+      rankMegaCache = new Set([
+        ...(DATA.mega?.gems || []).map((gem) => Number(gem.mega)),
+        ...(DATA.mega?.legendForms || []).map((form) => Number(form.id)),
+      ]);
+    }
+    return rankMegaCache;
+  }
+
+  const RANK_WHY_LABELS = {
+    max: ["已经满档了", "Already at max rank"],
+    "not-in-box": ["不在盒子里（寄养 / 探险队 / 交换中都要先放回去）", "Not in the PC box (take it back from the daycare / expedition / trade)"],
+    level: ["要先练到 100 级", "Needs level 100 first"],
+    mega: ["有 mega 形态但不是 supreme：升过星会被清零并退蛋白石，而且升星后 mega 不了", "Has a mega form but is not supreme: a rank gets wiped (opals refunded) and a ranked Pokémon cannot mega"],
+  };
+
+  function rankCandidates(save) {
+    return megaOwnedMons(save).filter((mon) => mon && Number(mon.id) > 0);
+  }
+
+  function rankPanelHtml(save, options = {}) {
+    if (!save) return `<div class="pca-note">${t("rankNoSave")}</div>`;
+    const target = Math.min(DATA.rank?.max ?? 5, Math.max(1, Math.floor(Number(options.target) || 5)));
+    const showAll = Boolean(options.showAll);
+    const mons = rankCandidates(save);
+    const gems = save?.under?.gems || {};
+    const rows = mons
+      .map((mon) => ({ mon, why: rankWhy(save, mon) }))
+      // 默认只看闪光和神兽 —— 满图鉴时一屏几百只没意义
+      .filter(({ mon }) => showAll || mon.shiny || DATA.species?.[String(mon.id)]?.g || DATA.species?.[String(mon.id)]?.m)
+      .filter(({ why }) => why !== "max")
+      .sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0) || (Number(a.mon.rank) || 0) - (Number(b.mon.rank) || 0));
+
+    // 同一 key 上「低阶目标先用」：按星级从低到高把直接持有占掉，剩下的才允许往上合成。
+    // 每只自己占掉的那份要扣回来 —— 否则它会把自己手里的宝石全算成「被别人占了」。
+    const reserved = {};
+    for (const row of rows) {
+      if (row.why) continue;
+      let left = rankNeed(row.mon.rank, target);
+      const used = {};
+      for (const key of rankKeysOf(row.mon.id)) {
+        if (left <= 0) break;
+        const free = Math.max(0, (Number(gems[key]) || 0) - (reserved[key] || 0));
+        const use = Math.min(free, left);
+        if (use > 0) { reserved[key] = (reserved[key] || 0) + use; used[key] = use; left -= use; }
+      }
+      row.own = used;
+    }
+    for (const row of rows) {
+      const others = { ...reserved };
+      for (const [key, use] of Object.entries(row.own || {})) others[key] = Math.max(0, (others[key] || 0) - use);
+      row.plan = rankPlan(save, row.mon, target, others);
+    }
+    rows.sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0) || a.plan.missing - b.plan.missing || (Number(b.mon.level) || 0) - (Number(a.mon.level) || 0));
+
+    const stock = Object.entries(gems)
+      .filter(([, count]) => Number(count) > 0)
+      .sort(([a], [b]) => rankGemTier(b) - rankGemTier(a) || a.localeCompare(b))
+      .map(([key, count]) => `<div class="pca-mega-source">${escapeHtml(RANK_TIER_LABELS[rankGemTier(key)] || key)} · ${escapeHtml(rankGemType(key))} ×${Number(count)}</div>`)
+      .join("") || `<div class="pca-note">${t("rankNoGems")}</div>`;
+
+    const list = rows.length
+      ? rows.map(({ mon, why, plan }) => {
+        const name = species(mon.id)?.n || mon.id;
+        const best = plan.best;
+        const state = why ? "blocked" : plan.missing > 0 ? "gap" : "ready";
+        const detail = why
+          ? (RANK_WHY_LABELS[why]?.[language() === "en" ? 1 : 0] || why)
+          : plan.missing > 0
+            ? (language() === "en"
+              ? `needs ${plan.need} · have ${plan.have} · short ${plan.missing}`
+              : `要 ${plan.need} 颗 · 有 ${plan.have} 颗 · 缺 ${plan.missing} 颗`)
+            : (language() === "en" ? `needs ${plan.need} · all covered` : `要 ${plan.need} 颗 · 够了`);
+        const route = best
+          ? (language() === "en"
+            ? `${best.type}:${RANK_TIER_LABELS[best.tier]} · own ${best.own}${best.synthesizable ? ` + ${best.synthesizable} fused` : ""}`
+            : `${best.type}:${RANK_TIER_LABELS[best.tier]} · 自有 ${best.own}${best.synthesizable ? ` + 可合成 ${best.synthesizable}` : ""}`)
+          : "";
+        return `<div class="pca-mega-item ${state}">
+          <div class="pca-mega-head"><b>${escapeHtml(name)}</b>${mon.shiny ? `<span class="pca-mega-shiny">${t("megaShiny")}</span>` : ""}<span class="pca-mega-state ${state === "ready" ? "ready" : state === "gap" ? "warn" : "gap"}">★${Math.floor(Number(mon.rank) || 0)} → ★${target}</span></div>
+          <div class="pca-mega-detail">${escapeHtml(detail)}</div>
+          ${route ? `<div class="pca-mega-source">${escapeHtml(route)}</div>` : ""}
+        </div>`;
+      }).join("")
+      : `<div class="pca-note">${t("rankEmpty")}</div>`;
+
+    return `<div class="pca-card"><h4>${t("rankTitle")}</h4>
+      <div class="pca-note">${t("rankNote")}</div>
+      <div class="pca-row"><label>${t("rankTarget")}</label><select class="pca-select" data-select-setting="rankTarget">${[1, 2, 3, 4, 5].map((value) => `<option value="${value}" ${target === value ? "selected" : ""}>★${value}</option>`).join("")}</select></div>
+      <label class="pca-row"><input type="checkbox" data-setting="rankShowAll" ${showAll ? "checked" : ""}>${t("rankShowAll")}</label>
+      <div class="pca-note">${t("rankLevelNote")}</div>
+      <div class="pca-mega-list">${list}</div>
+    </div>
+    <div class="pca-card"><h4>${t("rankStockTitle")}</h4>
+      <div class="pca-note">${t("rankStockNote")}</div>
+      ${stock}
+    </div>`;
+  }
+
+  function renderRankPanel() {
+    const holder = document.getElementById("pca-rank-body");
+    if (!holder) return;
+    let save = null;
+    try { save = readSave(); } catch { /* ignore */ }
+    const html = rankPanelHtml(save, { target: settings.rankTarget, showAll: settings.rankShowAll });
+    if (holder.dataset.signature === html) return;
+    holder.dataset.signature = html;
+    holder.innerHTML = html;
+  }
+
+  // ── 游戏城 + 宝可方块（只读）──────────────────────────────────────────
+  // 数据来自 DATA.casino / DATA.tastes（构建期抽好）。三台机器：
+  //   老虎机：3 条 20 格 reel、5 条线全打；3 连同符号赔 `pay × 倍率`，
+  //           **线头两个树莓果**赔 2×、**线头两个 Kokiyas**赔 1×
+  //   弹珠台：和老虎机共用同一份 4 档神秘道具权重表
+  //   推币机：一枚硬币 10 jetons，天空每 100 枚掉一个物品，槽 2 是 mega 石头
+  // 宝可方块：`mon.taste = { h, up:{stat:level}, sw:{}, n }`，`mult(stat)` 直接乘进种族值。
+  //   神秘糖果的重抽用 `zo("taste", uid:td, n)` —— `td` 是已喂次数，所以**下一次抽到什么能精确复算**。
+  const CASINO_SYMBOL_NAMES = {
+    seven: ["7", "7"], bar: ["BAR", "BAR"], pika: ["皮卡丘", "Pikachu"], magneti: ["小磁怪", "Magnemite"],
+    psy: ["喵喵", "Meowth"], koki: ["瓦斯弹", "Koffing"], berry: ["树莓果", "Razz Berry"],
+  };
+
+  function casinoSymbolLabel(key) {
+    return CASINO_SYMBOL_NAMES[key]?.[language() === "en" ? 1 : 0] || key;
+  }
+
+  // 每条 reel 上各符号出现的次数 —— 用来估算三连概率
+  function casinoReelCounts() {
+    const reels = DATA.casino?.reels || [];
+    return reels.map((row) => {
+      const counts = {};
+      for (const symbol of row) counts[symbol] = (counts[symbol] || 0) + 1;
+      return counts;
+    });
+  }
+
+  // 按 reel 表均匀分布估算「某条线上三连同符号」的概率（游戏实际停止逻辑未公开，这里只给量级）
+  function casinoTripleChance() {
+    const counts = casinoReelCounts();
+    const reels = DATA.casino?.reels || [];
+    if (counts.length !== 3 || !reels[0]?.length) return null;
+    const size = reels[0].length;
+    const symbols = Object.keys(DATA.casino?.symbols || {});
+    let total = 0;
+    const perSymbol = {};
+    for (const symbol of symbols) {
+      const chance = ((counts[0][symbol] || 0) / size) * ((counts[1][symbol] || 0) / size) * ((counts[2][symbol] || 0) / size);
+      perSymbol[symbol] = chance;
+      total += chance;
+    }
+    return { perSymbol, total };
+  }
+
+  // `zo` 的哈希（xmur3 变体），和培育屋蛋闪用的是同一套
+  const CASINO_HASH_SEED = [24348, 41597, 15337, 49222];
+  function casinoHash(text) {
+    let a = 1779033703 ^ ((CASINO_HASH_SEED[0] << 16) | CASINO_HASH_SEED[1]);
+    let b = 3144134277 ^ ((CASINO_HASH_SEED[2] << 16) | CASINO_HASH_SEED[3]);
+    for (let i = 0; i < text.length; i += 1) {
+      const code = text.charCodeAt(i);
+      a = Math.imul(a ^ code, 2654435761);
+      b = Math.imul(b ^ code, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)) / 9007199254740992;
+  }
+
+  function tasteSeed(save) {
+    return `${save?.trainer?.since ?? ""}:${save?.trainer?.id ?? ""}`;
+  }
+
+  // ── 宝可方块算法（照游戏的 TASTES 模块逐条移植，纯函数、不写存档）──────────────
+  function tasteEff(level) {
+    const cfg = DATA.tastes?.config || {};
+    const max = cfg.MAX || 25;
+    const ratio = Math.min(Math.max(Number(level) || 0, 0), max) / max;
+    return (cfg.CAP ?? 0.2) * ((1 - (cfg.LIN ?? 0.4)) * (1 - (1 - ratio) ** 2) + (cfg.LIN ?? 0.4) * ratio);
+  }
+
+  function tasteFinv(value) {
+    const cfg = DATA.tastes?.config || {};
+    let low = 0;
+    let high = cfg.MAX || 25;
+    for (let step = 0; step < 50; step += 1) {
+      const mid = (low + high) / 2;
+      if (tasteEff(mid) < value) low = mid; else high = mid;
+    }
+    return (low + high) / 2;
+  }
+
+  function tasteMult(taste, stat) {
+    const cfg = DATA.tastes?.config || {};
+    const flavors = cfg.FLAVORS || {};
+    if (!taste || !(stat in flavors)) return 1;
+    return 1 + tasteEff(taste.up?.[stat] || 0) - (stat === taste.h ? (cfg.DIS0 ?? 0.2) : 0);
+  }
+
+  function tasteUps(taste) {
+    return (DATA.tastes?.order || []).filter((stat) => (taste?.up?.[stat] || 0) > 0)
+      .sort((a, b) => (taste.up[b] || 0) - (taste.up[a] || 0));
+  }
+
+  const TASTE_NATURE_NAMES = {
+    "atk+def": ["孤僻", "Lonely"], "atk+spa": ["固执", "Adamant"], "atk+spd": ["淘气", "Naughty"], "atk+spe": ["勇敢", "Brave"],
+    "def+atk": ["大胆", "Bold"], "def+spa": ["慎重", "Impish"], "def+spd": ["悠闲", "Lax"], "def+spe": ["坦率", "Relaxed"],
+    "spa+atk": ["内敛", "Modest"], "spa+def": ["温和", "Mild"], "spa+spd": ["浮躁", "Rash"], "spa+spe": ["冷静", "Quiet"],
+    "spd+atk": ["沉着", "Calm"], "spd+def": ["温顺", "Gentle"], "spd+spa": ["慎重", "Careful"], "spd+spe": ["自大", "Sassy"],
+    "spe+atk": ["胆小", "Timid"], "spe+def": ["急躁", "Hasty"], "spe+spa": ["开朗", "Jolly"], "spe+spd": ["天真", "Naive"],
+  };
+
+  function tasteNature(taste) {
+    if (!taste?.h) return null;
+    const ups = tasteUps(taste);
+    const up = ups[0];
+    if (!up) return { key: "none", name: null, up: null, dn: taste.h, ups };
+    return { key: up + taste.h, name: TASTE_NATURE_NAMES[up + taste.h]?.[language() === "en" ? 1 : 0] || DATA.tastes?.natures?.[up]?.[taste.h] || null, up, dn: taste.h, ups };
+  }
+
+  // 喂一个 `stat` 口味的方块会变成什么样（返回 { no } 或 { t, reset }），照 feed() 逐条移植
+  function tasteFeed(taste, stat) {
+    const cfg = DATA.tastes?.config || {};
+    const order = DATA.tastes?.order || [];
+    const max = cfg.MAX || 25;
+    if (!taste?.h) return { no: "none" };
+    if (!(stat in (cfg.FLAVORS || {}))) return { no: "bad" };
+    if (stat === taste.h) return { no: "hate" };
+    const up = { ...(taste.up || {}) };
+    const sw = { ...(taste.sw || {}) };
+    let reset = null;
+    const raised = tasteUps(taste);
+    if (!(up[stat] > 0) && raised.length >= (cfg.RAISED ?? 2)) {
+      reset = raised[raised.length - 1];
+      up[reset] = 0;
+      delete sw[reset];
+    }
+    const other = order.filter((key) => key !== stat && (up[key] || 0) > 0)
+      .sort((a, b) => (up[b] || 0) - (up[a] || 0))[0];
+    if (other) {
+      const state = sw[other] || { e0: tasteEff(up[other]), n: Math.max(1, Math.ceil(up[other] - 1e-9)), i: 0 };
+      const next = state.i + 1;
+      if (next >= state.n) { up[other] = 0; delete sw[other]; }
+      else { sw[other] = { ...state, i: next }; up[other] = tasteFinv(state.e0 * (1 - next / state.n) ** 2); }
+      const room = (cfg.CAP ?? 0.2) - order.filter((key) => key !== stat).reduce((sum, key) => sum + tasteEff(up[key] || 0), 0);
+      up[stat] = Math.min(max, (up[stat] || 0) + 1, tasteFinv(Math.max(0, room)));
+    } else {
+      if ((up[stat] || 0) >= max - 1e-9) return { no: "max" };
+      up[stat] = Math.min(max, (up[stat] || 0) + 1);
+    }
+    delete sw[stat];
+    for (const key of order) {
+      if ((up[key] || 0) > 1e-9) up[key] = Math.round(up[key] * 1e6) / 1e6;
+      else delete up[key];
+    }
+    return { t: { h: taste.h, up, sw, n: (taste.n || 0) + 1 }, reset };
+  }
+
+  // 神秘糖果重抽：`draw(taste, rand)`，`rand` 是 `zo("taste", uid:td, n)`
+  function tasteDraw(taste, rand) {
+    const order = DATA.tastes?.order || [];
+    const pool = order.filter((stat) => stat !== taste?.h);
+    const h = pool[Math.floor(rand() * pool.length)];
+    const rest = order.filter((stat) => stat !== h);
+    const up = rest[Math.floor(rand() * rest.length)];
+    return { h, up: { [up]: Math.round(tasteFinv((DATA.tastes?.config?.LIKE0 ?? 0.1)) * 1e6) / 1e6 }, sw: {}, n: 0 };
+  }
+
+  function tasteValid(taste) {
+    const cfg = DATA.tastes?.config || {};
+    if (!taste || typeof taste !== "object" || !(taste.h in (cfg.FLAVORS || {}))) return false;
+    const up = taste.up || {};
+    const keys = Object.keys(up);
+    if (keys.some((stat) => !(stat in (cfg.FLAVORS || {})) || stat === taste.h || !(up[stat] > 0) || up[stat] > (cfg.MAX || 25) + 1e-6)) return false;
+    return keys.length <= (cfg.RAISED ?? 2) && Number.isFinite(Number(taste.n || 0));
+  }
+
+  // 下一次喂神秘糖果会抽到什么 —— 用存档里的 uid / td 精确复算
+  function tasteNextDraw(save, mon) {
+    const td = Math.max(0, Math.floor(Number(mon?.td) || 0));
+    const seed = `${tasteSeed(save)}|taste|${mon?.uid ?? ""}:${td}|`;
+    let step = 0;
+    const result = tasteDraw(mon?.taste || null, () => casinoHash(`${seed}${step++}`));
+    return { h: result.h, up: Object.keys(result.up)[0] || null, td };
+  }
+
+  function tastePanelHtml(save) {
+    const cfg = DATA.tastes?.config || {};
+    const order = DATA.tastes?.order || [];
+    const mons = megaOwnedMons(save).filter((mon) => mon?.taste && tasteValid(mon.taste));
+    const rows = mons.map((mon) => {
+      const nature = tasteNature(mon.taste);
+      const next = tasteNextDraw(save, mon);
+      const mults = order.map((stat) => `${stat} ×${tasteMult(mon.taste, stat).toFixed(3)}`).join(" · ");
+      const ups = tasteUps(mon.taste).map((stat) => `${stat} ${Number(mon.taste.up[stat]).toFixed(1)}`).join(" · ") || "—";
+      return `<div class="pca-mega-item ready">
+        <div class="pca-mega-head"><b>${escapeHtml(species(mon.id)?.n || mon.id)}</b>${mon.shiny ? `<span class="pca-mega-shiny">${t("megaShiny")}</span>` : ""}<span class="pca-mega-state ready">${escapeHtml(nature?.name || nature?.key || "—")}</span></div>
+        <div class="pca-mega-detail">${escapeHtml(language() === "en" ? `hates ${mon.taste.h} · raised ${ups}` : `讨厌 ${mon.taste.h} · 已养 ${ups}`)}</div>
+        <div class="pca-mega-source">${escapeHtml(mults)}</div>
+        <div class="pca-mega-source">${escapeHtml(language() === "en"
+          ? `next Mystery Candy → hates ${next.h}, starts on ${next.up} (fed ${next.td}×)`
+          : `下一颗神秘糖果 → 讨厌 ${next.h}、从 ${next.up} 起步（已喂 ${next.td} 次）`)}</div>
+      </div>`;
+    }).join("") || `<div class="pca-note">${t("tasteEmpty")}</div>`;
+
+    const shop = DATA.tastes?.shop || {};
+    return `<div class="pca-card"><h4>${t("tasteTitle")}</h4>
+      <div class="pca-note">${t("tasteNote").replace("{max}", String(cfg.MAX ?? 25)).replace("{raised}", String(cfg.RAISED ?? 2)).replace("{cap}", String(Math.round((cfg.CAP ?? 0.2) * 100)))}</div>
+      <div class="pca-note">${t("tasteShopNote").replace("{price}", String(shop.price ?? 20)).replace("{mystery}", String(shop.mysteryPrice ?? 150))}</div>
+      <div class="pca-mega-list">${rows}</div>
+    </div>`;
+  }
+
+  function casinoPanelHtml(save) {
+    const casino = DATA.casino || {};
+    const symbols = casino.symbols || {};
+    const counts = casinoReelCounts();
+    const chance = casinoTripleChance();
+    const reels = casino.reels || [];
+    const size = reels[0]?.length || 0;
+
+    const symbolRows = Object.entries(symbols).map(([key, value]) => {
+      const per = counts.map((row) => row[key] || 0).join(" / ");
+      const pct = chance ? `${(chance.perSymbol[key] * 100).toFixed(3)}%` : "—";
+      const extra = value.mon ? `#${value.mon}` : value.item ? value.item : "";
+      return `<div class="pca-mega-source">${escapeHtml(casinoSymbolLabel(key))} · ${language() === "en" ? "pays" : "赔"} ${value.pay}× · ${language() === "en" ? "reels" : "各 reel"} ${per}${extra ? ` · ${escapeHtml(extra)}` : ""} · ${language() === "en" ? "3-in-a-row" : "三连"} ${pct}</div>`;
+    }).join("");
+
+    const multRows = (casino.mults || []).map((mult) => `<div class="pca-mega-source">×${mult} · ${language() === "en" ? "coef" : "系数"} ${casino.multCoef?.[mult] ?? 1} · ${language() === "en" ? "jackpot pool" : "奖池"} ${casino.jackpot?.[mult] ?? "—"}</div>`).join("");
+
+    const mysteryRows = (casino.mystery || []).map((tier, index) => {
+      const total = tier.reduce((sum, [, weight]) => sum + Number(weight), 0);
+      const items = tier.map(([item, weight]) => `${item} ${((Number(weight) / total) * 100).toFixed(1)}%`).join(" · ");
+      return `<div class="pca-mega-source"><b>${["普通", "少见", "稀有", "极稀有"][index] || index}</b> — ${escapeHtml(items)}</div>`;
+    }).join("");
+
+    const houseRows = (casino.houses || []).map((house) => {
+      const prizes = (house.prizes || []).map((prize) => `${species(prize.id)?.n || prize.id} Lv.${prize.level}（${prize.price}）`).join(" · ");
+      return `<div class="pca-mega-source"><b>${escapeHtml(house.city)}</b> · ${language() === "en" ? "bet" : "底注"} ${house.bet} · ${escapeHtml(prizes)}</div>`;
+    }).join("");
+
+    const pusher = casino.pusher || {};
+    const sky = pusher.sky || {};
+    const milestoneRows = (casino.milestones || []).map((item) => `<div class="pca-mega-source">${language() === "en" ? "paid in" : "累计投入"} ${item.at.toLocaleString()} → ${escapeHtml(species(item.id)?.n || `#${item.id}`)}</div>`).join("");
+
+    const lines = (casino.lines || []).map((line) => `${line.id}:[${line.rows.join(",")}]`).join(" · ");
+
+    return `<div class="pca-card"><h4>${t("casinoSlotsTitle")}</h4>
+      <div class="pca-note">${t("casinoSlotsNote").replace("{bet}", String(casino.bet ?? 2500)).replace("{size}", String(size)).replace("{twoBerry}", String(casino.twoBerry ?? 2)).replace("{twoKoki}", String(casino.twoKoki ?? 1))}</div>
+      <div class="pca-note">${t("casinoLinesNote").replace("{lines}", escapeHtml(lines)).replace("{total}", chance ? (chance.total * 100).toFixed(2) : "—")}</div>
+      ${symbolRows}
+      <div class="pca-note">${t("casinoMultTitle")}</div>
+      ${multRows}
+    </div>
+    <div class="pca-card"><h4>${t("casinoMysteryTitle")}</h4>
+      <div class="pca-note">${t("casinoMysteryNote")}</div>
+      ${mysteryRows}
+    </div>
+    <div class="pca-card"><h4>${t("casinoPusherTitle")}</h4>
+      <div class="pca-note">${t("casinoPusherNote").replace("{coin}", String(pusher.coin ?? 10)).replace("{every}", String(sky.every ?? 100)).replace("{mega}", String(sky.megaSlot ?? 2))}</div>
+      <div class="pca-mega-source">${language() === "en" ? "drop mix" : "掉落构成"} — gem ${Math.round((sky.kinds?.gem ?? 0) * 100)}% · stone ${Math.round((sky.kinds?.stone ?? 0) * 100)}% · evo ${Math.round((sky.kinds?.evo ?? 0) * 100)}%</div>
+      <div class="pca-mega-source">${language() === "en" ? "gem tiers" : "宝石档位"} — ${(pusher.gemTiers || []).map((weight, index) => `${RANK_TIER_LABELS[index]} ${Math.round(weight * 100)}%`).join(" · ")}</div>
+      ${milestoneRows}
+    </div>
+    <div class="pca-card"><h4>${t("casinoHousesTitle")}</h4>
+      <div class="pca-note">${t("casinoHousesNote")}</div>
+      ${houseRows}
+    </div>
+    ${tastePanelHtml(save)}`;
+  }
+
+  function renderCasinoPanel() {
+    const holder = document.getElementById("pca-casino-body");
+    if (!holder) return;
+    let save = null;
+    try { save = readSave(); } catch { /* ignore */ }
+    const html = casinoPanelHtml(save);
     if (holder.dataset.signature === html) return;
     holder.dataset.signature = html;
     holder.innerHTML = html;
@@ -11988,8 +12520,9 @@
     renderDexProgress(save);
     renderCollectionQueue();
     if (settings.activeTab === "pension") renderPensionPanel();
-    if (settings.activeTab === "underground") renderUndergroundPanel();
+    if (settings.activeTab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
     if (settings.activeTab === "mega") renderMegaPanel();
+    if (settings.activeTab === "casino") renderCasinoPanel();
     // 版本号是异步拿到的，renderPanel 早就砌完了，所以每次刷状态都补一次徽章 / 横幅。
     // 有 dataset.sig 挡着，没变化时不碰 DOM。
     syncUpdateUi();

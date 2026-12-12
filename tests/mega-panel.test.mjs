@@ -381,7 +381,7 @@ test("the mega module never writes, clicks, or calls the game's Mega API", () =>
 test("the mega tab is wired into the panel and both languages have its labels", () => {
   assert.ok(template.includes('["mega",t("megaTab")]'));
   assert.ok(template.includes('data-tabpanel="mega"'));
-  assert.ok(template.includes('const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "mega", "raid", "diagnostics"])'));
+  assert.ok(template.includes('const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "mega", "casino", "raid", "diagnostics"])'));
   assert.ok(template.includes('if (tab === "mega") renderMegaPanel();'));
   assert.ok(template.includes('if (settings.activeTab === "mega") renderMegaPanel();'));
   assert.ok(template.includes('megaTab: "超级进化"'));
