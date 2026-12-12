@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261212.1
+// @version      261212.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261212.1";
+  const VERSION = "261212.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -189,6 +189,7 @@
       penHatchNote: "孵化单独生效：蛋到点就会孵，不用先打开「培育屋自动」。",
       penBlockedOffline: "孵蛋要服务器确认，现在连不上；服务器回来会自动孵",
       penBlockedAuth: "孵蛋要登录账号，现在没登录",
+      penBlockedSoon: "服务器让我们等几分钟再孵这颗蛋",
       autoPensionNote: "靛莓果只在「不吃果是普通、吃一颗就变闪」的那一颗上喂，每颗库存都花在能翻盘的位置。",
       autoSkipBusy: "推图 / 收集任务在跑，先让路",
       autoSkipBattle: "战斗进行中，等这一场打完",
@@ -209,7 +210,7 @@
       ugNote: "只读存档做推算，不代替游戏结算，也不会改动存档。",
       startPush: "开始推图", pauseResume: "暂停/继续", stop: "停止",
       pushNote: "从当前地区的剧情前沿持续推进；推图期间不会追踪神兽。",
-      pensionTitle: "培育屋蛋闪预测", pensionNote: "按游戏内置哈希（trainer.since:id + 蛋序号 k）本地推算，只读存档、不改变任何结果；亲本顺序以培育屋当前排列为准，换人后立即重算。",
+      pensionTitle: "培育屋蛋闪预测", pensionNote: "亲本和物种仍是本地哈希推算（trainer.since:id + 蛋序号 k），只读存档、不改变任何结果；亲本顺序以培育屋当前排列为准，换人后立即重算。**异色结果由服务器掷骰子**（蛋里的 so 字段），开蛋之前谁也算不出来 —— 所以这里只给概率。",
       pensionEmpty: "培育屋里还没有能产蛋的宝可梦（百变怪 + 至少一只可产蛋成员才会开始出蛋）。",
       pensionNoDitto: "缺少百变怪：培育屋不会出蛋。",
       pensionMembers: "培育屋成员", pensionLayable: "可产蛋", pensionCannotLay: "不产蛋",
@@ -218,16 +219,19 @@
       pensionSlots: "槽位", pensionHatchIn: "还需", pensionShinyYes: "闪光", pensionShinyNo: "普通", pensionShinyUnknown: "未定",
       pensionFuture: "接下来会产出的蛋", pensionFutureCount: "预测颗数",
       pensionIndex: "序号", pensionParent: "亲本（哈希已定）", pensionRate: "闪光率", pensionResult: "结果", pensionEta: "距产出",
-      pensionCompareTitle: "亲代交换对比", pensionCompareNote: "把指定位置的成员换成闪光个体后，未来这些蛋里的闪光数量变化；层数按当前闪光果计算，未考虑期间继续喂果。",
-      pensionSwapNone: "当前配置下，未来这颗数内没有闪光蛋。",
-      pensionSwapAdvice: "把第 {slot} 位（{name}）换成闪光个体，可把闪光蛋从 {from} 颗提到 {to} 颗。",
-      pensionBerryAdvice: "再喂 {n} 颗靛莓果（闪光果），闪光蛋可到 {count} 颗。",
+      pensionServerDecided: "服务器决定",
+      pensionCompareTitle: "亲代交换对比", pensionCompareNote: "把指定位置的成员换成闪光个体后，这批蛋的**期望**异色率变化。层数按当前闪光果计算，未考虑期间继续喂果。比的是概率，不是「会不会闪」—— 那一颗由服务器掷。",
+      pensionSwapNone: "当前配置下这批蛋的期望异色率是 {from}，换哪个亲本都提不上去。",
+      pensionSwapAdvice: "把第 {slot} 位（{name}）换成闪光个体，期望异色率从 {from} 提到 {to}。",
+      pensionBerryAdvice: "再喂 {n} 颗靛莓果（闪光果），期望异色率到 {to}。",
       pensionAlreadyBest: "现有配置已是最优，换谁都一样。",
       pensionLegendLocked: "传说 / 幻兽不产蛋", pensionParentShiny: "✨ 闪光亲本", pensionMon: "宝可梦", pensionState: "状态",
       prioritizeDailyRaid: "每天优先完成团体战",
       prioritizeDailyRaidNote: "启动任一自动任务后，每天先完成可用的异色团体战；己方2人队使用游戏原生“优化”，两个盟友槽依次选择列表第一项，不会改动第五队。",
       autoReloadTitle: "更新与回场",
       autoReloadUpdate: "游戏更新后自动刷新并继续",
+      watchdog: "挂机守护（崩溃页 / 失联超过一小时就重载）",
+      watchdogNote: "页面变成「喔唷，崩溃啦」或者脚本失联超过一小时（标签页被冻结 / 休眠 / 挂起）就自动重载一次。十分钟内最多三次，再不行就停手并通知你。不做心跳巡检，也不会碰存档 —— 只刷新网页。",
       autoResume: "刷新后自动接着跑原来的任务",
       multiTabGuard: "多页互斥（同一份存档开两个游戏页时，旧的那页自动让路）",
       autoReloadNote: "换包时刷新一次页面，标题页自动点「继续」（登录态还在，等于自动登录），再关掉「欢迎回来」窗口。游戏自己弹的「有新版本！」窗口也会替你点「重新加载」（游戏会先存档）。遇到战斗会等这场打完；一分钟内只刷一次，防止缓存把旧包发回来时来回刷。",
@@ -354,6 +358,7 @@
       penHatchNote: "Hatching is independent: a ready egg hatches without the Day Care master switch.",
       penBlockedOffline: "Hatching needs server confirmation; unreachable now, it will resume by itself",
       penBlockedAuth: "Hatching needs a signed-in account",
+      penBlockedSoon: "The server asked us to wait a few minutes before hatching this egg",
       autoPensionNote: "A Belue Berry is only fed when it turns a normal egg shiny, so each one is spent where it changes the outcome.",
       autoSkipBusy: "Story / collect task is running, staying out of the way",
       autoSkipBattle: "Battle in progress, waiting for it to end",
@@ -374,7 +379,7 @@
       ugNote: "Reads the save to compute; never settles runs or writes to the save.",
       startPush: "Start story", pauseResume: "Pause / Resume", stop: "Stop",
       pushNote: "Continue from the current region's story frontier; roaming legendaries are not tracked in Story mode.",
-      pensionTitle: "Day Care egg Shiny forecast", pensionNote: "Computed locally from the game's own hash (trainer.since:id plus the egg index k). The save is only read; parent order follows the Day Care as it is right now.",
+      pensionTitle: "Day Care egg Shiny forecast", pensionNote: "Species and parents are still derived from the game's own hash (trainer.since:id plus the egg index k); the save is only read and parent order follows the Day Care as it is right now. The Shiny outcome itself is rolled by the server (the egg's `so` field), so nothing can know it before hatching — only the odds are shown here.",
       pensionEmpty: "No breeding-capable Pokemon in the Day Care yet (Ditto plus at least one eligible partner is required).",
       pensionNoDitto: "Ditto missing: the Day Care will not lay eggs.",
       pensionMembers: "Day Care residents", pensionLayable: "Can lay", pensionCannotLay: "Cannot lay",
@@ -383,16 +388,19 @@
       pensionSlots: "Slot", pensionHatchIn: "Hatch in", pensionShinyYes: "Shiny", pensionShinyNo: "Normal", pensionShinyUnknown: "Undetermined",
       pensionFuture: "Upcoming eggs", pensionFutureCount: "Forecast size",
       pensionIndex: "Index", pensionParent: "Parent (hash-decided)", pensionRate: "Shiny odds", pensionResult: "Result", pensionEta: "Lays in",
-      pensionCompareTitle: "Parent swap comparison", pensionCompareNote: "Shiny eggs among the forecast if the resident in that slot were a Shiny individual. Charges use the current Belue count; extra berries are not assumed.",
-      pensionSwapNone: "No Shiny egg appears in this window with the current setup.",
-      pensionSwapAdvice: "Swapping slot {slot} ({name}) for a Shiny individual raises Shiny eggs from {from} to {to}.",
-      pensionBerryAdvice: "Feeding {n} more Belue Berry makes {count} Shiny eggs reachable.",
+      pensionServerDecided: "server-rolled",
+      pensionCompareTitle: "Parent swap comparison", pensionCompareNote: "How the expected Shiny odds of this window change if the resident in that slot were a Shiny individual. Charges use the current Belue count; extra berries are not assumed. This compares odds, not outcomes — the server rolls each egg.",
+      pensionSwapNone: "Expected Shiny odds for this window are {from}; no parent swap raises them.",
+      pensionSwapAdvice: "Swapping slot {slot} ({name}) for a Shiny individual raises expected Shiny odds from {from} to {to}.",
+      pensionBerryAdvice: "Feeding {n} more Belue Berry brings expected Shiny odds to {to}.",
       pensionAlreadyBest: "The current setup is already optimal; swapping changes nothing.",
       pensionLegendLocked: "Legendary / mythical cannot lay", pensionParentShiny: "✨ Shiny parent", pensionMon: "Pokémon", pensionState: "State",
       prioritizeDailyRaid: "Prioritize the daily raid",
       prioritizeDailyRaidNote: "Before any automatic task, optimize the raid's two-Pokemon team with the game's own control, choose the first available option for each ally slot, and complete the daily Shiny raid. Team 5 is never changed.",
       autoReloadTitle: "Updates & relaunch",
       autoReloadUpdate: "Reload and resume when the game ships a new build",
+      watchdog: "Idle watchdog (reload on a crash page or after an hour of silence)",
+      watchdogNote: "Reloads once when the page turns into \"Aw, snap\" or when the script has been silent for over an hour (tab frozen, suspended or throttled to death). At most three reloads per ten minutes, then it stops and notifies you. No heartbeat patrol, and it never touches the save — it only reloads the page.",
       autoResume: "Resume the previous task after a reload",
       multiTabGuard: "Tab guard (when two game tabs share one save, let the older one step aside)",
       autoReloadNote: "Reloads once when the build changes, clicks Continue on the title screen (the session is still there, so this is effectively an auto sign-in) and closes the Welcome back window. The game's own “Update available” window gets clicked too (the game saves first). It waits for the current battle to end, and reloads at most once a minute so a cached old bundle cannot cause a loop.",
@@ -475,6 +483,9 @@
   const DEFAULT_SETTINGS = {
     collapsed: true,
     autoReloadUpdate: true,
+    // 挂机守护：崩溃页 / 失联超过一小时就重载（不做心跳巡检）。默认开。
+    watchdog: true,
+    watchdogReloads: [],
     // 默认只提示不主动开新标签：正在打的时候突然弹一个安装页很烦。
     // 想全自动的人自己勾上，勾了才会在发现新版时打开安装页（装不装还是 Tampermonkey 那一关）。
     autoOpenUpdate: false,
@@ -6390,6 +6401,8 @@
 
   async function tick() {
     runtime.tickId = (runtime.tickId || 0) + 1;
+    // 挂机守护排在最前面：崩溃页上后面每一步都是白跑；失联过久时游戏状态早就错位了。
+    if (watchdogTick()) return;
     // 多页互斥排在最前面：让路页一根手指头都不许动，否则两页就是在抢同一个存档。
     tabGuard();
     if (runtime.tabYield) {
@@ -7068,7 +7081,10 @@
         shinyParent,
         berry,
         rate,
-        shiny: eggRoll(save, k, 0) < rate,
+        // 带 `k` 的新蛋由服务器掷骰子（结果落在 `egg.so`），本地哈希只是兜底 ——
+        // 所以这里不再给「是 / 不是」，只给概率。
+        shiny: null,
+        serverDecided: true,
       });
     }
     return { eggs, residents, candidates, charges, laid };
@@ -7077,28 +7093,53 @@
   function pensionEggIsShiny(save, egg) {
     if (!egg) return undefined;
     if (typeof egg.shiny === "boolean") return egg.shiny;
+    // 服务器已经答过：`openEgg` 把 `s` 写进 `egg.so`，`hatchEgg` 里
+    // `Number.isInteger(ca.so) ? ca.so === 1 : Jo(ca)` —— 有 `so` 就完全用服务器结果。
+    if (Number.isInteger(egg.so)) return egg.so === 1;
+    // 带 `k` 的新蛋还没开：结果由服务器掷，本地哈希只是服务器不在时的兜底，不作数。
+    if (eggServerDecided(egg)) return undefined;
     if (!Number.isInteger(egg.k)) return undefined;
     return eggRoll(save, egg.k, 0) < pensionEggRate(Number(egg.sp) > 0, Boolean(egg.bx));
   }
 
+  // 这颗蛋的异色是不是**还没定、且本地算不出来**。
+  // 游戏 `openEgg` 的判据（`ol`）：
+  //   !sandbox && Number.isInteger(egg.k) && !("shiny" in egg) && !Number.isInteger(egg.so)
+  //   && !本地兜底集合.has(uid) && !!Cloud.eggServer
+  // 命中就 `await Cloud.eggOpen({k, id, sp, bx, g})`，服务器返回 `{s, g, sig}` 写回蛋里。
+  // 我们读不到 `Cloud.eggServer`，所以按最坏情况算：带 `k` 且没有 `so` 一律当「服务器决定」。
+  // 物种 / 亲本仍然是本地掷的（`Di()` 用 `ca.roll(0)` 选亲本），只有异色被服务器接管。
+  function eggServerDecided(egg) {
+    if (!egg || !Number.isInteger(egg.k)) return false;
+    return !("shiny" in egg);
+  }
+
+  // 换闪光亲本 / 多喂几颗靛莓果能提高多少**期望**异色率。
+  // 结果本身由服务器掷（`egg.so`），本地算不出「会不会闪」；但概率是服务器也认的那一套
+  // —— `eggOpen` 把 `sp`（亲本闪光）和 `bx`（喂过靛莓果）一起报上去 —— 所以按期望比大小仍然有意义。
   function pensionAdvice(save, count) {
     const base = pensionForecast(save, count);
-    const baseShiny = base.eggs.filter((egg) => egg.shiny).length;
+    const expected = (list) => list.reduce((sum, egg) => sum + (Number(egg.rate) || 0), 0);
+    const baseExpected = expected(base.eggs);
     const swaps = [];
     for (const candidate of base.candidates) {
       if (candidate.shiny) continue;
       const alt = pensionForecast(save, count, { [candidate.index]: { shiny: true } });
-      const shiny = alt.eggs.filter((egg) => egg.shiny).length;
-      if (shiny > baseShiny) swaps.push({ slot: candidate.index + 1, name: candidate.name, shiny, delta: shiny - baseShiny });
+      const value = expected(alt.eggs);
+      if (value > baseExpected + 1e-9) {
+        swaps.push({ slot: candidate.index + 1, name: candidate.name, expected: value, delta: value - baseExpected });
+      }
     }
     swaps.sort((left, right) => right.delta - left.delta);
     let berry = null;
     for (let extra = base.charges + 1; extra <= EGG_RULES.maxShinyCharges; extra += 1) {
       const alt = pensionForecast(save, count, null, extra);
-      const shiny = alt.eggs.filter((egg) => egg.shiny).length;
-      if (shiny > (berry?.shiny ?? baseShiny)) berry = { charges: extra, needed: extra - base.charges, shiny };
+      const value = expected(alt.eggs);
+      if (value > (berry?.expected ?? baseExpected) + 1e-9) {
+        berry = { charges: extra, needed: extra - base.charges, expected: value };
+      }
     }
-    return { baseShiny, swap: swaps[0] || null, berry };
+    return { baseExpected, swap: swaps[0] || null, berry };
   }
 
   function pensionMinutes(ms) {
@@ -7159,10 +7200,10 @@
 
     let eta = eggGoal ? Math.max(0, eggGoal - progress) : 0;
     const futureRows = forecast.eggs.map((egg, index) => {
-      const row = `<tr class="${egg.shiny ? "shiny" : ""}"><td>${egg.k}</td>
+      const row = `<tr><td>${egg.k}</td>
         <td>${egg.shinyParent ? "✨ " : ""}${escapeHtml(egg.parent)}<small class="pca-note"> · #${egg.slot}</small></td>
         <td>${(egg.rate * 100).toFixed(2)}%${egg.berry ? " ×2" : ""}</td>
-        <td>${egg.shiny ? `✨ ${t("pensionShinyYes")}` : t("pensionShinyNo")}</td>
+        <td>${t("pensionServerDecided")}</td>
         <td>${pensionMinutes(eta)}</td></tr>`;
       eta += eggGoal;
       return row;
@@ -7173,16 +7214,15 @@
       <tbody>${futureRows}</tbody></table></div></div>`;
 
     const advice = pensionAdvice(save, count);
+    const pct = (value) => `${(Number(value) * 100).toFixed(2)}%`;
     let adviceText = "";
     if (advice.swap) {
-      adviceText += `<div>${t("pensionSwapAdvice").replace("{slot}", String(advice.swap.slot)).replace("{name}", escapeHtml(advice.swap.name)).replace("{from}", String(advice.baseShiny)).replace("{to}", String(advice.swap.shiny))}</div>`;
-    } else if (!advice.baseShiny) {
-      adviceText += `<div>${t("pensionSwapNone")}</div>`;
+      adviceText += `<div>${t("pensionSwapAdvice").replace("{slot}", String(advice.swap.slot)).replace("{name}", escapeHtml(advice.swap.name)).replace("{from}", pct(advice.baseExpected)).replace("{to}", pct(advice.swap.expected))}</div>`;
     } else {
-      adviceText += `<div>${t("pensionAlreadyBest")}</div>`;
+      adviceText += `<div>${t("pensionSwapNone").replace("{from}", pct(advice.baseExpected))}</div>`;
     }
     if (advice.berry) {
-      adviceText += `<div>${t("pensionBerryAdvice").replace("{n}", String(advice.berry.needed)).replace("{count}", String(advice.berry.shiny))}</div>`;
+      adviceText += `<div>${t("pensionBerryAdvice").replace("{n}", String(advice.berry.needed)).replace("{to}", pct(advice.berry.expected))}</div>`;
     }
     const compare = `<div class="pca-card"><h4>${t("pensionCompareTitle")}</h4>
       <div class="pca-note">${t("pensionCompareNote")}</div>
@@ -8421,6 +8461,65 @@
   // 我们自己点的这次刷新，和「换包后自动刷新」那条路要能分开记 —— 见 buildChanged 调用处。
   const GAME_RELOAD_KEY = "pca.gameReloadAt";
 
+  // ── 挂机守护：崩溃页 / 失联过久就重载 ────────────────────────────────
+  // 只做两件事，**不做心跳巡检**（用户脚本没有 service worker，起不了后台定时器）：
+  //   ① 页面已经变成浏览器的崩溃页（喔唷，崩溃啦 / Aw, snap）→ 重载；
+  //   ② 这一拍距上一拍超过一小时 → 说明标签页被冻结 / 休眠 / 挂起过，游戏自己的
+  //      计时器和存档早就错位了 → 重载。
+  // 后台标签页最多被节流到一分钟一拍，所以一小时一定是真被挂住了，不是节流。
+  // 防死循环：十分钟内最多重载三次，再不行就停手 + 通知，等人来看。
+  // 重载只刷新网页：存档在 localStorage，不会丢。
+  const WATCHDOG_STALE_MS = 60 * 60_000;
+  const WATCHDOG_WINDOW_MS = 10 * 60_000;
+  const WATCHDOG_MAX_RELOADS = 3;
+
+  function crashPage() {
+    if (location.protocol === "chrome-error:") return true;
+    const title = document.title || "";
+    const body = document.body?.innerText?.slice(0, 400) || "";
+    const text = `${title}\n${body}`;
+    if (!text.trim()) return false;
+    return /喔唷，崩溃啦|喔唷，崩溃了|Aw,\s*snap|This page has crashed|页面已崩溃|ERR_(?:CONNECTION|CONTENT|SOCKET|NETWORK|EMPTY_RESPONSE)/i.test(text);
+  }
+
+  function watchdogReload(reason) {
+    const now = Date.now();
+    const history = (Array.isArray(settings.watchdogReloads) ? settings.watchdogReloads : [])
+      .map((at) => Number(at) || 0)
+      .filter((at) => at > 0 && now - at < WATCHDOG_WINDOW_MS);
+    if (history.length >= WATCHDOG_MAX_RELOADS) {
+      settings.watchdogReloads = history;
+      saveSettings();
+      if (!runtime.watchdogGaveUp) {
+        runtime.watchdogGaveUp = true;
+        log(`挂机守护：十分钟内已经自动重载 ${history.length} 次还是不行，先停手`, "error");
+        notifyUser("挂机守护已停手", `十分钟内自动重载 ${history.length} 次都没救回来，页面需要你手动看一眼。`);
+      }
+      return false;
+    }
+    settings.watchdogReloads = [...history, now];
+    saveSettings();
+    try { sessionStorage.setItem("pca.reloadAt", String(now)); } catch { /* 隐身模式忽略 */ }
+    log(`挂机守护：${reason}，重载页面（十分钟内第 ${history.length + 1} 次）`, "error");
+    location.reload();
+    return true;
+  }
+
+  // 每个 tick 最前面问一次。返回 true = 这一拍到此为止（页面正在重载）。
+  function watchdogTick() {
+    const now = Date.now();
+    const last = Number(runtime.lastTickAt) || now;
+    runtime.lastTickAt = now;
+    if (!settings.watchdog) return false;
+    if (crashPage()) return watchdogReload("页面已经崩了");
+    // 暂停 / 让路给别的标签页时不算失联 —— 那是用户或脚本自己停的。
+    if (runtime.paused || runtime.tabYield) return false;
+    if (now - last > WATCHDOG_STALE_MS) {
+      return watchdogReload(`脚本已经失联 ${Math.round((now - last) / 60_000)} 分钟`);
+    }
+    return false;
+  }
+
   function gameUpdateModal() {
     const modal = document.querySelector(GAME_UPDATE_MODAL);
     if (!modal) return null;
@@ -9456,16 +9555,16 @@
     const hasDitto = (save?.pension?.mons || []).some((entry) => Number((entry?.mon || entry || {}).id) === EGG_RULES.dittoId);
     const berried = Math.max(0, Number(save?.pension?.bx) || 0);
 
-    // 靛莓果：只在「不吃果是普通、吃一颗就变闪」的那一颗上喂，
-    // 这样每一颗库存都花在能翻盘的位置。
-    // 预测要遍历全池，孵化栏空着的时候没有对象可喂，先别算。
-    let shinyBerry = false;
-    if (hasDitto && incubator.length > 0 && berried < 4 && Number(save?.items?.["belue-berry"] || 0) > 0) {
-      const base = pensionForecast(save, 2);
-      const boosted = pensionForecast(save, 2, null, 1);
-      const head = base.eggs[0];
-      shinyBerry = Boolean(head && !head.shiny && boosted.eggs[0]?.shiny);
-    }
+    // 靛莓果：喂下去服务器那边也认（`eggOpen` 把 `bx` 一起报上去，概率 ×2），
+    // 但「哪一颗会翻盘」本地再也算不出来 —— 原来那条「不吃果是普通、吃一颗就变闪」
+    // 的判据是拿本地骰子算的，服务器一接管就等于瞎喂。
+    // 现在不挑蛋：只要有果、有百变怪、孵化栏没满、层数还没到上限，就喂。
+    // 喂果的门槛照游戏 `usePensionBerry`：要有蛋在产（`hs()` 百变怪 + `Xn()` 蛋目标 > 0）
+    // 且孵化栏没满（`Ra.eggs.length < aa("eggs")`）。
+    const shinyBerry = hasDitto
+      && incubator.length < capacity
+      && berried < EGG_RULES.maxShinyCharges
+      && Number(save?.items?.["belue-berry"] || 0) > 0;
 
     return {
       ready,
@@ -9481,13 +9580,15 @@
     };
   }
 
-  // 孵蛋这件事**游戏自己要服务器点头**（bundle：点蛋 → `F(egg)` → `await la.openEgg(uid)`）。
+  // 孵蛋这件事**游戏自己要服务器点头**（bundle：点蛋 → `Me(egg)` → `await Ie.openEgg(uid)`）。
   // 服务器连不上时它只弹一条 toast、存档一动不动 —— 真机 2026-12-05 13:5x 实测：
   // 真实鼠标点下去 300ms 内出现「无法连接服务器：蛋会等着你，请稍后再试。」，
   // 蛋的 class 仍然是 `pen-egg ready`，`pension.eggs` 一颗没少。
   // 助手原来把这种情况记成「孵化点了，但存档里这颗蛋还没消失」，看着像自己的 bug。
   // 现在单独识别 + 退避 10 分钟，别在服务器挂着的时候每分钟去戳一次。
+  // `soon`（服务器让我们等几分钟）退避短一点，三分钟。
   const PENSION_HATCH_BLOCK_MS = 10 * 60_000;
+  const PENSION_HATCH_SOON_MS = 3 * 60_000;
 
   function pensionHatchBlocked() {
     // 游戏的提示条只有 .toast 这一类；`#toast` / `[data-toast]` 是早期猜的，包里从来没有，
@@ -9496,16 +9597,23 @@
       .map((node) => node.textContent || "")
       .join(" ");
     if (!text) return "";
-    // 游戏自己报的失败原因（`F(k)` 里按 `K.wait` 分三种），这里只关心两种「不是我们能解决的」。
+    // 游戏自己报的失败原因（`Me(egg)` 里按 `wait` 分三种），中文原文见 lang-zh-Hans：
+    //   off / auth → 「登录后即可让这颗蛋孵化。」
+    //   soon       → 「请稍等：几分钟后再试。」
+    //   其他（net）→ 「无法连接服务器：蛋会等着你，请稍后再试。」
+    // ★ 原来那条 auth 正则是照法语直译瞎猜的四个字，中文原文里根本没有 ——
+    //   于是「没登录」一直被记成「孵化点了，但存档里这颗蛋还没消失」，看着像自己的 bug。
+    if (/登录后即可让这颗蛋孵化|Connecte-toi pour faire éclore/.test(text)) return "auth";
+    if (/请稍等：几分钟后再试|Encore un instant/.test(text)) return "soon";
     if (/无法连接服务器|Serveur injoignable/.test(text)) return "offline";
-    if (/Connecte-toi|请先登录|se connecter/i.test(text)) return "auth";
     return "";
   }
 
   function pensionBlockNote() {
     const until = Number(runtime.pensionBlockedUntil || 0);
     if (until <= Date.now()) return "";
-    return runtime.pensionBlockedKind === "auth" ? t("penBlockedAuth") : t("penBlockedOffline");
+    const kind = runtime.pensionBlockedKind;
+    return kind === "auth" ? t("penBlockedAuth") : kind === "soon" ? t("penBlockedSoon") : t("penBlockedOffline");
   }
 
   // 只用培育屋那几种果（PENSION_BERRIES），战斗果不参与；靛莓果单独处理，不走这里。
@@ -9577,12 +9685,15 @@
           // 单独报出来并退避，别拿一条「存档没更新」的错话把人绕进代码里找问题。
           const blocked = await waitFor(pensionHatchBlocked, { label: "孵蛋被服务器拦下", timeout: 1_500 }).catch(() => "");
           if (blocked) {
-            runtime.pensionBlockedUntil = Date.now() + PENSION_HATCH_BLOCK_MS;
+            // `soon`（服务器让我们等几分钟）退避短一点，别把一颗马上就能孵的蛋压十分钟。
+            runtime.pensionBlockedUntil = Date.now() + (blocked === "soon" ? PENSION_HATCH_SOON_MS : PENSION_HATCH_BLOCK_MS);
             runtime.pensionBlockedKind = blocked;
             autoNote("pension", pensionBlockNote());
             log(blocked === "auth"
               ? "培育屋：孵蛋要先登录账号 —— 蛋会一直等着，登录后自己会孵"
-              : "培育屋：孵蛋要服务器确认，现在连不上 —— 蛋会一直等着，服务器回来自己会孵（10 分钟后再看）", "error");
+              : blocked === "soon"
+                ? "培育屋：服务器让我们等几分钟再孵这颗蛋（三分钟后再试）"
+                : "培育屋：孵蛋要服务器确认，现在连不上 —— 蛋会一直等着，服务器回来自己会孵（10 分钟后再看）", "error");
             return false;
           }
           runtime.pensionBlockedUntil = 0;
@@ -10208,6 +10319,8 @@
             <label class="pca-row"><input type="checkbox" data-setting="autoReloadUpdate" ${settings.autoReloadUpdate ? "checked" : ""}>${t("autoReloadUpdate")}</label>
             <label class="pca-row"><input type="checkbox" data-setting="autoResume" ${settings.autoResume ? "checked" : ""}>${t("autoResume")}</label>
             <label class="pca-row"><input type="checkbox" data-setting="multiTabGuard" ${settings.multiTabGuard ? "checked" : ""}>${t("multiTabGuard")}</label>
+            <label class="pca-row"><input type="checkbox" data-setting="watchdog" ${settings.watchdog ? "checked" : ""}>${t("watchdog")}</label>
+            <div class="pca-note">${t("watchdogNote")}</div>
             <div class="pca-note">${t("autoReloadNote")}</div>
             <label class="pca-row"><input type="checkbox" data-setting="autoTapFx" ${settings.autoTapFx ? "checked" : ""}>${t("autoTapFx")}</label>
             <div class="pca-note">${t("autoTapFxNote")}</div></div>

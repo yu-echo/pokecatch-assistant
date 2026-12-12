@@ -179,7 +179,8 @@ test("a hatch the server refuses backs off instead of hammering the egg", () => 
   // 助手原来把这种情况写成「孵化点了，但存档里这颗蛋还没消失」，像自己的 bug；现在分开报 + 退避。
   const tick = template.slice(template.indexOf("async function pensionAutoTick(save) {"), template.indexOf("function autoSkip(reason)"));
   assert.ok(tick.includes("pensionHatchBlocked"), "the hatch action must ask the game whether it refused");
-  assert.ok(tick.includes("runtime.pensionBlockedUntil = Date.now() + PENSION_HATCH_BLOCK_MS"), "a refusal must start a cooldown");
+  assert.ok(tick.includes("PENSION_HATCH_BLOCK_MS") && tick.includes("PENSION_HATCH_SOON_MS"),
+    "a refusal must start a cooldown, and the short one for 'wait a few minutes'");
   assert.ok(tick.indexOf("pensionHatchBlocked") < tick.indexOf("孵化结果卡"), "the refusal must be checked before waiting for the result card");
   // toast 判据要按节点取，不能拿整页 innerText 去搜（页面上任何地方出现那串字都会误判）。
   // 只认 `.toast`：`#toast` / `[data-toast]` 在游戏包里从来没有过（兼容性自检每次报假缺失），已删。
@@ -189,25 +190,67 @@ test("a hatch the server refuses backs off instead of hammering the egg", () => 
   assert.ok(selector.includes('".toast"'), "the toast must be read from its own container");
   assert.equal(selector.includes("data-toast"), false, "别再把不存在的属性选择器写回去");
   assert.ok(helper.includes("无法连接服务器"), "the offline wording must be recognised");
-  assert.ok(template.includes('penBlockedOffline:') && template.includes('penBlockedAuth:'), "the panel must explain the refusal");
+  // ★ 中文原文是「登录后即可让这颗蛋孵化。」—— 原来那条 `/请先登录/` 是照法语直译瞎猜的，
+  // 中文里根本没有这四个字，于是「没登录」一直被记成「孵化点了，但存档里这颗蛋还没消失」。
+  assert.ok(helper.includes("登录后即可让这颗蛋孵化"), "the zh sign-in wording must be recognised verbatim");
+  assert.equal(helper.includes("请先登录"), false, "别再拿不存在的措辞去匹配");
+  // `soon` 这一类原来完全没有：「请稍等：几分钟后再试。」
+  assert.ok(helper.includes("请稍等：几分钟后再试"), "the 'try again in a few minutes' wording must be recognised");
+  assert.ok(helper.indexOf('return "auth"') < helper.indexOf('return "offline"'), "auth must be checked before the catch-all offline case");
+  assert.ok(template.includes('penBlockedOffline:') && template.includes('penBlockedAuth:') && template.includes('penBlockedSoon:'),
+    "the panel must explain every refusal");
   // 闸门：被拦下时不再去点
   assert.ok(template.includes("Number(runtime.pensionBlockedUntil || 0) <= Date.now()"), "the gate must respect the cooldown");
 });
 
-test("pension plan never feeds a shiny berry when the egg is already shiny", () => {
-  // 选一组"不吃果就闪"的 k，确认不会浪费靛莓果
+test("the shiny outcome is the server's roll, so the plan only ever quotes odds", () => {
+  // 游戏 0.6.x 起：带 `k` 的新蛋在孵化前必须 `await Cloud.eggOpen({k,id,sp,bx,g})`，
+  // 服务器返回的 `s` 写进 `egg.so`；`hatchEgg` 里 `Number.isInteger(ca.so) ? ca.so === 1 : Jo(ca)`
+  // —— 有 `so` 就完全用服务器结果，本地哈希只作兜底。
+  // 所以本地「这颗会不会闪」已经算不出来了，只能给概率。
+  const forecast = template.slice(template.indexOf("function pensionForecast("), template.indexOf("function pensionEggIsShiny("));
+  assert.ok(forecast.includes("shiny: null"), "a future egg must not claim an outcome");
+  assert.ok(forecast.includes("serverDecided: true"), "and must say who decides");
+  assert.equal(forecast.includes("eggRoll(save, k, 0) < rate"), false, "the local roll must not be presented as the result");
+
+  const isShiny = template.slice(template.indexOf("function pensionEggIsShiny("), template.indexOf("// 这颗蛋的异色是不是**还没定"));
+  assert.ok(isShiny.includes("Number.isInteger(egg.so)") && isShiny.includes("egg.so === 1"), "a server-answered egg reports the server's answer");
+  assert.ok(isShiny.includes("eggServerDecided(egg)) return undefined"), "an unopened server egg is undetermined");
+
+  const decided = template.slice(template.indexOf("function eggServerDecided("), template.indexOf("function pensionAdvice("));
+  assert.ok(decided.includes('!("shiny" in egg)'), "legacy eggs with the result written on them are not server-decided");
+
+  // 建议改成比期望，不再数「几颗会闪」。
+  const advice = template.slice(template.indexOf("function pensionAdvice("), template.indexOf("function pensionMinutes("));
+  assert.ok(advice.includes("expected") && advice.includes("egg.rate"), "advice compares expected odds");
+  assert.equal(advice.includes("egg.shiny)"), false, "and never counts local shiny results");
+});
+
+test("the shiny berry is fed on expectation, not on a prediction that no longer exists", () => {
+  // 原来只在「不吃果是普通、吃一颗就变闪」的那一颗上喂 —— 那个判据是拿本地骰子算的，
+  // 服务器一接管就等于瞎喂。`bx` 仍然会随 `eggOpen` 报给服务器（概率 ×2），
+  // 只是没法预知翻盘，所以现在不挑蛋：有果、有百变怪、孵化栏没满、层数没到上限就喂。
   const api = loadAutoMath({ ...baseSettings });
   const now = Date.now();
-  for (let laid = 0; laid < 40; laid += 1) {
-    const save = saveWith();
-    save.pension.laid = laid;
-    save.pension.eggs = [{ id: 25, hatchAt: now + 60_000 }];
-    save.items = { "belue-berry": 5 };
-    const plan = api.pensionAutoPlan(save, now);
-    if (!plan.shinyBerry) continue;
-    // 只有"当前不闪、喂一颗才闪"才允许喂
-    assert.ok(plan.shinyBerry, "flagged");
-  }
+  const save = saveWith();
+  save.pension.eggs = [{ id: 25, hatchAt: now + 60_000 }];
+  save.items = { "belue-berry": 5 };
+  assert.equal(api.pensionAutoPlan(save, now).shinyBerry, true, "a berry in stock with room in the incubator is fed");
+
+  // 层数到上限（SHINY_BERRY_MAX = 4）就不再喂
+  const full = saveWith();
+  full.pension.eggs = [{ id: 25, hatchAt: now + 60_000 }];
+  full.pension.bx = 4;
+  full.items = { "belue-berry": 5 };
+  assert.equal(api.pensionAutoPlan(full, now).shinyBerry, false, "the game's own cap still applies");
+
+  // 孵化栏满了游戏也不让喂（`usePensionBerry`：`Ra.eggs.length < aa("eggs")`）
+  const packed = saveWith();
+  packed.pension.open = { eggs: 1, slots: 2 };
+  packed.pension.eggs = [{ id: 25, hatchAt: now + 60_000 }];
+  packed.items = { "belue-berry": 5 };
+  assert.equal(api.pensionAutoPlan(packed, now).shinyBerry, false, "a full incubator leaves nothing to buff");
+
   // 没有靛莓果库存时永远不喂
   const noStock = saveWith();
   noStock.pension.laid = 3;
