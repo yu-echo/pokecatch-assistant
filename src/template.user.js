@@ -10977,15 +10977,20 @@
       } else if (action.startsWith("plan-")) planAction(action, event.target);
       else if (action === "wb-open") {
         // 只负责带你过去，绝不点攻击 —— 世界首领每天只有 3 次，点错就少一次。
-        exclusive(t("wbOpen"), async () => {
-          try {
-            await openWorldBoss();
-          } catch (error) {
-            log(`世界首领入口没找到：${error.message}`, "error");
-            autoNote("worldboss", error.message);
-          }
-          renderWeekly();
-        });
+        // 目标正在跑（推图 / 收集 / 神兽）时不抢屏：切走地图会把那一轮打乱。
+        if (runtime.mode !== "idle" && !runtime.paused) {
+          log("先停下当前的推图 / 收集，再点「前往世界首领」", "error");
+        } else {
+          exclusive(t("wbOpen"), async () => {
+            try {
+              await openWorldBoss();
+            } catch (error) {
+              log(`世界首领入口没找到：${error.message}`, "error");
+              autoNote("worldboss", error.message);
+            }
+            renderWeekly();
+          });
+        }
       }
     });
 
