@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261212.4
+// @version      261213.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261212.4";
+  const VERSION = "261213.1";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -361,6 +361,34 @@
       managedRoamer: "徘徊神兽，由下方优先级管理", caughtSkip: "已捕获，不会加入", noWildPlace: "当前范围没有可用野外地点", legendaryWild: "神兽/幻兽 · 可作为野外目标",
       kanto: "关都", johto: "城都", hoenn: "丰缘", sinnoh: "神奥", unova: "合众", kalos: "卡洛斯",
       waitingRoamers: "等待神兽出现或固定地点解锁", paused: "暂停", working: "操作中", cumulative: "累计", suggestion: "建议", game: "游戏", data: "数据",
+      // 每日整体规划（只读）
+      planTab: "规划", planTitle: "每日整体规划",
+      planIntro: "同一只宝可梦一天只能出发一次，逐趟「各挑最强」会互相抢人。这里把今天的趟当成一个整体：先算每个坑洞在每个趟次种子下的天花板，再按总收益排「坑洞→趟次」，然后按价值派人、给每趟穷举全部已解锁起点。",
+      planStarts: "已解锁起点：{list} 层。",
+      planLeft: "今日剩 {n} 趟", planFreeBays: "个空闲洞", planLocked: "未开放",
+      planBaysNote: "一个洞派出去后会立刻换一个新主题，所以一轮最多排「空闲洞数」趟。先照着打，打完再点一次「生成今天的方案」接着排，已出发的宝可梦会自动排除。",
+      planBayFree: "空闲", planBayAway: "探险中", planBaySkipped: "跳过",
+      planGoal: "今日目标",
+      planRuns: "规划趟数", planRunsAll: "全部（剩 {n} 趟）",
+      planSkip: "跳过远古 / 幽暗（只算水淹、火山、水晶、坑道）",
+      planLoot: "其余收益", planLootTie: "同分时优先（推荐）", planLootValue: "碎片金币也算收益", planLootOff: "完全只看晶洞",
+      planBudget: "计算量", planBudgetFast: "快速（120 次）", planBudgetStandard: "标准（240 次）", planBudgetFine: "精细（420 次）",
+      planBudgetNote: "推演在沙盒里用游戏真实引擎重放：120 次大约十几秒，420 次可能一分钟以上；算的时候可以随时停。",
+      planWeightsTitle: "自定义收益权重", planWeightsNote: "数字越大越优先；清空某一项即恢复默认值。",
+      planWeightPreset: "套用「{goal}」默认", planWeightReset: "全部恢复默认",
+      planRun: "生成今天的方案", planCancel: "停止", planClear: "清除结果",
+      planCopy: "复制方案", planCopied: "已复制", planCopyFailed: "复制失败，展开纯文本手动选中",
+      planPreparing: "准备引擎", planNoSave: "读不到存档。",
+      planNoEngine: "当前环境没有实战引擎，无法规划。",
+      planEngineDown: "实战引擎没有起来", planEngineGiveUp: "，自动重试用完了，再点一次「生成今天的方案」重试",
+      planEngineRetryIn: "，{s} 秒后自动再试", planEngineNoBundle: "还没找到游戏脚本，等游戏加载完再试",
+      planNoUsableBay: "现在没有可以派的坑洞（队伍都在洞里，或者几个洞都被「跳过远古 / 幽暗」排除了）。先收回一支，或关掉跳过开关。",
+      planNoResult: "没算出结果", planNoRuns: "没排出任何一趟：可用宝可梦不够，或预算太小。",
+      planResultTitle: "今天的方案", planTotal: "合计晶洞", planCandy: "神奇糖果", planShards: "碎片 / 金币",
+      planCompare: "对比「逐趟各挑最强」",
+      planResultNote: "方案只是建议：上阵和出发仍要你手动点。同时能派几支取决于已买的洞窟位。",
+      planOrderNote: "「第 N 趟」是建议派发顺序，「第 X 洞」是物理编号，二者可能不同：按趟次顺序进对应编号的洞即可。",
+      planPlainText: "纯文本方案",
     },
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", progress: "Progress",
@@ -579,6 +607,34 @@
       managedRoamer: "Roaming legendary; managed by the priority list below", caughtSkip: "Already caught; will not be added", noWildPlace: "No available wild location in the current scope", legendaryWild: "Legendary/Mythical · available as a wild target",
       kanto: "Kanto", johto: "Johto", hoenn: "Hoenn", sinnoh: "Sinnoh", unova: "Unova", kalos: "Kalos",
       waitingRoamers: "Waiting for active roamers or open Legendary locations", paused: "Paused", working: "Working", cumulative: "Cumulative", suggestion: "Suggestion", game: "Game", data: "Data",
+      // Whole-day plan (read-only)
+      planTab: "Plan", planTitle: "Whole-day underground plan",
+      planIntro: "A Pokémon can only leave once a day, so picking the strongest trio per run makes them fight over the same team. This plans the remaining runs as a whole: it works out each cave's ceiling under every run seed, orders cave-to-run assignments by total value, then hands out teams by value and brute-forces every unlocked start floor per run.",
+      planStarts: "Unlocked start floors: {list}.",
+      planLeft: "{n} runs left today", planFreeBays: "free caves", planLocked: "Not unlocked",
+      planBaysNote: "Sending a team gives that cave a brand-new theme immediately, so one round can only cover the free caves. Play it out, then plan again — Pokémon already sent are excluded automatically.",
+      planBayFree: "free", planBayAway: "exploring", planBaySkipped: "skipped",
+      planGoal: "Today's goal",
+      planRuns: "Runs to plan", planRunsAll: "All ({n} left)",
+      planSkip: "Skip Ancient / Dark (Flooded, Volcanic, Crystal, Galleries only)",
+      planLoot: "Other loot", planLootTie: "Tie-breaker only (recommended)", planLootValue: "Shards and coins count too", planLootOff: "Geodes only",
+      planBudget: "Effort", planBudgetFast: "Fast (120)", planBudgetStandard: "Standard (240)", planBudgetFine: "Thorough (420)",
+      planBudgetNote: "The plan replays the real game engine in a sandbox: 120 runs take roughly ten-odd seconds, 420 can take over a minute — you can stop it any time.",
+      planWeightsTitle: "Custom reward weights", planWeightsNote: "Bigger wins; clear a field to restore its default.",
+      planWeightPreset: "Apply \"{goal}\" defaults", planWeightReset: "Restore all defaults",
+      planRun: "Plan today", planCancel: "Stop", planClear: "Clear result",
+      planCopy: "Copy plan", planCopied: "Copied", planCopyFailed: "Copy failed — open the plain text and select it",
+      planPreparing: "Preparing the engine", planNoSave: "Save not readable.",
+      planNoEngine: "No battle engine in this environment, cannot plan.",
+      planEngineDown: "The battle engine did not start", planEngineGiveUp: " — automatic retries are used up, press \"Plan today\" to retry",
+      planEngineRetryIn: " — retrying in {s}s", planEngineNoBundle: "Game script not found yet, wait until the game finishes loading",
+      planNoUsableBay: "No cave can be sent right now (every cave is busy, or they are all excluded by \"Skip Ancient / Dark\"). Recall a team first, or turn the skip off.",
+      planNoResult: "No result", planNoRuns: "No run could be planned: not enough usable Pokémon, or the budget is too small.",
+      planResultTitle: "Today's plan", planTotal: "Total geodes", planCandy: "Rare Candy", planShards: "Shards / coins",
+      planCompare: "vs. \"strongest trio per run\"",
+      planResultNote: "The plan is advice only: you still pick the team and press go yourself. How many teams can run at once depends on the cave slots you bought.",
+      planOrderNote: "\"Run N\" is the suggested dispatch order and \"cave X\" is the physical cave — they may differ, so follow the run order into the matching cave.",
+      planPlainText: "Plain-text plan",
     },
   };
 
@@ -588,6 +644,13 @@
     // 升星缺口面板：默认目标 ★5、默认只看闪光和神兽（满图鉴时一屏几百只没意义）。
     rankTarget: 5,
     rankShowAll: false,
+    // 每日整体规划（只读面板，推演在 sandbox 引擎里跑）。
+    planGoal: "legend",
+    planRuns: 0,
+    planSkipAncient: true,
+    planLootMode: "tie",
+    planBudget: 120,
+    planWeights: null,
     // 挂机守护：崩溃页 / 失联超过一小时就重载（不做心跳巡检）。默认开。
     watchdog: true,
     watchdogReloads: [],
@@ -10432,7 +10495,7 @@
       <div class="pca-update-bar" data-update-bar hidden><span data-update-text>${t("updateBanner").replace("{v}", "—").replace("{c}", VERSION)}</span><button class="pca-btn pca-mini" data-act="update-now">${t("updateNow")}</button><button class="pca-btn pca-mini" data-act="update-later">${t("updateLater")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
-          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["mega",t("megaTab")],["casino",t("casinoTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
+          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["plan",t("planTab")],["mega",t("megaTab")],["casino",t("casinoTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "push" ? "active" : ""}" role="tabpanel" data-tabpanel="push">
           <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="push">${t("startPush")}</button><button class="pca-btn pca-grow" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
@@ -10546,6 +10609,9 @@
           <div id="pca-underground-body"></div>
           <div id="pca-rank-body"></div>
         </div>
+        <div class="pca-tabpanel ${settings.activeTab === "plan" ? "active" : ""}" role="tabpanel" data-tabpanel="plan">
+          <div id="pca-plan-body"></div>
+        </div>
         <div class="pca-tabpanel ${settings.activeTab === "mega" ? "active" : ""}" role="tabpanel" data-tabpanel="mega">
           <div id="pca-mega-body"></div>
         </div>
@@ -10616,6 +10682,7 @@
         if (tab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
         if (tab === "mega") renderMegaPanel();
         if (tab === "casino") renderCasinoPanel();
+        if (tab === "plan") renderPlanPanel();
         return;
       }
       const action = event.target.closest("[data-act]")?.dataset.act;
@@ -10688,7 +10755,7 @@
         else navigator.clipboard.writeText(ids.map((id) => `#${id}`).join(","))
           .then(() => log(`${t("dexCopied")}（${ids.length}）`))
           .catch((error) => log(`复制缺失编号失败：${error.message}`, "error"));
-      }
+      } else if (action.startsWith("plan-")) planAction(action, event.target);
     });
 
     panel.addEventListener("input", (event) => {
@@ -10704,6 +10771,7 @@
     });
 
     panel.addEventListener("change", (event) => {
+      if (event.target.dataset.plan) { planChange(event.target); return; }
       const numberSetting = event.target.dataset.numberSetting;
       if (numberSetting) {
         settings[numberSetting] = Math.max(0, Math.min(999, Math.trunc(Number(event.target.value) || 0)));
@@ -10888,7 +10956,7 @@
   }
 
   function selectPanelTab(panel, tab) {
-    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "mega", "casino", "raid", "diagnostics"]);
+    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "plan", "mega", "casino", "raid", "diagnostics"]);
     if (!allowed.has(tab)) return;
     settings.activeTab = tab;
     saveSettings();
@@ -12395,6 +12463,694 @@
 
   // 值没变就别碰 DOM：textContent 赋同样的字符串也会触发 mutation 与重排，
   // 而面板每拍（900 ms）都要走一遍 renderStatus。
+  // ── 实战引擎（沙盒重放，只读）──────────────────────────────────────────
+  // 「每日整体规划」要的不是估算，是游戏自己的推演结果：同一只宝可梦一天只能出发一次，
+  // 逐趟「各挑最强」会互相抢人，只有把今天的趟当成一个整体来算才排得出最优派法。
+  //
+  // 做法：把 vendor/engine/ 里的沙盒引擎塞进一个 sandbox iframe，再把**页面正在跑的那份
+  // 游戏 bundle 原文**交给它 —— 它在独立进程里跑一份游戏副本，用真实的 Underground.simulate
+  // 和存档里的真实趟次序号推演，结果和游戏里点出发逐项一致（路线、战斗、掉落零误差）。
+  //
+  // 边界：那个 iframe 是 `sandbox="allow-scripts"` 的不透明源 —— 读不到页面 DOM、读不到
+  // localStorage、不能联网，只通过一条 MessagePort 通信；这边也只把存档**副本**发过去
+  // （postMessage 结构化克隆），游戏存档一个字节都不会被改。副本要占几十 MB，闲 8 分钟自毁。
+  const ENGINE_SOURCES = ["/* PokeCatch小助手 —— 离线引擎核心。\n *\n * 把游戏自己的 bundle 放进一个与真实页面完全隔离的环境里运行（DOM、存储、网络全部是空壳），\n * 这样就能用游戏的真实代码做两件事：\n *   1. extract()：读出预测要用的规则与图鉴数据（游戏更新后自动重新同步，不靠手工维护的表）；\n *   2. createEngine()：用真实战斗引擎模拟地下通道探险、按游戏「一键优化」的算法选队。\n *\n * 这里跑的是一份独立副本：读不到、也改不了正在玩的那个游戏页面，更不会联网。\n * 同一个文件在两处使用：扩展的沙盒页（sandbox/engine.html）和 tools/ 下的 Node 脚本。\n */\n(function (root, factory) {\n  if (typeof module === 'object' && module.exports) module.exports = factory();\n  else { root.PCCEngine = factory(); root.PCCEngineFactory = factory; }\n})(typeof self !== 'undefined' ? self : this, function () {\n  'use strict';\n\n  const NULL_PROPS = new Set(['nextSibling', 'previousSibling', 'parentNode', 'parentElement', 'firstChild', 'lastChild',\n    'firstElementChild', 'lastElementChild', 'nextElementSibling', 'previousElementSibling', 'offsetParent']);\n  const NULL_CALLS = new Set(['nextNode', 'previousNode', 'closest']);\n\n  /* 万能空壳：任何属性都能读、任何方法都能调，遍历类的调用返回 null 以免死循环。 */\n  function makeStub() {\n    const nil = () => null;\n    const stub = new Proxy(function () {}, {\n      get(t, k) {\n        if (k === Symbol.toPrimitive) return () => '';\n        if (k === 'then' || k === 'catch' || k === 'finally') return undefined;\n        if (k === Symbol.iterator) return function* () {};\n        if (k === 'length' || k === 'size') return 0;\n        if (k === 'hidden') return true;\n        if (k === 'matches') return false;\n        if (k === 'toString' || k === 'valueOf') return () => '';\n        if (NULL_PROPS.has(k)) return null;\n        if (NULL_CALLS.has(k)) return nil;\n        return stub;\n      },\n      apply() { return stub; },\n      construct() { return stub; },\n      set() { return true; },\n      has() { return true; },\n      deleteProperty() { return true; },\n    });\n    return stub;\n  }\n\n  const BUILTINS = ['Object', 'Function', 'Array', 'Number', 'Boolean', 'String', 'Symbol', 'Date', 'Promise', 'RegExp', 'Error',\n    'TypeError', 'RangeError', 'SyntaxError', 'EvalError', 'ReferenceError', 'URIError', 'JSON', 'Math', 'Intl', 'ArrayBuffer',\n    'Uint8Array', 'Uint8ClampedArray', 'Int8Array', 'Uint16Array', 'Int16Array', 'Uint32Array', 'Int32Array', 'Float32Array',\n    'Float64Array', 'BigInt', 'DataView', 'Map', 'Set', 'WeakMap', 'WeakSet', 'WeakRef', 'Proxy', 'Reflect', 'parseInt',\n    'parseFloat', 'isNaN', 'isFinite', 'encodeURIComponent', 'decodeURIComponent', 'encodeURI', 'decodeURI', 'escape',\n    'unescape', 'URL', 'URLSearchParams', 'TextEncoder', 'TextDecoder', 'AbortController', 'AbortSignal', 'Blob',\n    'MessageChannel', 'EventTarget', 'structuredClone', 'atob', 'btoa', 'crypto', 'Infinity', 'NaN'];\n\n  function makeEnv(real, lang) {\n    const stub = makeStub();\n    const store = new Map();\n    const state = { timers: false };\n    const noop = () => 0;\n    const ctor = function () { return stub; };\n    const localStorage = {\n      getItem: (k) => (store.has(k) ? store.get(k) : null),\n      setItem: (k, v) => { store.set(k, String(v)); },\n      removeItem: (k) => { store.delete(k); },\n      clear: () => store.clear(),\n      key: (i) => [...store.keys()][i] ?? null,\n      get length() { return store.size; },\n    };\n    const g = {};\n    for (const k of BUILTINS) if (real[k] !== undefined) g[k] = real[k];\n    // 副本自己的 Math：random 问一个可以临时换掉的来源（对战重放用带种子的随机数）。\n    // 游戏启动时会 Object.freeze(Math)，冻住的是这一份，页面上真正的 Math 不受影响。\n    const rng = { fn: null };\n    g.Math = Object.create(real.Math, { random: { value: () => (rng.fn ? rng.fn() : real.Math.random()) } });\n    Object.assign(g, {\n      console: { log: noop, info: noop, debug: noop, warn: noop, error: noop, table: noop, group: noop, groupEnd: noop, trace: noop },\n      document: stub, localStorage, sessionStorage: localStorage,\n      navigator: { language: 'zh-CN', languages: ['zh-CN'], userAgent: 'PCCEngine', onLine: false, maxTouchPoints: 0, clipboard: stub },\n      location: { origin: 'https://pokecatch-online.app', href: 'https://pokecatch-online.app/', protocol: 'https:',\n        host: 'pokecatch-online.app', hostname: 'pokecatch-online.app', pathname: '/', hash: '', search: '',\n        reload: noop, replace: noop, assign: noop },\n      history: stub, screen: { width: 1280, height: 800, orientation: stub }, innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,\n      // 只在模拟期间放行 0 延时的定时器（引擎靠它在长模拟里分段），而且改用微任务：\n      // 隐藏的 iframe 里真实定时器会被浏览器降到每秒一次，模拟会慢上百倍。其余定时器一律不执行。\n      setTimeout: (fn, ms, ...a) => { if (state.timers && !(ms > 0)) Promise.resolve().then(() => { try { fn(...a); } catch (e) { /* 空壳界面里的错误无关紧要 */ } }); return 0; },\n      clearTimeout: noop, setInterval: noop, clearInterval: noop, requestAnimationFrame: noop, cancelAnimationFrame: noop,\n      requestIdleCallback: noop, cancelIdleCallback: noop,\n      queueMicrotask: (fn) => Promise.resolve().then(fn),\n      performance: { now: () => real.performance.now(), mark: noop, measure: noop, getEntriesByType: () => [] },\n      matchMedia: () => ({ matches: false, media: '', addEventListener: noop, removeEventListener: noop, addListener: noop, removeListener: noop }),\n      addEventListener: noop, removeEventListener: noop, dispatchEvent: noop, postMessage: noop,\n      fetch: () => new Promise(() => {}), XMLHttpRequest: ctor, WebSocket: ctor, EventSource: ctor, BroadcastChannel: ctor,\n      Worker: undefined, SharedWorker: undefined, indexedDB: undefined, caches: undefined, Notification: undefined,\n      visualViewport: undefined, alert: noop, confirm: () => false, prompt: () => null, open: noop, close: noop, focus: noop,\n      blur: noop, scrollTo: noop, scroll: noop, scrollBy: noop, print: noop, getComputedStyle: () => stub, getSelection: () => stub,\n      Image: ctor, Audio: ctor, AudioContext: undefined, webkitAudioContext: undefined, OffscreenCanvas: undefined, Path2D: ctor,\n      ResizeObserver: ctor, MutationObserver: ctor, IntersectionObserver: ctor, PerformanceObserver: ctor, FileReader: ctor,\n      DOMParser: ctor, XMLSerializer: ctor, FontFace: ctor,\n      Node: function Node() {}, Element: function Element() {}, HTMLElement: function HTMLElement() {},\n      HTMLImageElement: function HTMLImageElement() {}, HTMLCanvasElement: function HTMLCanvasElement() {},\n      SVGElement: function SVGElement() {}, Event: function Event() {}, CustomEvent: function CustomEvent() {},\n      KeyboardEvent: function KeyboardEvent() {}, PointerEvent: function PointerEvent() {}, File: function File() {},\n      NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 }, CSS: { escape: (s) => String(s), supports: () => false },\n      supabase: stub, onbeforeunload: null, isSecureContext: true,\n      LANG_PICK: { pref: lang, lang, LANGS: ['fr', 'en', 'es', 'de', 'zh-Hans', 'zh-Hant', 'ko', 'ja'] },\n      LANG_FILES: {}, ADMIN_FILES: [], I18N_DATA: {}, CDN: 'https://pokecatch-online.app/', BUILD: 'sandbox',\n      ONLINE: 0, SPREAD: 0, LEAVE: 0, SW_REG: undefined, BOOT_FAIL: noop, GAME_INTRO: '',\n      Theme: { PREFS: ['dark', 'light', 'auto'], pref: 'dark', resolved: () => 'dark', set: noop },\n    });\n    g.window = g.self = g.top = g.parent = g.frames = g.globalThis = g;\n    return { g, store, state, stub, setRandom: (fn) => { rng.fn = fn || null; } };\n  }\n\n  function run(env, code, extra) {\n    const names = Object.keys(env.g);\n    const fn = new Function(...names, '__pccEnv', code); // eslint-disable-line no-new-func\n    return fn(...names.map((k) => env.g[k]), extra);\n  }\n\n  /* 启动一份游戏副本。src：游戏 bundle 的文本；langSrc：语言包文本（可空）。 */\n  function boot(src, langSrc, opts) {\n    opts = opts || {};\n    const real = opts.real || (typeof globalThis !== 'undefined' ? globalThis : self);\n    const lang = opts.lang || 'zh-Hans';\n    const env = makeEnv(real, lang);\n    const slot = { ns: null };\n    // 双重挂钩拿到模块表（不依赖模块表的第一个属性名或混淆变量名，游戏新增按字母靠前的模块如 Advent 也不会失效）：\n    // 1) 主挂钩：拦截 __seal，直接用 this 捕获模块表并跳过封存（算未开放区域时需临时放开时段限制）；\n    // 2) 提前捕获备份：从 get Adventure(){ / get Game(){ 往前找模块表变量名，在 =globalThis 处提前写入，防止初始化中途抛错导致 __seal 未执行。\n    let code = src;\n    let sealedHook = 0;\n    code = code.replace(/__seal\\s*:\\s*function\\s*\\(\\s*\\)\\s*\\{/, () => { sealedHook++; return '__seal:function(){__pccEnv.ns=this;return;'; });\n    let earlyHook = 0;\n    const anchor = code.indexOf('get Adventure(){') >= 0 ? code.indexOf('get Adventure(){') : code.indexOf('get Game(){');\n    if (anchor >= 0) {\n      const head = code.slice(Math.max(0, anchor - 16384), anchor);\n      let nsName = null, m;\n      const re = /([A-Za-z_$][\\w$]*)=\\{get [A-Za-z_$][\\w$]*\\(\\)\\{/g;\n      while ((m = re.exec(head))) nsName = m[1];\n      if (nsName) {\n        const tail = code.slice(anchor, anchor + 32768);\n        const gt = /,([A-Za-z_$][\\w$]*)=globalThis,/.exec(tail);\n        if (gt) {\n          const pos = anchor + gt.index;\n          code = code.slice(0, pos) + ',' + gt[1] + '=(__pccEnv.ns=' + nsName + ',globalThis),' + code.slice(pos + gt[0].length);\n          earlyHook = 1;\n        }\n      }\n    }\n    if (!sealedHook && !earlyHook) throw new Error('这个版本的游戏结构变了：找不到模块表入口');\n    if (langSrc) { try { run(env, langSrc, slot); } catch (e) { /* 没有语言包时退回法语原文 */ } }\n    let error = null;\n    try { run(env, code, slot); } catch (e) { error = e; }\n    const ns = slot.ns;\n    if (!ns || !ns.Game || !ns.Underground || !ns.Adventure || !ns.CONFIG || !ns.STORY) {\n      throw new Error('游戏副本没能启动' + (error ? '：' + (error.message || error) : ''));\n    }\n    return { ns, env, error, src };\n  }\n\n  /* 与游戏相同的固定随机数（存档里的训练师标识 + 场景 + 序号 → [0,1)）。 */\n  function hash(text, seeds) {\n    let a = 1779033703 ^ (seeds[0] << 16 | seeds[1]);\n    let b = 3144134277 ^ (seeds[2] << 16 | seeds[3]);\n    for (let i = 0; i < text.length; i++) {\n      const ch = text.charCodeAt(i);\n      a = Math.imul(a ^ ch, 2654435761);\n      b = Math.imul(b ^ ch, 1597334677);\n    }\n    a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909);\n    b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909);\n    return (4294967296 * (2097151 & b) + (a >>> 0)) / 9007199254740992;\n  }\n\n  const DEFAULT_SEEDS = [24348, 41597, 15337, 49222];\n\n  /* 从 bundle 里找出随机数种子，并用游戏自己的 fixedRoll 核对；核对不过说明算法变了。 */\n  function findSeeds(ns, src) {\n    const G = ns.Game;\n    const trainer = { since: 1700000000123, id: '04217', name: 'T', sprite: 'red', tag: '0001' };\n    const probes = [['egg', 7, 0], ['egg', 7, 1], ['geode2', 3, 9], ['fossil:lz9x1ab', 55, 1]];\n    let realRolls = null;\n    try {\n      const st = G.freshState();\n      st.trainer = trainer;\n      realRolls = G.sandbox(st, () => probes.map((p) => G.fixedRoll(p[0], p[1], p[2])));\n    } catch (e) { return { seeds: DEFAULT_SEEDS, ok: false }; }\n    const key = (p) => trainer.since + ':' + trainer.id + '|' + p[0] + '|' + p[1] + '|' + p[2];\n    const fits = (seeds) => probes.every((p, i) => hash(key(p), seeds) === realRolls[i]);\n    const cands = [DEFAULT_SEEDS];\n    const m = /\\[(\\d{1,6}),(\\d{1,6}),(\\d{1,6}),(\\d{1,6})\\];function [\\w$]+\\([\\w$]+\\)\\{let [\\w$]+=1779033703/.exec(src || '');\n    if (m) cands.unshift([+m[1], +m[2], +m[3], +m[4]]);\n    for (const seeds of cands) if (fits(seeds)) return { seeds, ok: true };\n    return { seeds: cands[0], ok: false };\n  }\n\n  /* 异色是否只有最初形态能交换。游戏在 v0.5.141 加了这条限制、v0.5.142 又撤回，\n   * 并说之后还会调整，所以不看版本号，直接拿一只进化后的异色问游戏的 tradeBlock。 */\n  function probeTradeBaseOnly(ns) {\n    const G = ns.Game;\n    try {\n      const quest = (ns.CONFIG.ONLINE_TRADE && ns.CONFIG.ONLINE_TRADE.QUEST) || [];\n      const evolved = ns.POKEDEX.find((m) => m.id <= 649 && !m.legendary && !m.mythical && !m.unique && !quest.includes(m.id) && !G.shinyTradeBase(m.id));\n      if (!evolved) return false;\n      const mk = (id, shiny) => ({ uid: 'pcc-probe-' + id, id, level: 50, xp: 0, caughtAt: 1, shiny, reg: 'kanto' });\n      const target = mk(evolved.id, true), team = [mk(16, false), mk(19, false)];\n      const st = G.freshState();\n      st.mons = [target].concat(team);\n      st.team = team.map((m) => m.uid);\n      return G.sandbox(st, () => {\n        const asShiny = !!G.tradeBlock(target);\n        target.shiny = false;\n        return asShiny && !G.tradeBlock(target);\n      });\n    } catch (e) { return false; }\n  }\n\n  /* 读出预测所需的全部规则与数据。必须在载入玩家存档之前调用（地区的开放状态此时还是出厂值）。 */\n  function extract(booted, info) {\n    const ns = booted.ns, G = ns.Game, C = ns.CONFIG, S = ns.STORY, F = ns.FORMS, P = C.PENSION, U = C.UNDERGROUND;\n    const t = typeof ns._t === 'function' ? ns._t : (x) => x;\n    const typeKeys = Object.keys(ns.TYPES);\n    const sum = (o) => Object.values(o || {}).reduce((s, n) => s + n, 0);\n\n    const species = {};\n    const kids = {};\n    for (const m of ns.POKEDEX) {\n      const prev = G.PREVO[m.id];\n      const flags = (m.legendary ? 1 : 0) | (m.mythical ? 2 : 0) | (m.baby ? 4 : 0) | (m.unique ? 8 : 0) | (prev && prev.family ? 16 : 0);\n      species[m.id] = [m.name, m.types.map((x) => typeKeys.indexOf(x)), G.tierIndex(m.id), flags, prev ? prev.from : 0, m.num || 0, sum(m.stats)];\n      const k = G.familyKids(m.id);\n      if (k.length) kids[m.id] = k;\n    }\n\n    const forms = { base: {}, single: [], egg: {}, plate: {}, weather: [] };\n    for (const f of F.LIST) {\n      forms.base[f.id] = f.base;\n      if (f.single && !forms.single.includes(f.base)) forms.single.push(f.base);\n      if (f.egg != null) forms.egg[f.id] = f.egg;\n      if (f.plate) forms.plate[f.plate] = f.id;\n      if (f.weather && !forms.weather.includes(f.base)) forms.weather.push(f.base);\n    }\n\n    const lastChapter = S.CHAPTERS.length - 1;\n    const regions = S.REGIONS.filter((r) => r.key).map((r) => {\n      const all = S.chaptersOf(r.key);\n      const league = all.filter((i) => S.CHAPTERS[i].league);\n      const list = league.length ? league : all;\n      const top = list.length ? Math.max(...list) : -1;\n      const champ = list.length ? S.CHAPTERS[list[list.length - 1]].steps.find((s) => s.kind === 'gym' && s.champion) : null;\n      const gyms = top === lastChapter ? S.CHAPTERS[top].steps.filter((s) => s.kind === 'gym') : [];\n      const lastGym = gyms[gyms.length - 1];\n      return {\n        key: r.key, name: t(r.name), dex: r.dex || null, open: !!r.open, follows: !!r.follows,\n        first: S.firstChapterOf(r.key), doneAfter: top, badge: champ ? champ.badge : null,\n        leader: lastGym && lastGym.leader ? top + ':' + lastGym.leader : null,\n      };\n    });\n    const regionKeys = regions.map((r) => r.key);\n    const chapters = S.CHAPTERS.map((c, i) => regionKeys.indexOf((S.regionOf(i) || {}).key));\n    const eggPlaces = {};\n    S.CHAPTERS.forEach((c, i) => {\n      for (const s of c.steps) {\n        if (s.name && (s.kind === 'egg' || Object.keys(s.loot || {}).some((k) => k.startsWith('egg:'))) && !(s.name in eggPlaces)) {\n          eggPlaces[s.name] = (S.regionOf(i) || {}).key || null;\n        }\n      }\n    });\n\n    const questKeys = {};\n    for (const h of Object.values(ns.HABITATS || {})) {\n      for (const [k, v] of Object.entries(h || {})) {\n        if (k.startsWith('quest:')) for (const id of Object.keys(v || {})) questKeys[id] = k.slice(6);\n      }\n    }\n\n    const loot = U.LOOT;\n    const seeds = findSeeds(ns, booted.src);\n    const data = {\n      v: 7,\n      build: Object.assign({ bundle: '', version: String(C.VERSION || '?') }, info || {}),\n      seeds: seeds.seeds, seedsOk: seeds.ok,\n      saveKey: C.SAVE_KEY, shinyRate: C.SHINY_RATE, maxLevel: C.MAX_LEVEL, ditto: G.DITTO,\n      questKeys,\n      pension: {\n        lays: P.LAYS || {}, berries: Object.fromEntries(Object.entries(P.BERRIES).map(([k, v]) => [k, v.minutes])),\n        slots: P.SLOTS, incubator: P.INCUBATOR, eggMin: P.EGG_MIN, hatchMin: P.HATCH_MIN, eggLevel: P.EGG_LEVEL,\n        shinyRate: P.SHINY_RATE, parentRate: P.SHINY_PARENT_RATE, parentRateOld: P.SHINY_PARENT_RATE_OLD,\n        shinyBerry: P.SHINY_BERRY, berryMult: P.SHINY_BERRY_MULT, berryMax: P.SHINY_BERRY_MAX || 1,\n        noEgg: P.NO_EGG || [], questEgg: P.QUEST_EGG || [],\n      },\n      under: {\n        team: U.TEAM, perDay: U.PER_DAY, perBought: U.PER_BOUGHT, slots: U.SLOTS, slotBuy: U.SLOT_BUY, lv0: U.LV0, step: U.STEP,\n        over: U.OVER, deepFrom: U.DEEP_FROM || 0, deepOver: U.DEEP_OVER != null ? U.DEEP_OVER : U.OVER, floors: U.FLOORS, camp: U.CAMP, guardEvery: U.GUARD_EVERY, guardMult: U.GUARD_MULT, guardPool: U.GUARD_POOL, stepMs: U.STEP_MS,\n        floorExtra: U.FLOOR_EXTRA, wallMs: U.WALL_MS, wallFrom: U.WALL_FROM || {}, wallSlow: U.WALL_SLOW, starts: U.START_FLOORS || [], startBonus: U.START_BONUS || {}, openBadge: U.OPEN_BADGE,\n        place: U.PLACE, themes: U.THEMES.map((x) => ({ key: x.key, name: t(x.name), types: x.types })),\n        geodeUp: U.GEODE_UP, gemPrice: U.GEM_PRICE || [100, 170, 340, 1000], gemFuse: U.GEM_FUSE, gemFuseTop: U.GEM_FUSE_TOP, rankMax: U.RANK_MAX, rankStat: U.RANK_STAT,\n        milestones: (U.MILESTONES || []).map((m) => ({ floor: m.floor, geode: m.geode == null ? null : m.geode })),\n        bands: loot.BANDS, plates: Object.keys(loot.PLATES), fossils: loot.FOSSILS, fossilAfter: loot.FOSSIL_AFTER || [],\n        loot: {\n          money: loot.MONEY || [], fight: loot.FIGHT || [], shards: loot.SHARDS || [], guardShards: loot.GUARD_SHARDS || [],\n          guardMult: loot.GUARD_MULT || 3, wallRolls: loot.WALL_ROLLS || 2, guardRolls: loot.GUARD_ROLLS || 2, plateTheme: loot.PLATE_THEME || 4,\n          items: (loot.ITEMS || []).map((x) => ({ id: x.id, kind: x.kind, guard: !!x.guard, tier: x.tier == null ? null : x.tier, of: x.of || null, w: x.w })),\n          itemRegs: (() => {\n            const out = {}, evos = Object.values(ns.EVOLUTIONS || {}).reduce((a, l) => a.concat(l || []), []);\n            const ids = new Set();\n            (loot.ITEMS || []).forEach((x) => { if (x.kind === 'item') (x.of || [x.id]).forEach((id) => ids.add(id)); });\n            ids.forEach((id) => {\n              if (id.endsWith('-stone') && !/^(fire|water|thunder|leaf|moon)-/.test(id)) {\n                out[id] = [id === 'sun-stone' ? 'johto' : 'sinnoh'];\n              } else {\n                const regs = Array.from(new Set(evos.filter((e) => e.item === id).map((e) => G.regionOfDex(e.to)).filter(Boolean)));\n                if (regs.length) out[id] = regs;\n              }\n            });\n            return out;\n          })(),\n        },\n      },\n      trade: {\n        days: C.ONLINE_TRADE.DAYS, quest: C.ONLINE_TRADE.QUEST || [], noShiny: C.ONLINE_TRADE.NO_SHINY || [],\n        questShiny: !!C.ONLINE_TRADE.QUEST_SHINY, baseOnly: probeTradeBaseOnly(ns), adventPlace: (ns.Advent && ns.Advent.PLACE) || '',\n      },\n      advent: C.ADVENT ? {\n        on: !!C.ADVENT.ON, from: C.ADVENT.FROM || '', to: C.ADVENT.TO || '', days: C.ADVENT.DAYS || 24,\n      } : null,\n      teamApart: C.TEAM_APART || [],\n      typeKeys,\n      typeNames: typeKeys.map((k) => ns.TYPES[k].fr),\n      typeColors: typeKeys.map((k) => ns.TYPES[k].color),\n      chart: typeKeys.map((a) => typeKeys.map((d) => (ns.TYPE_CHART[a] && ns.TYPE_CHART[a][d] != null ? ns.TYPE_CHART[a][d] : 1))),\n      tierNames: C.TIERS.map((x) => t(x.label)),\n      geodeNames: loot.GEODES.map((x) => t(x)),\n      gemNames: [0, 1, 2, 3, 4].map((i) => ns.Underground.gemName('{type}:' + i)),\n      plateNames: Object.fromEntries(Object.entries(loot.PLATES).map(([k, v]) => [k, t(v)])),\n      items: Object.assign({}, ns.ITEM_NAMES),\n      regions, chapters, eggPlaces, species, kids, forms,\n      // 章节名、各地区的联盟章节、增益树果：首页和「自动化」不启动引擎也要用\n      chapterNames: S.CHAPTERS.map((c) => t(c.name)),\n      leagues: Object.fromEntries(regionKeys.map((k) => [k, S.chaptersOf(k).filter((i) => S.CHAPTERS[i].league)])),\n      buffs: {\n        min: C.BUFF_MIN, stack: C.BUFF_STACK,\n        berries: Object.fromEntries(Object.entries(C.BUFF_BERRIES || {}).map(([k, v]) => [k, { family: v.family, mult: v.mult, rank: v.rank || 0 }])),\n      },\n      // 昼夜（游戏 DAYTIME）：各时段从几点开始；标了 day 的章节在还没通过之前一直是白天。面板的「自动」主题跟着它\n      daytime: {\n        phases: (ns.DAYTIME && ns.DAYTIME.PHASES ? ns.DAYTIME.PHASES : []).map((p) => [p.key, p.from]),\n        dayChapters: S.CHAPTERS.map((c, i) => (c.day ? i : -1)).filter((i) => i >= 0),\n      },\n      dexTotal: ns.POKEDEX.filter((m) => !(m.num && m.num !== m.id)).length,\n      // 训练家卡片上的徽章：各地区道馆徽章的名字（游戏 STORY.BADGE_IMG*，只数这些，联盟冠军之类的标记不算）\n      badgeSets: [['kanto', S.BADGE_IMG], ['johto', S.BADGE_IMG_JOHTO], ['hoenn', S.BADGE_IMG_HOENN], ['sinnoh', S.BADGE_IMG_SINNOH], ['unova', S.BADGE_IMG_UNOVA]]\n        .map(([key, img]) => [key, Object.keys(img || {})]).filter((x) => x[1].length),\n    };\n    return data;\n  }\n\n  /* 载入玩家存档后可用的引擎接口：选队与实战模拟。 */\n  function createEngine(booted) {\n    const ns = booted.ns, env = booted.env, G = ns.Game, A = ns.Adventure, UG = ns.Underground, C = ns.CONFIG;\n    const U = C.UNDERGROUND;\n    let loaded = false;\n    // 游戏载入存档时会把去过的地区标成开放，而且不会再改回去；换存档前先恢复出厂值\n    const openAtBoot = ns.STORY.REGIONS.map((r) => r.open);\n\n    /* 游戏时钟的偏移：页面那边校准好的「游戏时间 − 本机时间」。副本里游戏的 Clock 连不上服务器，\n     * 只会用本机时间；这里让它和页面上的游戏时钟一致（天气、昼夜、开放时段都读它）。 */\n    let clockOffset = 0;\n    const realNow = () => Date.now();\n    function setClock(offset) {\n      clockOffset = Math.round(+offset || 0);\n      const clock = ns.Clock;\n      if (clock && typeof clock.now === 'function') { try { clock.now = () => realNow() + clockOffset; } catch (e) { /* 被封存了：保持原样 */ } }\n      return clockOffset;\n    }\n    const loadHooks = [];\n    let saveSnap = null;\n    const lootCache = new Map();\n    const itemValCache = new Map();\n    const themeScoreCache = new Map();\n    const shopById = new Map((C.SHOP || []).map((x) => [x.id, x]));\n    const evosAll = [];\n    for (const l of Object.values(ns.EVOLUTIONS || {})) if (Array.isArray(l)) for (const e of l) evosAll.push(e);\n    const getSnap = () => (saveSnap || (saveSnap = JSON.stringify(G.S)));\n    booted.getSnap = getSnap;\n    function loadSave(json) {\n      ns.STORY.REGIONS.forEach((r, i) => { if (openAtBoot[i] === undefined) delete r.open; else r.open = openAtBoot[i]; });\n      env.store.clear();\n      env.store.set(C.SAVE_KEY, typeof json === 'string' ? json : JSON.stringify(json));\n      G.load();\n      loaded = true;\n      saveSnap = JSON.stringify(G.S);\n      lootCache.clear();\n      itemValCache.clear();\n      themeScoreCache.clear();\n      loadHooks.forEach((fn) => fn(saveSnap));\n      return { mons: G.allMons().length, best: UG.best(), starts: UG.starts(), unlocked: UG.unlocked() };\n    }\n    const need = () => { if (!loaded) throw new Error('还没有载入存档'); };\n    const brief = (m) => ({ uid: m.uid, id: m.id, level: m.level, rank: G.rankOf(m), shiny: !!m.shiny });\n\n    /* 实际当前等级的能力值总和（避免 G.statTotal 把刚升阶回 5 级的宝可梦误当成满级主力） */\n    function realStat(m) {\n      try {\n        if (typeof G.stats === 'function') {\n          const st = G.stats(m);\n          if (st && st.hp) return (st.hp || 0) + (st.atk || 0) + (st.def || 0) + (st.spa || 0) + (st.spd || 0) + (st.spe || 0);\n        }\n        return G.statTotal(m) * Math.pow(Math.max(1, m.level || 1) / 100, 1.5);\n      } catch (e) { return 0; }\n    }\n    /* 单怪克制值截顶（上限 2.5 倍中位数），避免幽灵/钢系对个别招式免疫时把分母压到 1 导致总分虚高 */\n    function capVals(arr) {\n      if (!arr.length) return arr;\n      const s = arr.slice().sort((a, b) => a - b);\n      const hi = Math.max(1, (s[Math.floor(s.length / 2)] || 1) * 2.5);\n      return arr.map((v) => Math.min(v, hi));\n    }\n    const gmean = (arr) => (arr.length ? Math.exp(arr.reduce((s, v) => s + Math.log(Math.max(0.05, v)), 0) / arr.length) : 1);\n    function wildSample(theme) {\n      const th = UG.themeOf(theme), types = (th && th.types) || [];\n      const wildAll = Object.keys(G.DEX).map(Number).filter((id) => { const d = G.DEX[id]; return d && (d.types || []).some((t) => types.indexOf(t) >= 0) && !G.isLegend(id); });\n      const step = Math.max(1, Math.floor(wildAll.length / 30));\n      return wildAll.filter((x, i) => i % step === 0);\n    }\n    /* 团队短板校验（检查每个守卫上队内前两名的抗压均值，防止全队被同一个守卫克死） */\n    function guardSafetyOf(t, exp) {\n      const nG = t.length && t[0].gv ? t[0].gv.length : 0;\n      if (!nG) return 1;\n      let worst = Infinity, sum = 0;\n      for (let i = 0; i < nG; i++) {\n        const vs = t.map((x) => x.gv[i] || 0).sort((a, b) => b - a);\n        const top2 = vs.length >= 2 ? 0.6 * vs[0] + 0.4 * vs[1] : (vs[0] || 0);\n        if (top2 < worst) worst = top2;\n        sum += top2 / nG;\n      }\n      return Math.pow(Math.min(1, Math.max(0.1, worst / Math.max(0.1, sum))), exp || 0.35);\n    }\n\n    /* 单只宝可梦对某主题的守卫/野生克制评分按存档缓存，避免 advise 与 priorOf 重复计算数万次 counterParts */\n    function monScoreFor(themeKey, guards, wild, m) {\n      let byMon = themeScoreCache.get(themeKey);\n      if (!byMon) themeScoreCache.set(themeKey, byMon = new Map());\n      let hit = byMon.get(m.uid);\n      if (hit) return hit;\n      const gv = capVals(guards.map((id) => A.counterParts(m, { id, level: 100, boss: false }).value));\n      const wv = capVals(wild.map((id) => A.counterParts(m, { id, level: 100, boss: false }).value));\n      const g = gmean(gv), w = gmean(wv), p = realStat(m);\n      const v = p * Math.pow(Math.max(0.05, g), 0.55) * Math.pow(Math.max(0.05, w), 0.45);\n      hit = { gv, g, w, p, v };\n      byMon.set(m.uid, hit);\n      return hit;\n    }\n\n    /* 综合当前等级能力值 × 守卫克制^0.55 × 野生克制^0.45（截顶防免疫虚高），并在前排候选中结合团队守卫短板校验选出最佳三人组。 */\n    /* prefer：玩家给这个主题预设的队员（能派的排在前面，不够的位置用综合分最高的补）。\n     * pool：玩家给这个主题的预选（最多 10 只）：没有预设队伍时，先只在预选里按同样的算法挑，凑不满再从全部里补 */\n    function advise(themeKey, exclude, prefer, pool) {\n      need();\n      const skip = new Set(exclude || []);\n      const guards = UG.guardsOf(themeKey), wild = wildSample(themeKey);\n      const blocked = { used: 0, away: 0, picked: 0 };\n      let cands = [];\n      for (const m of G.allMons()) {\n        if (skip.has(m.uid)) { blocked.picked++; continue; }\n        if (UG.why(m)) { if (UG.today().used[m.uid]) blocked.used++; else blocked.away++; continue; }\n        const sc = monScoreFor(themeKey, guards, wild, m);\n        cands.push({ m, v: sc.v, gv: sc.gv, g: sc.g, w: sc.w, p: sc.p });\n      }\n      cands.sort((a, b) => b.v - a.v);\n      const seen = new Set();\n      cands = cands.filter((c) => { const k = G.beingOf(c.m); return !k || (!seen.has(k) && !!seen.add(k)); });\n      const ranked = cands.slice(0, 12).map((c) => Object.assign(brief(c.m), { value: c.v }));\n      const pref = (prefer || []).map((u) => G.getMon(u)).filter((m) => m && !skip.has(m.uid) && !UG.why(m)).slice(0, U.TEAM);\n      if (pref.length) {\n        const keys = new Set(pref.map((m) => G.beingOf(m)));\n        const picked = pref.map((m) => m.uid);\n        for (const c of cands) {\n          if (picked.length >= U.TEAM) break;\n          if (picked.includes(c.m.uid) || keys.has(G.beingOf(c.m)) || picked.some((u) => G.teamApart(G.getMon(u), c.m))) continue;\n          keys.add(G.beingOf(c.m));\n          picked.push(c.m.uid);\n        }\n        return { theme: themeKey, guards, team: picked, ranked, candidates: cands.length, blocked, preset: pref.length };\n      }\n      const okTrio = (t) => new Set(t.map((x) => G.beingOf(x.m) || x.m.uid)).size === t.length && !t.some((x, i) => t.some((y, j) => j > i && G.teamApart(x.m, y.m)));\n      const pickBest3 = (list) => {\n        const top = list.slice(0, 14);\n        if (top.length < U.TEAM) return top.map((x) => x.m.uid);\n        let best = null, bestSc = -1;\n        for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) for (let k = j + 1; k < top.length; k++) {\n          const t = [top[i], top[j], top[k]];\n          if (!okTrio(t)) continue;\n          const sc = t.reduce((s, x) => s + x.v, 0) * guardSafetyOf(t, 0.35);\n          if (sc > bestSc) { bestSc = sc; best = t; }\n        }\n        return best ? best.map((x) => x.m.uid) : [];\n      };\n      const inPool = new Set(pool || []);\n      if (inPool.size) {\n        const picked = pickBest3(cands.filter((c) => inPool.has(c.m.uid)));\n        if (picked.length) {\n          const keys = new Set(picked.map((u) => G.beingOf(G.getMon(u))));\n          for (const c of cands) {\n            if (picked.length >= U.TEAM) break;\n            if (picked.includes(c.m.uid) || keys.has(G.beingOf(c.m)) || picked.some((u) => G.teamApart(G.getMon(u), c.m))) continue;\n            keys.add(G.beingOf(c.m));\n            picked.push(c.m.uid);\n          }\n          return { theme: themeKey, guards, team: picked, ranked, candidates: cands.length, blocked, fromPool: picked.filter((u) => inPool.has(u)).length };\n        }\n      }\n      let team = pickBest3(cands);\n      if (team.length < U.TEAM) {\n        const keys = new Set(team.map((u) => G.beingOf(G.getMon(u))));\n        for (const c of cands) {\n          if (team.length >= U.TEAM) break;\n          if (team.includes(c.m.uid) || keys.has(G.beingOf(c.m)) || team.some((u) => G.teamApart(G.getMon(u), c.m))) continue;\n          keys.add(G.beingOf(c.m));\n          team.push(c.m.uid);\n        }\n      }\n      return { theme: themeKey, guards, team, ranked, candidates: cands.length, blocked };\n    }\n\n    /* 第 k 次重放的种子：同一主题、同一个 k 永远是同一个种子，两支队伍的第 k 次运气相同（配对比较）。\n     * salt 换一组完全不同的种子（复核、重复实验用）。 */\n    function seedOf(themeKey, k, salt) {\n      let h = (2166136261 ^ (salt >>> 0)) >>> 0;\n      for (const c of String(themeKey) + ':' + k) h = Math.imul(h ^ c.charCodeAt(0), 16777619);\n      return h >>> 0;\n    }\n    function seeded(seed) {\n      let a = seed >>> 0;\n      return () => {\n        a = (a + 0x6D2B79F5) | 0;\n        let t = Math.imul(a ^ (a >>> 15), 1 | a);\n        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;\n        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;\n      };\n    }\n    booted.seeded = seeded;\n    // 探险战利品精确期望估值（按游戏 Underground.pe + Da 解析计算，零掉落方差）：\n    // 金币照算，道具按商店/回收价，碎片按 1,000 ₽/个（与奇异糖果 20,000 ₽ = 20 碎片一致），晶洞按含升档期望的半颗柜台宝石价折算。\n    const SHARD_PRICE = 1000;\n    function itemValue(k) {\n      if (itemValCache.has(k)) return itemValCache.get(k);\n      let res = 0;\n      const it = shopById.get(k);\n      if (it) { try { res = G.shopPrice(it); } catch (e) { res = it.price || 0; } }\n      else {\n        const v = C.SELL && C.SELL.VALUE && C.SELL.VALUE[k];\n        if (v) res = v;\n        else { try { res = G.sellPrice(k) / ((C.SELL && C.SELL.RATE) || 1) || 0; } catch (e) { res = 0; } }\n      }\n      itemValCache.set(k, res);\n      return res;\n    }\n    function geodeTierCount() {\n      const names = Array.isArray(U.GEM_NAMES) ? U.GEM_NAMES.length : 4;\n      const items = (U.LOOT && U.LOOT.ITEMS) || [];\n      const tiers = items.reduce((m, x) => (x && x.kind === 'geode' && Number.isFinite(x.tier) ? Math.max(m, x.tier + 1) : m), 1);\n      return Math.max(1, names, tiers);\n    }\n    function geodeShardVals() {\n      const n = geodeTierCount();\n      const prices = Array.isArray(U.GEM_PRICE) && U.GEM_PRICE.length >= 4 ? U.GEM_PRICE : [100, 170, 340, 1000];\n      const ups = Array.isArray(U.GEODE_UP) ? U.GEODE_UP : [0.1, 0.06, 0.03];\n      const out = Array(n).fill(0);\n      for (let t = n - 1; t >= 0; t--) {\n        const up = t < ups.length ? (+ups[t] || 0) : 0;\n        const base = (prices[t] || (t >= prices.length ? (prices[prices.length - 1] || 1000) * 3 : 0)) * 0.5;\n        out[t] = (1 - up) * base + up * (t < ups.length ? out[t + 1] : base);\n      }\n      return out;\n    }\n    function expectedLootOf(from, to) {\n      const L = U.LOOT || {};\n      const f0 = Math.max(1, Math.floor(+from || 1));\n      const f1 = Math.max(0, Math.min(U.FLOORS || 300, Math.floor(+to || 0)));\n      if (f1 < f0 || !Array.isArray(L.ITEMS)) return { money: 0, items: 0, shards: 0, geodes: Array(geodeTierCount()).fill(0), fossils: 0, candy: 0, value: 0 };\n      const cacheKey = f0 + ':' + f1;\n      const cached = lootCache.get(cacheKey);\n      if (cached) return cached;\n      const bonus = +(U.START_BONUS && U.START_BONUS[f0]) || 1;\n      const regOpen = (k) => !!ns.STORY.regionUnlocked(k, G.S.adv);\n      const itemOk = (id) => {\n        if (id.endsWith('-stone') && !/^(fire|water|thunder|leaf|moon)-/.test(id)) return regOpen(id === 'sun-stone' ? 'johto' : 'sinnoh');\n        const list = evosAll.filter((e) => e.item === id);\n        return !list.length || list.some((e) => regOpen(G.regionOfDex(e.to)));\n      };\n      const dexMap = G.S.dex || {};\n      const fossilAfter = Array.isArray(L.FOSSIL_AFTER) ? L.FOSSIL_AFTER : [];\n      const fossilPool = [];\n      Object.entries(L.FOSSILS || {}).forEach(([reg, list]) => {\n        if (!regOpen(reg)) return;\n        (list || []).forEach(([id, lv]) => {\n          if (fossilAfter.indexOf(reg) >= 0 && !(G.famIds ? G.famIds(id) : [id]).some((x) => dexMap[x])) return;\n          fossilPool.push({ id, lv, reg });\n        });\n      });\n      const wb = ns.WorldBoss, wbState = wb && typeof wb.state === 'function' ? wb.state() : null;\n      const plateOn = !!(wb && typeof wb.open === 'function' && wb.open() &&\n        (!!(G.S.wb && G.S.wb.live) || (wbState && wbState.phase !== 'soon' && !(wbState.phase === 'calm' && !wbState.n)) || !!(G.S.seen && G.S.seen[493]) || !!dexMap[493]));\n      const pool = L.ITEMS.map((x) => {\n        if (x.kind === 'item') return Object.assign({}, x, { of: (x.of || [x.id]).filter(itemOk) });\n        if (x.kind === 'fossil') return Object.assign({}, x, { of: fossilPool });\n        return x;\n      }).filter((x) => (!x.of || x.of.length) && (x.kind !== 'plate' || plateOn));\n      const bandOf = (fl) => { let n = 0; (L.BANDS || [1]).forEach((x, i) => { if (fl >= x) n = i; }); return n; };\n      let money = 0, items = 0, shards = 0, fossils = 0, candy = 0;\n      const GTC = geodeTierCount(), geodes = Array(GTC).fill(0);\n      const addRoll = (b, isGuard, rolls) => {\n        const active = pool.filter((x) => (x.w[b] || 0) > 0 && (!isGuard || x.guard));\n        const sumW = active.reduce((a, x) => a + (x.w[b] || 0), 0);\n        if (!(sumW > 0)) return;\n        const gMult = isGuard ? (L.GUARD_MULT || 3) : 1;\n        for (const x of active) {\n          const p = rolls * (x.w[b] / sumW);\n          if (x.kind === 'money') money += p * (L.MONEY[b] || 0) * gMult;\n          else if (x.kind === 'shards') shards += p * (L.SHARDS[b] || 0) * gMult;\n          else if (x.kind === 'geode' && x.tier >= 0 && x.tier < GTC) geodes[x.tier] += p;\n          else if (x.kind === 'fossil') fossils += p;\n          else if (x.kind === 'item' && x.of && x.of.length) {\n            const avg = x.of.reduce((a, id) => a + itemValue(id), 0) / x.of.length;\n            items += p * avg;\n            if (x.id === 'rare-candy' || x.of.indexOf('rare-candy') >= 0) candy += p / x.of.length;\n          }\n        }\n      };\n      const wallRolls = (L.WALL_ROLLS || 2) * bonus;\n      const guardRolls = (L.GUARD_ROLLS || 2) * bonus;\n      for (let f = f0; f <= f1; f++) {\n        const b = bandOf(f);\n        money += (L.FIGHT[b] || 0) * bonus;\n        addRoll(b, false, wallRolls);\n        if (U.GUARD_EVERY && f % U.GUARD_EVERY === 0) {\n          shards += (L.GUARD_SHARDS[b] || 0) * bonus;\n          addRoll(b, true, guardRolls);\n        }\n      }\n      const gVals = geodeShardVals();\n      const geodeVal = geodes.reduce((a, n, t) => a + n * gVals[t] * SHARD_PRICE, 0);\n      const res = { money, items, shards, geodes, fossils, candy, value: money + items + shards * SHARD_PRICE + geodeVal };\n      lootCache.set(cacheKey, res);\n      return res;\n    }\n\n    /* 用游戏真实的探险模拟跑一趟。结果带随机性，所以要多跑几趟看分布。\n     * seed：这一趟用的种子（游戏的随机全部来自副本自己的 Math.random；模拟只跑微任务，中途不会插进别的指令） */\n    // 正在别的探险队里的宝可梦（等它回来再派）：模拟时按 uid 从探险队里取出来用，不改存档\n    let awayMons = new Map();\n    function awayList() {\n      const today = UG.today(), out = [];\n      for (const slot of ((G.S.under || {}).slots || [])) for (const m of slot.mons || []) out.push({ m, bay: slot.bay == null ? 0 : slot.bay, end: slot.end, used: !!(today.used || {})[m.uid] });\n      return out;\n    }\n    async function simulate(uids, themeKey, from, seed) {\n      need();\n      const fallbackAway = awayMons.size ? awayMons : new Map(awayList().map((x) => [x.m.uid, x.m]));\n      const mons = uids.map((u) => G.getMon(u) || fallbackAway.get(u)).filter(Boolean);\n      if (mons.length !== U.TEAM) throw new Error('队伍必须是 ' + U.TEAM + ' 只可用的宝可梦');\n      env.state.timers = true;\n      if (seed != null) env.setRandom(seeded(seed));\n      try {\n        const r = await UG.simulate(mons, UG.themeOf(themeKey), from || 1);\n        const steps = Math.max(r.end || 0, r.at.length ? r.at[r.at.length - 1] : r.steps);\n        const exp = expectedLootOf(from || 1, r.floors);\n        return { floors: r.floors, lost: r.lost || null, guards: r.guards, ms: (steps + 1) * U.STEP_MS, from: from || 1,\n          money: exp.money, shards: exp.shards, geodes: exp.geodes, fossils: exp.fossils, candy: exp.candy, value: exp.value };\n      } finally { env.state.timers = false; if (seed != null) env.setRandom(null); }\n    }\n\n    /* 地下洞窟 100% 精确推演：使用游戏真实探险序号 runN（默认存档 s.under.n）运行 Underground.simulate，\n     * 路线、守卫、营地、战斗过程与战利品全部走游戏的 awayDice / fixedRoll，与游戏里点击出发后的真实结果完全一致。 */\n    async function exactSimulate(uids, themeKey, from, runN) {\n      need();\n      const fallbackAway = awayMons.size ? awayMons : new Map(awayList().map((x) => [x.m.uid, x.m]));\n      const mons = uids.map((u) => G.getMon(u) || fallbackAway.get(u)).filter(Boolean);\n      if (mons.length !== U.TEAM) throw new Error('队伍必须是 ' + U.TEAM + ' 只可用的宝可梦');\n      const curN = Number.isInteger(G.S.under && G.S.under.n) && G.S.under.n >= 0 ? G.S.under.n : 0;\n      const n = Number.isInteger(runN) && runN >= 0 ? runN : curN;\n      const f0 = Math.max(1, Math.floor(+from || 1));\n      env.state.timers = true;\n      try {\n        const r = await UG.simulate(mons, UG.themeOf(themeKey), f0, n);\n        const steps = Math.max(r.end || 0, r.at.length ? r.at[r.at.length - 1] : r.steps);\n        const sum = UG.lootSum({ res: r }, r.floors, r.loot);\n        const lostFoe = r.lost === 'guard'\n          ? (r.gfoes && r.gfoes[r.floors + 1]) || null\n          : r.lost === 'wild'\n            ? (Array.isArray(r.foes) ? r.foes[r.floors] || null : null)\n            : null;\n        const fossils = [], plates = [], geodeFloors = [];\n        let candy = 0;\n        for (let i = 0; i < r.floors && i < (r.loot || []).length; i++) {\n          for (const e of (r.loot[i] || [])) {\n            if (!e || typeof e !== 'object') continue;\n            if (e.k === 'fossil') fossils.push({ floor: i + 1, id: e.id, lv: e.lv, reg: e.reg, guard: !!e.guard });\n            else if (e.k === 'plate') plates.push({ floor: i + 1, type: e.type, t: e.t, guard: !!e.guard });\n            else if (e.k === 'geode') geodeFloors.push({ floor: i + 1, t: e.t, guard: !!e.guard });\n            else if (e.k === 'item' && e.id === 'rare-candy') candy++;\n          }\n        }\n        const xp = {};\n        for (const m of mons) {\n          const arrXp = r.xp && r.xp[m.uid];\n          xp[m.uid] = r.floors && Array.isArray(arrXp) ? (arrXp[r.floors - 1] || 0) : 0;\n        }\n        return {\n          runN: n, theme: themeKey, from: f0, floors: r.floors, lost: r.lost || null, lostFoe,\n          guards: r.guards, ms: (steps + 1) * U.STEP_MS, cleared: r.floors >= U.FLOORS,\n          loot: Object.assign({}, sum, { candy }), fossils, plates, geodeFloors, xp,\n          gfoes: r.gfoes || {}, camps: Array.isArray(r.camps) ? r.camps : [],\n        };\n      } finally { env.state.timers = false; }\n    }\n\n    /* 计算单次 exactSimulate 结果的精确战利品评分（与 underground.js › scoreExact 保持一致） */\n    function evalExactReward(res, fossilBase, ownedShinySet) {\n      const gVals = geodeShardVals();\n      const geodes = (res && res.loot && Array.isArray(res.loot.geodes)) ? res.loot.geodes : [0, 0, 0, 0];\n      const shards = (res && res.loot && res.loot.shards) || 0;\n      const geodeShards = geodes.reduce((a, c, t) => a + (c || 0) * gVals[t], 0);\n      const shardEq = shards + geodeShards;\n      let shinyCount = 0, freshShiny = 0;\n      const gotFresh = new Set();\n      const hasTrainer = !!(G.S && G.S.trainer);\n      if (hasTrainer && res && Array.isArray(res.fossils)) {\n        const base = Number.isInteger(fossilBase) ? fossilBase : (Number.isFinite(G.S.fossilN) ? G.S.fossilN : 0);\n        for (let i = 0; i < res.fossils.length; i++) {\n          const f = res.fossils[i];\n          const rate = G.shinyRate(f.reg);\n          if (G.fixedRoll('fossil', base + i) < rate) {\n            shinyCount++;\n            if (!ownedShinySet.has(f.id) && !gotFresh.has(f.id)) {\n              freshShiny++;\n              gotFresh.add(f.id);\n            }\n          }\n        }\n      }\n      const plateCount = (res && Array.isArray(res.plates)) ? res.plates.length : 0;\n      const rewardScore = freshShiny * 1e7 + shinyCount * 1e6 + plateCount * 5e5 +\n        (geodes[4] || 0) * 5e4 + (geodes[3] || 0) * 2e4 + (geodes[2] || 0) * 3e3 + shardEq;\n      return { freshShiny, shinyCount, plateCount, superGeodes: geodes[4] || 0, legendGeodes: geodes[3] || 0, rareGeodes: geodes[2] || 0, shardEq, rewardScore };\n    }\n\n    function cmpExactResult(a, b, goal) {\n      if (!a) return -1;\n      if (!b) return 1;\n      if (goal === 'reward') {\n        if (a.rewardScore !== b.rewardScore) return a.rewardScore - b.rewardScore;\n        if (a.floors !== b.floors) return a.floors - b.floors;\n        return b.ms - a.ms;\n      }\n      if (a.floors !== b.floors) return a.floors - b.floors;\n      if (a.rewardScore !== b.rewardScore) return a.rewardScore - b.rewardScore;\n      return b.ms - a.ms;\n    }\n\n    /* ---------- 地下洞窟：基于真实序号 s.under.n 的 100% 精确搜队与选起点 ----------\n     * 每支候选三人组只需调用 1 次 exactSimulate，即可获得 100% 精确的层数、耗时、卡关怪与战利品。\n     * goal：'floors' = 精确层数最高优先（平层看收益 → 耗时）；'reward' = 精确综合收益最高优先（同收益看层数 → 耗时）。\n     * fixedTeam：若传入完整预设队，则不换人，仅精确测算该队结果（用于跨空闲槽位比较）。 */\n    async function underExactSearch(a, io) {\n      need();\n      io = io || {};\n      const theme = a.theme;\n      const curN = Number.isInteger(G.S.under && G.S.under.n) && G.S.under.n >= 0 ? G.S.under.n : 0;\n      const runN = Number.isInteger(a.runN) && a.runN >= 0 ? a.runN : curN;\n      const goal = a.goal === 'reward' ? 'reward' : 'floors';\n      const baseFrom = Math.max(1, Math.floor(+a.from || 1));\n      const startsRaw = Array.isArray(a.starts) && a.starts.length ? a.starts.map((x) => Math.max(1, Math.floor(+x || 1))) : [baseFrom];\n      const starts = Array.from(new Set(startsRaw)).sort((x, y) => x - y);\n      const skip = new Set(a.exclude || []);\n      const budget = Math.max(4, Math.min(48, Math.round(a.budget || 20)));\n      const ownedShinySet = new Set(Array.isArray(a.ownedShinyIds) ? a.ownedShinyIds : G.allMons().filter((m) => m.shiny).map((m) => m.id));\n      const fossilBase = Number.isInteger(a.fossilBase) ? a.fossilBase : null;\n      const stop = () => !!(io.cancelled && io.cancelled());\n\n      let used = 0;\n      const evalOne = async (team, from) => {\n        used++;\n        const r = await exactSimulate(team, theme, from, runN);\n        const rw = evalExactReward(r, fossilBase, ownedShinySet);\n        const item = Object.assign({ team: team.slice() }, r, rw);\n        if (io.progress) io.progress({ used, budget, theme, bestFloors: item.floors });\n        if (io.pause && used % 2 === 0) await io.pause();\n        return item;\n      };\n\n      // 1. 固定预设队模式：不换人，仅精确测算\n      if (Array.isArray(a.fixedTeam) && a.fixedTeam.length === U.TEAM) {\n        const res = await evalOne(a.fixedTeam, baseFrom);\n        return {\n          theme, runN, goal, used, cancelled: stop(), fixed: true,\n          team: res.team, from: res.from, best: res, starts: [res], tested: 1,\n        };\n      }\n\n      // 2. 确定基准队（incumbent）：优先使用传入的，否则用 advise 算一支\n      const adv = (Array.isArray(a.incumbent) && a.incumbent.length === U.TEAM)\n        ? { team: a.incumbent.slice() }\n        : advise(theme, a.exclude, a.prefer, a.pool);\n      const inc = adv.team || [];\n      if (inc.length < U.TEAM) {\n        return { theme, runN, goal, used: 0, cancelled: false, team: [], from: baseFrom, best: null, starts: [], tested: 0, why: '可派出的宝可梦不足 ' + U.TEAM + ' 只' };\n      }\n\n      // 3. 若需要多起点比较，先用基准队精确测遍各起点，锁定本目标下的最佳起点作为搜队基准层\n      let searchFrom = baseFrom;\n      let best = null;\n      const incByStart = new Map();\n      if (starts.length > 1) {\n        for (const s0 of starts) {\n          if (stop()) break;\n          const res = await evalOne(inc, s0);\n          incByStart.set(s0, res);\n          if (!best || cmpExactResult(res, best, goal) > 0) best = res;\n        }\n        if (best) searchFrom = best.from;\n      } else {\n        best = await evalOne(inc, baseFrom);\n        incByStart.set(baseFrom, best);\n      }\n      if (stop() || !best) {\n        return { theme, runN, goal, used, cancelled: stop(), team: best ? best.team : inc, from: best ? best.from : baseFrom, best, starts: Array.from(incByStart.values()), tested: used };\n      }\n\n      // 4. 构建候选宝可梦与候选三人组（基于本趟实际出现的真实守卫加权先验 + 卡关怪特化对策宠）\n      const pool = G.allMons().filter((m) => !skip.has(m.uid) && !UG.why(m));\n      const baseSig = priorOf(theme, pool);\n      const baseRes = incByStart.get(searchFrom) || best;\n      const actualGuards = [];\n      if (baseRes && baseRes.gfoes) {\n        const gFloors = Object.keys(baseRes.gfoes).map(Number).filter((f) => f >= searchFrom && isFinite(f)).sort((x, y) => x - y);\n        // 聚焦中后程（最近 8 个守卫），按本趟真实出场频次保留，避免为本趟未出现的守卫浪费名额\n        const tail = gFloors.slice(Math.max(0, gFloors.length - 8));\n        for (const f of tail) {\n          const gid = baseRes.gfoes[f];\n          if (gid) actualGuards.push(gid);\n        }\n      }\n      if (baseRes && baseRes.lost === 'guard' && baseRes.lostFoe) {\n        actualGuards.push(baseRes.lostFoe);\n      }\n      const sig = actualGuards.length\n        ? baseSig.map((x) => {\n          const gv = capVals(actualGuards.map((id) => A.counterParts(x.m, { id, level: 100, boss: false }).value));\n          return { m: x.m, g: gmean(gv), gv, w: x.w, p: x.p, r: x.r };\n        })\n        : baseSig;\n      const score = PRIORS.pgw;\n      const top = (key, n) => sig.slice().sort((x, y) => y[key] - x[key]).slice(0, n);\n      const pw1 = (x) => x.p * Math.sqrt(Math.max(0.01, x.g * x.w));\n      const cand = new Map();\n      [\n        top('g', 6),\n        top('w', 6),\n        top('p', 6),\n        sig.slice().sort((x, y) => pw1(y) - pw1(x)).slice(0, 8),\n        sig.filter((x) => x.r > 0).sort((x, y) => pw1(y) - pw1(x)).slice(0, 3),\n        sig.filter((x) => inc.indexOf(x.m.uid) >= 0),\n        sig.filter((x) => (a.pool || []).indexOf(x.m.uid) >= 0),\n      ].forEach((l) => l.forEach((x) => cand.set(x.m.uid, x)));\n      // 如果基准队倒在某只具体守卫/野生怪面前，把专门克制它的前 4 只也拉进候选\n      if (baseRes && baseRes.lostFoe) {\n        const foe = { id: baseRes.lostFoe, level: 100, boss: false };\n        sig.slice()\n          .sort((x, y) => (y.p * A.counterParts(y.m, foe).value) - (x.p * A.counterParts(x.m, foe).value))\n          .slice(0, 4)\n          .forEach((x) => cand.set(x.m.uid, x));\n      }\n\n      const cl = Array.from(cand.values());\n      const beings = cl.map((x) => G.beingOf(x.m) || x.m.uid);\n      const keyOf = (uids) => uids.slice().sort().join(',');\n      const incKey = keyOf(inc);\n      const trios = [];\n      for (let i = 0; i < cl.length; i++) {\n        const xi = cl[i], bi = beings[i];\n        for (let j = i + 1; j < cl.length; j++) {\n          const xj = cl[j], bj = beings[j];\n          if (bi === bj || G.teamApart(xi.m, xj.m)) continue;\n          for (let k = j + 1; k < cl.length; k++) {\n            const xk = cl[k], bk = beings[k];\n            if (bk === bi || bk === bj || G.teamApart(xi.m, xk.m) || G.teamApart(xj.m, xk.m)) continue;\n            const uids = [xi.m.uid, xj.m.uid, xk.m.uid];\n            if (keyOf(uids) === incKey) continue;\n            trios.push({ team: uids, score: score([xi, xj, xk]), rank: xi.r + xj.r + xk.r });\n          }\n        }\n      }\n      trios.sort((x, y) => (y.score - x.score) || (y.rank - x.rank));\n\n      // 5. 在 searchFrom 上逐一精确推演前 budget 支候选队\n      let tested = 1;\n      const limit = Math.min(trios.length, budget);\n      for (let i = 0; i < limit && !stop(); i++) {\n        const res = await evalOne(trios[i].team, searchFrom);\n        tested++;\n        if (cmpExactResult(res, best, goal) > 0) best = res;\n      }\n\n      // 6. 若最优队换成了新队伍且开启了多起点，再把新队伍在其余起点各精确测 1 次\n      const bestStarts = [best];\n      if (!stop() && starts.length > 1 && keyOf(best.team) !== incKey) {\n        const winTeam = best.team.slice();\n        for (const s0 of starts) {\n          if (s0 === searchFrom || stop()) continue;\n          const res = await evalOne(winTeam, s0);\n          bestStarts.push(res);\n          if (cmpExactResult(res, best, goal) > 0) best = res;\n        }\n      }\n\n      return {\n        theme, runN, goal, used, cancelled: stop(), fixed: false,\n        team: best.team, from: best.from, best,\n        incumbent: incByStart.get(searchFrom) || null,\n        starts: bestStarts, tested,\n      };\n    }\n\n    /* ---------- 地下洞窟：在固定的重放预算里找更好的三人组 ----------\n     * a = { theme, from, starts, exclude, incumbent: { team, runs: [{ k, floors, ms, … }] }, budget, salt, left, slots, minutesLeft, prior }\n     * 预算 budget = 这次搜索新跑的重放总数，一次不多一次不少。现队伍是平常「每支队伍模拟 N 次」跑过的（种子 0..N-1），这里直接拿来配对，不另算。\n     *   先验：不模拟，给候选三人组排名（prior：'pgw' = 每只「满级能力值 × √(对守卫的克制值 × 对这个主题野生宝可梦的克制值)」之和，默认。\n     *         在测试存档上和 220 个三人组各 16 次重放的结果比，它排第一的那组离真正最好的不到 0.5 层；只看守卫的 'pg' 有时差 2–3 层）；\n     *   复赛：先验前 M 组（最多 3 组；测试存档上真正最好的一组都在先验前 2）各跑种子 0..s2-1，和现队伍同种子配对，\n     *         按「比现队伍平均多几层」排（并列看等阶总和）；\n     *   决赛：复赛第一名在挑选时没用过的种子上（现队伍已经跑过的那些；不够再两边一起跑新种子）跑满剩下的预算，\n     *         配对差的均值减 z 个标准误 > 0 才换（默认 z = 1，单侧约 84%；a.z 可改），否则留现队伍。\n     *         决赛种子没参与挑选，挑选偏差进不来；结果里也写了按单侧 95% 会不会换。\n     *   起点：留 nS 次给最终队伍在别的起点跑（每个起点至少 3 次），和出发层的结果一起算每个起点的层数、每小时收益，推荐起点。\n     * 分配：nS ≈ 15%（只有一个起点时为 0），nF ≈ 40%，其余给复赛；除不尽的零头给决赛。\n     * io：{ cancelled(), progress(p), pause() } */\n    const T95 = [0, 6.314, 2.92, 2.353, 2.132, 2.015, 1.943, 1.895, 1.86, 1.833, 1.812, 1.796, 1.782, 1.771, 1.761, 1.753, 1.746, 1.74, 1.734, 1.729, 1.725];\n    const tCrit = (df) => (df <= 0 ? Infinity : df < T95.length ? T95[df] : 1.645 + 2.4 / df);\n    function plan(B, nCh, nStarts) {\n      const nS = nStarts > 1 ? Math.min(Math.max(0, Math.round(B * 0.15)), (nStarts - 1) * 4) : 0;\n      if (nCh <= 0) return { M: 0, s2: 0, nF: 0, nS, S: 0 };\n      const S = Math.max(0, B - nS - Math.max(1, Math.round(B * 0.4)));\n      const M = Math.max(1, Math.min(B >= 30 ? 4 : 3, nCh, Math.floor(S / 2) || 1));\n      const s2 = Math.floor(S / M);\n      return { M, s2, nF: B - nS - M * s2, nS, S };\n    }\n    function stats(runs) {\n      const f = runs.map((r) => r.floors).sort((x, y) => x - y), n = f.length;\n      if (!n) return null;\n      const at = (p) => f[Math.min(n - 1, Math.max(0, Math.round(p * (n - 1))))];\n      const mean = f.reduce((s, x) => s + x, 0) / n;\n      const ms = runs.reduce((s, r) => s + r.ms, 0) / n;\n      let money = 0, value = 0, shards = 0, fossils = 0;\n      const GTCm = geodeTierCount();\n      const geodes = Array(GTCm).fill(0);\n      for (const r of runs) {\n        const e = Array.isArray(r.geodes) ? r : expectedLootOf(r.from || 1, r.floors);\n        money += e.money || 0;\n        value += e.value || 0;\n        shards += e.shards || 0;\n        fossils += e.fossils || 0;\n        for (let t = 0; t < GTCm; t++) geodes[t] += (e.geodes && e.geodes[t]) || 0;\n      }\n      return { n, mean, median: at(0.5), p10: at(0.1), p90: at(0.9), worst: f[0], best: f[n - 1], clear: runs.filter((r) => !r.lost).length / n, ms, minMs: Math.min.apply(null, runs.map((r) => r.ms)),\n        money: money / n, value: value / n, shards: shards / n, fossils: fossils / n, geodes: geodes.map((x) => x / n) };\n    }\n    /* 不模拟的打分：克制守卫（截顶防免疫虚高）、克制主题野生（截顶）、当前实际等级能力值总和（p） */\n    function priorOf(theme, pool) {\n      const guards = UG.guardsOf(theme), wild = wildSample(theme);\n      return pool.map((m) => {\n        const sc = monScoreFor(theme, guards, wild, m);\n        return { m, g: sc.g, gv: sc.gv, w: sc.w, p: sc.p, r: G.rankOf(m) || 0 };\n      });\n    }\n    const guardSafety = (t) => guardSafetyOf(t, 0.35);\n    const PRIORS = {\n      pgw: (t) => t.reduce((s, x) => s + x.p * Math.sqrt(Math.max(0.01, x.g * x.w)), 0) * guardSafety(t),\n      pgw_raw: (t) => t.reduce((s, x) => s + x.p * Math.sqrt(Math.max(0.01, x.g * x.w)), 0),\n      pw: (t) => t.reduce((s, x) => s + x.p * Math.max(0.1, x.w), 0),\n      pg: (t) => t.reduce((s, x) => s + x.p * Math.max(0.1, x.g), 0),\n      w: (t) => t.reduce((s, x) => s + x.w, 0),\n      g: (t) => t.reduce((s, x) => s + x.g, 0),\n    };\n    async function underSearch(a, io) {\n      need();\n      io = io || {};\n      const theme = a.theme, from = a.from || 1, salt = a.salt >>> 0, B = Math.max(0, Math.round(a.budget || 0));\n      const skip = new Set(a.exclude || []);\n      const inc = (a.incumbent && a.incumbent.team) || [];\n      // a.away：可以等它回来的宝可梦（别的探险队里、回来以后今天还能派的）。只在这次搜索里当成能派的\n      // a.allMons：忽略今日已出场/探险中限制（自选模拟用）；a.allowAnyInc：允许现队伍包含已出场/探险中宝可梦作为基准\n      const allAway = awayList();\n      const away = a.allMons\n        ? allAway.filter((x) => !skip.has(x.m.uid))\n        : allAway.filter((x) => (a.away || []).indexOf(x.m.uid) >= 0 && !x.used && !skip.has(x.m.uid));\n      const incAway = (a.allMons || a.allowAnyInc)\n        ? allAway.filter((x) => inc.indexOf(x.m.uid) >= 0 && !skip.has(x.m.uid))\n        : [];\n      awayMons = new Map(away.concat(incAway).map((x) => [x.m.uid, x.m]));\n      const poolMap = new Map();\n      G.allMons().filter((m) => !skip.has(m.uid) && (a.allMons || !UG.why(m))).forEach((m) => poolMap.set(m.uid, m));\n      away.forEach((x) => { if (!poolMap.has(x.m.uid)) poolMap.set(x.m.uid, x.m); });\n      const pool = Array.from(poolMap.values());\n      const sig = priorOf(theme, pool);\n      const score = PRIORS[a.prior] || PRIORS.pgw;\n      // 候选：每一项单看排前面的几只，加上升过阶的、现队伍的队员（同种、TEAM_APART 不能同队）\n      const top = (key, n) => sig.slice().sort((x, y) => y[key] - x[key]).slice(0, n);\n      const pw1 = (x) => x.p * Math.sqrt(Math.max(0.01, x.g * x.w));\n      const cand = new Map();\n      [top('g', 6), top('w', 6), top('p', 6), sig.slice().sort((x, y) => pw1(y) - pw1(x)).slice(0, 8), sig.filter((x) => x.r > 0).sort((x, y) => pw1(y) - pw1(x)).slice(0, 3), sig.filter((x) => inc.indexOf(x.m.uid) >= 0)]\n        .forEach((l) => l.forEach((x) => cand.set(x.m.uid, x)));\n      // 玩家给这个主题的预选：都进候选\n      sig.filter((x) => (a.pool || []).indexOf(x.m.uid) >= 0).forEach((x) => cand.set(x.m.uid, x));\n      const cl = Array.from(cand.values());\n      const beings = cl.map((x) => G.beingOf(x.m) || x.m.uid);\n      const key = (uids) => uids.slice().sort().join(',');\n      const incKey = key(inc), trios = [];\n      for (let i = 0; i < cl.length; i++) {\n        const xi = cl[i], bi = beings[i];\n        for (let j = i + 1; j < cl.length; j++) {\n          const xj = cl[j], bj = beings[j];\n          if (bi === bj || G.teamApart(xi.m, xj.m)) continue;\n          for (let k = j + 1; k < cl.length; k++) {\n            const xk = cl[k], bk = beings[k];\n            if (bk === bi || bk === bj || G.teamApart(xi.m, xk.m) || G.teamApart(xj.m, xk.m)) continue;\n            const uids = [xi.m.uid, xj.m.uid, xk.m.uid];\n            if (key(uids) === incKey) continue;\n            const t = [xi, xj, xk];\n            trios.push({ team: uids, score: score(t), rank: xi.r + xj.r + xk.r, runs: [] });\n          }\n        }\n      }\n      trios.sort((x, y) => (y.score - x.score) || (y.rank - x.rank));\n      let used = 0;\n      const incRuns = new Map(((a.incumbent && a.incumbent.runs) || []).filter((r) => r.k != null && (r.from || 1) === from).map((r) => [r.k, r]));\n      const stop = () => !!(io.cancelled && io.cancelled());\n      const play = async (team, k, at) => {\n        used++;\n        const r = await simulate(team, theme, at, seedOf(theme, k, salt));\n        r.k = k;\n        if (io.progress) io.progress({ used, budget: B });\n        if (io.pause && used % 2 === 0) await io.pause();\n        return r;\n      };\n      const incAt = async (k) => { if (!incRuns.has(k)) incRuns.set(k, await play(inc, k, from)); return incRuns.get(k); };\n      const incValid = inc.length === U.TEAM && inc.every((u) => {\n        if (skip.has(u)) return false;\n        const m = G.getMon(u) || ((a.allMons || a.allowAnyInc) ? awayMons.get(u) : null);\n        return m && (a.allMons || a.allowAnyInc || !UG.why(m));\n      });\n      const starts = [from].concat((a.starts || []).filter((x) => x !== from));\n      const P = plan(B, incValid ? trios.length : 0, starts.length);\n      const goal = a.goal === 'valueH' ? 'valueH' : 'floors';\n      const metric = (r) => (goal === 'valueH' ? (r.ms > 0 ? (r.value || 0) / (r.ms / 3600000) : 0) : r.floors);\n      const out = { theme, budget: B, plan: P, prior: a.prior || 'pgw', goal, candidates: cl.length, trios: trios.length, screened: [], finals: null, keep: true, why: '', used: 0, cancelled: false };\n      const diff = (t) => { const d = t.runs.map((r) => metric(r) - metric(incRuns.get(r.k))); return d.length ? d.reduce((s, x) => s + x, 0) / d.length : -Infinity; };\n      const otherStarts = [];\n      try {\n        if (!incValid) { out.why = '现队伍不完整或有队员不能派出'; return out; }\n        let k = 0;\n        if (P.M) {\n          const semi = trios.slice(0, P.M);\n          // 复赛：每组跑种子 0..s2-1；现队伍没跑过的种子要补（算进预算）；留够决赛（至少 2 次）和起点\n          const reserve = Math.min(P.nF, 2) + P.nS;\n          semiLoop: for (k = 0; k < P.s2 && !stop(); k++) for (const t of semi) {\n            if (B - used - (incRuns.has(k) ? 1 : 2) < reserve) break semiLoop;\n            await incAt(k);\n            t.runs.push(await play(t.team, k, from));\n          }\n          // 复赛结果只在「比先验第一名多出一个合并标准误以上」时才改先验的排名：几次重放的差距多半是运气\n          const dsOf = (t) => t.runs.map((r) => metric(r) - metric(incRuns.get(r.k)));\n          const seOf = (d) => {\n            if (d.length <= 1) return Infinity;\n            const m = d.reduce((u, v) => u + v, 0) / d.length;\n            return Math.sqrt(d.reduce((q, x) => q + (x - m) * (x - m), 0) / (d.length - 1) / d.length);\n          };\n          const lead = semi[0];\n          const beats = semi.filter((t) => t !== lead && diff(t) - diff(lead) > Math.sqrt(Math.pow(seOf(dsOf(t)), 2) + Math.pow(seOf(dsOf(lead)), 2)));\n          beats.sort((x, y) => diff(y) - diff(x));\n          if (beats.length) semi.splice(semi.indexOf(beats[0]), 1), semi.unshift(beats[0]);\n          const field = semi;\n          out.screened = field.map((t) => ({ team: t.team, n: t.runs.length, diff: diff(t), mean: t.runs.reduce((s, r) => s + r.floors, 0) / Math.max(1, t.runs.length), rank: t.rank }));\n          // 决赛：挑选没用过的种子 k..（若复赛在种子 k 中途停下，挑战者可能已跑过 k，需避开以防样本内偏差）\n          const ch = semi[0], fin = { inc: [], ch: [], d: [] };\n          const chSeen = new Set(ch.runs.map((r) => r.k));\n          while (chSeen.has(k)) k++;\n          while (!stop() && B - used - P.nS >= (incRuns.has(k) ? 1 : 2)) {\n            const x = await incAt(k), y = await play(ch.team, k, from);\n            fin.inc.push(x); fin.ch.push(y); fin.d.push(metric(y) - metric(x));\n            k++;\n          }\n          const d = fin.d, n = d.length, mean = n ? d.reduce((s, x) => s + x, 0) / n : 0;\n          const sd = n > 1 ? Math.sqrt(d.reduce((s, x) => s + (x - mean) * (x - mean), 0) / (n - 1)) : 0;\n          const z = a.z != null ? +a.z : 1;\n          const se = n > 1 ? sd / Math.sqrt(n) : Infinity, lo = n > 1 ? mean - z * se : -Infinity, lo95 = n > 1 ? mean - tCrit(n - 1) * se : -Infinity;\n          const better = n > 1 && lo > 0;\n          out.finals = { challenger: ch.team, n, mean, se: isFinite(se) ? se : null, lo: isFinite(lo) ? lo : null, z, at95: n > 1 && lo95 > 0, incAll: stats(fin.inc), chAll: stats(fin.ch), chRuns: fin.ch };\n          out.keep = !better;\n          const zt = z === 1 ? '减一个标准误' : '减 ' + z + ' 个标准误';\n          const unit = goal === 'valueH' ? ' ₽/时' : ' 层';\n          const fmt = (v) => (goal === 'valueH' ? Math.round(v) : v.toFixed(1));\n          out.why = better ? '决赛 ' + n + ' 对平均多 ' + fmt(mean) + unit + '（' + zt + '还多 ' + fmt(lo) + unit + '）' : n < 2 ? '决赛次数不够，留现队伍' : '决赛 ' + n + ' 对差 ' + (mean >= 0 ? '+' : '') + fmt(mean) + unit + '（±' + fmt(se) + '），不显著，留现队伍';\n        } else {\n          // 没有别的合规组合：决赛的那份给现队伍接着往下跑\n          while (!stop() && B - used - P.nS > 0) { while (incRuns.has(k)) k++; await incAt(k); }\n          out.why = '没有别的合规组合';\n        }\n        // 起点：最终队伍在别的起点跑；每个起点用同一批种子对齐，每个至少 3 次才有意义（同时考虑高于与低于当前出发层的可达起点）\n        const team = out.keep ? inc : out.finals.challenger;\n        const reach = (stats(out.keep ? Array.from(incRuns.values()) : (out.finals ? out.finals.chRuns : [])) || { mean: from }).mean;\n        const maxTry = Math.max(1, Math.floor(P.nS / 3));\n        const higher = starts.slice(1).filter((x) => x > from && x <= reach).sort((x, y) => y - x);\n        const lower = starts.slice(1).filter((x) => x < from).sort((x, y) => x - y);\n        const pickS = [];\n        for (let i = 0; pickS.length < maxTry && (i < higher.length || i < lower.length); i++) {\n          if (i < higher.length) pickS.push(higher[i]);\n          if (pickS.length < maxTry && i < lower.length) pickS.push(lower[i]);\n        }\n        const tryS = pickS.length ? pickS : starts.slice(1, 2);\n        const nTry = Math.max(1, tryS.length);\n        for (let i = 0; used < B && !stop(); i++) otherStarts.push(await play(team, 3000000 + Math.floor(i / nTry), tryS.length ? tryS[i % nTry] : from));\n        return out;\n      } finally {\n        out.used = used;\n        out.cancelled = stop();\n        out.incRuns = Array.from(incRuns.values());\n        out.team = out.keep ? inc : out.finals.challenger;\n        // 每个起点：出发层用选中队伍在出发层的全部结果，别的起点用上面轮流跑的\n        const here = out.keep ? out.incRuns : (out.finals ? out.finals.chRuns : []);\n        if (out.finals) delete out.finals.chRuns;\n        const rows = starts.map((s0) => Object.assign({ from: s0 }, stats((s0 === from ? here : []).concat(otherStarts.filter((r) => r.from === s0))))).filter((r) => r.n);\n        rows.forEach((r) => {\n          const min = r.ms / 60000, trips = Math.min(Math.max(1, a.left || 1), Math.max(1, a.slots || 1) * Math.ceil(Math.max(1, a.minutesLeft || 1440) / Math.max(1, min)));\n          r.climbed = Math.max(0, r.mean - r.from + 1);\n          r.perHour = r.climbed / (r.ms / 3600000);\n          r.valueH = r.value / (r.ms / 3600000);\n          r.trips = trips;\n          r.total = trips * r.value;\n        });\n        out.starts = rows;\n        // 推荐：今天剩下的探险合计带回最多的起点（优先能打过出发层的）；不到 3 次的起点只列出来，不拿来推荐\n        const solid = rows.filter((r) => r.n >= 3);\n        const passed = solid.filter((r) => r.mean > r.from);\n        const candPick = passed.length ? passed : solid;\n        out.pick = candPick.length ? candPick.slice().sort((x, y) => y.total - x.total)[0].from : from;\n        // 选中的队伍里有正在别的探险队里的：要等它们回来（end = 那支探险队回来的时刻）\n        out.waitFor = (out.team || []).filter((u) => awayMons.has(u)).map((u) => { const x = allAway.find((y) => y.m.uid === u); return x ? { uid: u, id: x.m.id, bay: x.bay, end: x.end } : null; }).filter(Boolean);\n        awayMons = new Map();\n      }\n    }\n\n    /* 仅针对已知队伍测算各可选起点的推荐层数（不做深度换队搜索，速度快） */\n    async function underStarts(a, io) {\n      need();\n      io = io || {};\n      const theme = a.theme, from = a.from || 1, salt = a.salt >>> 0, team = a.team || [];\n      const per = Math.max(3, Math.min(6, Math.round(a.runsPerStart || 3)));\n      const starts = [from].concat((a.starts || []).filter((x) => x !== from));\n      const baseRuns = (a.baseRuns || []).filter((r) => (r.from || 1) === from);\n      const stop = () => !!(io.cancelled && io.cancelled());\n      const otherRuns = [];\n      let used = 0;\n      const reach = (stats(baseRuns) || { mean: from }).mean;\n      const tryS = starts.slice(1).filter((x) => x <= Math.max(from, reach)).sort((x, y) => x - y);\n      const totalRuns = tryS.length * per;\n      try {\n        for (let r = 0; r < per && !stop(); r++) {\n          for (const s0 of tryS) {\n            if (stop()) break;\n            used++;\n            const res = await simulate(team, theme, s0, seedOf(theme, 3000000 + r, salt));\n            res.k = 3000000 + r;\n            otherRuns.push(res);\n            if (io.progress) io.progress({ used, total: totalRuns });\n            if (io.pause && used % 2 === 0) await io.pause();\n          }\n        }\n      } finally {\n        awayMons = new Map();\n      }\n      const rows = starts.map((s0) => Object.assign({ from: s0 }, stats((s0 === from ? baseRuns : []).concat(otherRuns.filter((r) => r.from === s0))))).filter((r) => r.n);\n      rows.forEach((r) => {\n        const min = r.ms / 60000, trips = Math.min(Math.max(1, a.left || 1), Math.max(1, a.slots || 1) * Math.ceil(Math.max(1, a.minutesLeft || 1440) / Math.max(1, min)));\n        r.climbed = Math.max(0, r.mean - r.from + 1);\n        r.perHour = r.climbed / (r.ms / 3600000);\n        r.valueH = r.value / (r.ms / 3600000);\n        r.trips = trips;\n        r.total = trips * r.value;\n      });\n      const solid = rows.filter((r) => r.n >= 3);\n      const passed = solid.filter((r) => r.mean > r.from);\n      const candPick = passed.length ? passed : solid;\n      const pick = candPick.length ? candPick.slice().sort((x, y) => y.total - x.total)[0].from : from;\n      return { starts: rows, pick, used, cancelled: stop() };\n    }\n\n/* ================= 每日整体规划 =================\n     * 把今天剩下的 N 趟当成一个整体来分配，而不是一趟一趟地各自找最强队。\n     *\n     * 为什么要整体算：游戏里同一只宝可梦一天只能出发一次（Underground.why 的 \"Déjà parti aujourd'hui\"），\n     * 而「逐趟最优」会为每一趟都挑同一批主力 —— 排到第二趟就没人了。\n     * 更糟的是它的优先级是「这一趟的分数」，而不是「这一趟多拿到的东西」：\n     * 明明某一趟的随机抽签能出传说晶洞（第 150 层以上每 2 次守卫判定都有一次机会），\n     * 却因为另一趟眼前分高，把主力派了过去。\n     *\n     * 这里的做法：\n     *   1. 探底（probe）：每一趟用整池最强三人组 × 每个主题各跑一次 100% 精确推演，\n     *      得到「这一趟的天花板」——它决定了这一趟值不值得派主力；\n     *   2. 按天花板排序分配：天花板高的趟次先挑人，主力自然落到能出传说晶洞的趟上；\n     *   3. 逐趟再比一次更深的出发层（起点越高掉落倍率越高，但要活得下来）；\n     *   4. 跨趟爬山：弱趟和强趟整队对调、单只对调、用没派上的替补换掉队尾，只有全天合计变高才接受。\n     * 全程只调用 exactSimulate（游戏自己的 Underground.simulate + 真实序号 s.under.n），\n     * 结果是「这一趟真出发后会发生什么」，不写存档、不改游戏。\n     */\n    /* 权重顺序：普通 / 少见 / 稀有 / 传说 / 神奇糖果 / 化石 */\n    const PLAN_GOALS = {\n      legend: [1, 6, 60, 600, 0, 0],   // 传说优先（1 传说 ≈ 10 稀有）\n      rare:   [1, 10, 500, 100, 0, 0], // 稀有优先（1 稀有 ≈ 5 传说，传说仍算分，用来打平）\n      candy:  [1, 6, 60, 600, 500, 0], // 神奇糖果优先（糖果权重拉高，晶洞仍计分打平）\n    };\n    function planWeights(w, goal) {\n      const def = PLAN_GOALS[goal] || PLAN_GOALS.legend;\n      return def.map((d, i) => (Array.isArray(w) && isFinite(+w[i]) && +w[i] >= 0 ? +w[i] : d));\n    }\n    /* 计分：晶洞按权重累加，其余收益看模式——\n     *   'tie'（默认）：折算成 0–0.45 的小数，永远小于半个「普通晶洞」，只用来在同分时挑更好的；\n     *   'value'：碎片金币也算真金白银，允许为了它们牺牲一个低阶晶洞；\n     *   'off'：完全不看。 */\n    function planScoreOf(r, W, mode) {\n      const g = (r && r.loot && Array.isArray(r.loot.geodes)) ? r.loot.geodes : [0, 0, 0, 0, 0];\n      let v = 0;\n      for (let i = 0; i < 4; i++) v += (g[i] || 0) * W[i];\n      // 第 5 档超级晶洞（蛋白石）：权重并入传说档并给固定溢价，避免被忽略\n      v += (g[4] || 0) * (W[3] || 0) * 3;\n      const candy = (r.loot && r.loot.candy) || 0;\n      v += candy * (W[4] || 0);\n      const shards = (r.loot && r.loot.shards) || 0, money = (r.loot && r.loot.money) || 0;\n      const fossils = Array.isArray(r.fossils) ? r.fossils.length : 0;\n      v += fossils * (W[5] || 0);\n      const plates = Array.isArray(r.plates) ? r.plates.length : 0;\n      const floors = Math.min(600, (r && r.floors) || 0);\n      if (mode === 'value') {\n        v += shards * 0.05 + money / 20000 + fossils * 1 + plates * 2 + floors * 0.002;\n      } else if (mode !== 'off') {\n        const tb = shards / 500 + money / 500000 + fossils * 0.4 + plates * 0.4 + floors / 800;\n        v += 0.45 * (tb / (1 + tb));\n      } else {\n        v += floors * 0.0001;\n      }\n      return v;\n    }\n\n    async function underPlan(a, io) {\n      need();\n      a = a || {}; io = io || {};\n      const goal = (a.goal === 'rare' || a.goal === 'candy') ? a.goal : 'legend';\n      const W = planWeights(a.weights, goal);\n      const lootMode = a.lootMode === 'value' ? 'value' : (a.lootMode === 'off' ? 'off' : (a.withLoot === false ? 'off' : 'tie'));\n      const curN = (Number.isInteger(G.S.under && G.S.under.n) && G.S.under.n >= 0) ? G.S.under.n : 0;\n      const left = Math.max(0, UG.left());\n      const budget = Math.max(24, Math.min(900, Math.round(+a.budget || 240)));\n      const openStarts = (UG.starts() || [1]).map((x) => Math.max(1, Math.floor(+x || 1))).filter((x, i, arr) => arr.indexOf(x) === i).sort((x, y) => x - y);\n      const baseFrom = openStarts.indexOf(Math.max(1, Math.floor(+a.from || 1))) >= 0 ? Math.max(1, Math.floor(+a.from || 1)) : (openStarts[0] || 1);\n      const themeAll = U.THEMES.map((x) => x.key);\n      const skipTheme = new Set(a.skip || []);\n      const themes = (Array.isArray(a.themes) && a.themes.length ? a.themes.filter((k) => themeAll.indexOf(k) >= 0) : themeAll).filter((k) => !skipTheme.has(k));\n      if (!themes.length) return { ok: false, why: '所有主题都被排除了，没有可以规划的地道类型。', runs: 0, slots: [], used: 0, budget: 0 };\n      /* 坑洞板：今天打开的洞各自带着固定主题，玩家只能从「现在显示的洞」里挑，\n       * 而且一个洞派出去之后会立刻换一个新主题（Underground.send 里 next[bay] = D(...)）。\n       * 所以有坑洞信息时，一趟必须绑一个洞，一个洞这一轮只用一次，主题不能自己挑。 */\n      const board = (Array.isArray(a.bays) ? a.bays : [])\n        .map((b) => ({ bay: Math.max(0, Math.floor(+((b && b.bay) || 0))), theme: String((b && b.theme) || ''), busy: !!(b && b.busy) }))\n        .filter((b) => b.theme && themes.indexOf(b.theme) >= 0)\n        .filter((b, i, l) => l.findIndex((x) => x.bay === b.bay) === i);\n      const useBoard = board.length > 0;\n      const skip = new Set(a.except || []);\n      const stop = () => !!(io.cancelled && io.cancelled());\n      const say = (stage, extra) => { if (io.progress) io.progress(Object.assign({ used, budget, stage }, extra || {})); };\n\n      if (!left) return { ok: false, why: '今天已经没有可派的趟数了（配额用完）。', runs: 0, slots: [], used: 0, budget };\n\n      const pool = G.allMons().filter((m) => !UG.why(m) && !skip.has(m.uid));\n      const want = Math.max(1, Math.min(12, Math.round(+a.runs || left)));\n      const runs = Math.min(want, left, useBoard ? board.length : 12, Math.floor(pool.length / U.TEAM));\n      if (runs < 1) return { ok: false, why: '能派的宝可梦不够一支队伍（或都被今日出场/糖果工厂占着）。', runs: 0, slots: [], used: 0, budget, pool: pool.length };\n\n      let used = 0;\n      const cache = new Map();\n      const gCache = new Map(), wCache = new Map();\n      const guardsOf = (t) => { if (!gCache.has(t)) gCache.set(t, UG.guardsOf(t)); return gCache.get(t); };\n      const wildOf = (t) => { if (!wCache.has(t)) wCache.set(t, wildSample(t)); return wCache.get(t); };\n      const valOf = (t, m) => monScoreFor(t, guardsOf(t), wildOf(t), m);\n\n      async function sim(idx, theme, from, team, stage) {\n        const k = idx + '|' + theme + '|' + from + '|' + team.slice().sort().join(',');\n        const hit = cache.get(k);\n        if (hit) return hit;\n        used++;\n        const r = await exactSimulate(team, theme, from, curN + idx);\n        const out = Object.assign({}, r, { idx, theme, from, team: team.slice(), score: planScoreOf(r, W, lootMode) });\n        cache.set(k, out);\n        say(stage || '计算');\n        if (io.pause && used % 3 === 0) await io.pause();\n        return out;\n      }\n      const okTrio = (t) => {\n        const keys = new Set();\n        for (const x of t) { const k = G.beingOf(x.m); if (k) { if (keys.has(k)) return false; keys.add(k); } }\n        for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) if (G.teamApart(t[i].m, t[j].m)) return false;\n        return true;\n      };\n      /* 从一批可用宝可梦裡挑一支三人组：先按「综合战力 × 守卫克制」排序，再在前 10 只里穷举组合\n       * 并乘上团队短板校验（防止全队被同一个守卫克死）。 */\n      function trio(theme, avail, span) {\n        const list = avail.map((m) => Object.assign({ m }, valOf(theme, m)));\n        list.sort((x, y) => y.v - x.v);\n        const top = list.slice(0, Math.max(U.TEAM, span || 10));\n        if (top.length <= U.TEAM) return top.map((x) => x.m.uid);\n        let best = null, bs = -1;\n        for (let i = 0; i < top.length - 2; i++) for (let j = i + 1; j < top.length - 1; j++) for (let k = j + 1; k < top.length; k++) {\n          const t = [top[i], top[j], top[k]];\n          if (!okTrio(t)) continue;\n          const sc = (t[0].v + t[1].v + t[2].v) * guardSafetyOf(t, 0.35);\n          if (sc > bs) { bs = sc; best = t; }\n        }\n        return best ? best.map((x) => x.m.uid) : top.slice(0, U.TEAM).map((x) => x.m.uid);\n      }\n      const briefOf = (u) => { const m = G.getMon(u); return m ? brief(m) : null; };\n\n      const slots = [];\n      for (let i = 0; i < runs; i++) {\n        slots.push({\n          idx: i, runN: curN + i, from: baseFrom, team: [], res: null, score: -1, rank: [], potential: -1,\n          theme: useBoard ? board[i].theme : '', bay: useBoard ? board[i].bay : null,\n        });\n      }\n\n      /* ---- 1. 探底：每一趟用整池最强队把每个主题都精确跑一遍 ---- */\n      const probeTeams = new Map();\n      for (const t of themes) probeTeams.set(t, trio(t, pool, 10));\n      // 全排列：runs 个坑洞（主题）可以按任意派发顺序占用全局趟次种子 curN+i。\n      // 游戏里 n 随派发递增，同一主题在不同趟次的掉落/守卫不同，因此不能把「坑洞顺序」\n      // 直接当成「趟次顺序」。这里用最强队先算出 idx×坑洞 的收益矩阵，再求最优一一分配。\n      const permutationsOf = (n) => {\n        const out = [];\n        const walk = (rest, cur) => {\n          if (!rest.length) { out.push(cur.slice()); return; }\n          for (let i = 0; i < rest.length; i++) {\n            const next = rest.slice(); const v = next.splice(i, 1)[0];\n            walk(next, cur.concat(v));\n          }\n        };\n        walk(Array.from({ length: n }, (_, i) => i), []);\n        return out;\n      };\n      if (useBoard && runs > 1) {\n        const matrix = Array.from({ length: runs }, () => Array(runs).fill(null));\n        for (let j = 0; j < runs; j++) {\n          for (let b = 0; b < runs; b++) {\n            if (stop() || used >= budget) break;\n            matrix[j][b] = await sim(j, slots[b].theme, baseFrom, probeTeams.get(slots[b].theme), '探底');\n          }\n        }\n        let bestPerm = null, bestTot = -Infinity;\n        for (const p of permutationsOf(runs)) {\n          let tot = 0, ok = true;\n          for (let j = 0; j < runs; j++) {\n            const r = matrix[j][p[j]];\n            if (!r) { ok = false; break; }\n            tot += r.score;\n          }\n          if (ok && tot > bestTot) { bestTot = tot; bestPerm = p; }\n        }\n        if (bestPerm) {\n          slots.forEach((s, b) => {\n            const j = bestPerm.indexOf(b);\n            s.idx = j; s.runN = curN + j;\n            const r = matrix[j][b];\n            s.potential = r ? r.score : -1;\n            s.probe = r || null;\n            s.rank = [s.theme];\n          });\n        } else {\n          slots.forEach((s, i) => { s.idx = i; s.runN = curN + i; s.rank = [s.theme]; s.potential = -1; });\n        }\n      } else {\n        for (const s of slots) {\n          if (stop() || used >= budget) break;\n          const list = [];\n          for (const t of (useBoard ? [s.theme] : themes)) {\n            if (used >= budget) break;\n            list.push(await sim(s.idx, t, baseFrom, probeTeams.get(t), '探底'));\n          }\n          list.sort((x, y) => (y.score - x.score) || (x.from - y.from));\n          s.rank = list.map((r) => r.theme);\n          s.potential = list.length ? list[0].score : -1;\n          if (list.length) { s.probe = list[0]; }\n        }\n      }\n\n      /* ---- 2. 按天花板分配：高的先挑人 ---- */\n      const avail = pool.slice();\n      const order = slots.slice().sort((x, y) => (y.potential - x.potential) || (x.idx - y.idx));\n      const takeOut = (team) => { for (let i = avail.length - 1; i >= 0; i--) if (team.indexOf(avail[i].uid) >= 0) avail.splice(i, 1); };\n      for (const s of order) {\n        if (stop() || used >= budget) break;\n        const tries = [];\n        for (const t of (useBoard ? [s.theme] : (s.rank.length ? s.rank : themes))) {\n          if (used >= budget || tries.length >= 3) break;\n          const team = trio(t, avail, 10);\n          if (team.length < U.TEAM) continue;\n          tries.push(await sim(s.idx, t, s.from, team, '分配'));\n        }\n        if (!tries.length) continue;\n        tries.sort((x, y) => y.score - x.score);\n        const best = tries[0];\n        s.theme = best.theme; s.from = best.from; s.team = best.team.slice(); s.res = best; s.score = best.score;\n        takeOut(s.team);\n      }\n\n      /* ---- 参考：老做法的「顺序贪心」——按第 1 趟到第 N 趟依次各挑自己最好的一队（不回头） ---- */\n      let base = null;\n      if (used + runs <= budget && !stop()) {\n        const avail2 = pool.slice();\n        const baseSlots = [];\n        for (const s of slots.slice().sort((x, y) => x.idx - y.idx)) {\n          if (used >= budget) break;\n          const themes2 = s.rank.length ? s.rank.slice(0, 1).concat(themes.filter((t) => s.rank.indexOf(t) < 0)) : themes;\n          const t = themes2[0] || themes[0];\n          const team = trio(t, avail2, 10);\n          if (team.length < U.TEAM) break;\n          const r = await sim(s.idx, t, s.from, team, '对比');\n          baseSlots.push(r);\n          for (let i = avail2.length - 1; i >= 0; i--) if (team.indexOf(avail2[i].uid) >= 0) avail2.splice(i, 1);\n        }\n        base = { geodes: [0, 0, 0, 0, 0], score: 0 };\n        for (const r of baseSlots) {\n          const g = (r.loot && r.loot.geodes) || [0, 0, 0, 0, 0];\n          for (let i = 0; i < 5; i++) base.geodes[i] += (g[i] || 0);\n          base.score += r.score;\n        }\n        base.score = Math.round(base.score * 100) / 100;\n      }\n\n      /* ---- 3. 出发层：同一支队从不同层出发，跳过的楼层和掉落倍率都不一样（START_BONUS 越深越高），\n       * 所以不猜「默认起点」，每趟把已解锁的起点全部精确跑一遍，取这一趟自己最好的那个。 ---- */\n      async function pickStart(s) {\n        if (!s.team.length) return;\n        let best = s.res;\n        for (const f of openStarts) {\n          if (f === s.from || stop() || used >= budget) continue;\n          const r = await sim(s.idx, s.theme, f, s.team, '出发层');\n          if (r.score > best.score + 1e-9) best = r;\n        }\n        if (best !== s.res) { s.from = best.from; s.res = best; s.score = best.score; }\n      }\n      for (const s of slots) await pickStart(s);\n\n      /* ---- 4. 跨趟爬山：整队对调 / 单只对调 / 替补换队尾 ---- */\n      const live = () => slots.filter((s) => s.team.length);\n      const scoreAll = () => live().reduce((n, s) => n + s.score, 0);\n      for (let round = 0; round < 4 && !stop(); round++) {\n        let improved = false;\n        const all = live();\n        const weak = all.slice().sort((x, y) => x.score - y.score).slice(0, 2);\n        const strong = all.slice().sort((x, y) => y.score - x.score).slice(0, 3);\n        for (const w of weak) {\n          for (const g of strong) {\n            if (w === g || used + 2 > budget || stop()) continue;\n            // a) 整队对调\n            const r1 = await sim(w.idx, w.theme, w.from, g.team, '对调');\n            const r2 = await sim(g.idx, g.theme, g.from, w.team, '对调');\n            if (r1.score + r2.score > w.score + g.score + 1e-9) {\n              const t = w.team; w.team = g.team; g.team = t;\n              Object.assign(w, { score: r1.score, res: r1 });\n              Object.assign(g, { score: r2.score, res: r2 });\n              improved = true;\n              continue;\n            }\n            // b) 单只对调：弱队最差的一只 ↔ 强队最好的一只\n            const weakMon = w.team.map((u) => { const m = G.getMon(u); return { u, v: m ? valOf(w.theme, m).v : 0 }; }).sort((x, y) => x.v - y.v)[0];\n            const strongMon = g.team.map((u) => { const m = G.getMon(u); return { u, v: m ? valOf(g.theme, m).v : 0 }; }).sort((x, y) => y.v - x.v)[0];\n            if (!weakMon || !strongMon || used + 2 > budget) continue;\n            const nw = w.team.map((u) => (u === weakMon.u ? strongMon.u : u));\n            const ng = g.team.map((u) => (u === strongMon.u ? weakMon.u : u));\n            const s1 = await sim(w.idx, w.theme, w.from, nw, '换人');\n            const s2 = await sim(g.idx, g.theme, g.from, ng, '换人');\n            if (s1.score + s2.score > w.score + g.score + 1e-9) {\n              w.team = nw; g.team = ng;\n              Object.assign(w, { score: s1.score, res: s1 });\n              Object.assign(g, { score: s2.score, res: s2 });\n              improved = true;\n            }\n          }\n        }\n        // c) 没派上的替补换掉队尾\n        if (avail.length) {\n          for (const w of weak) {\n            if (used + 1 > budget || stop()) break;\n            const spare = trio(w.theme, avail, 6).filter((u) => w.team.indexOf(u) < 0);\n            if (!spare.length) continue;\n            const weakMon = w.team.map((u) => { const m = G.getMon(u); return { u, v: m ? valOf(w.theme, m).v : 0 }; }).sort((x, y) => x.v - y.v)[0];\n            if (!weakMon) continue;\n            const nt = w.team.map((u) => (u === weakMon.u ? spare[0] : u));\n            const r = await sim(w.idx, w.theme, w.from, nt, '替补');\n            if (r.score > w.score + 1e-9) {\n              w.team = nt; w.score = r.score; w.res = r;\n              takeOut([spare[0]]);\n              improved = true;\n            }\n          }\n        }\n        if (!improved) break;\n      }\n\n      /* ---- 4.5 换主题：换了人之后，原来排第二的主题可能反超，对最弱的几趟再试一遍其余主题 ---- */\n      for (const s of (useBoard ? [] : slots.filter((x) => x.team.length).sort((x, y) => x.score - y.score).slice(0, 4))) {\n        for (const t of themes) {\n          if (t === s.theme || used >= budget || stop()) continue;\n          const r = await sim(s.idx, t, s.from, s.team, '换主题');\n          if (r.score > s.score + 1e-9) { s.theme = t; s.from = r.from; s.res = r; s.score = r.score; }\n        }\n      }\n\n      /* ---- 5. 换过人以后，这支队的「最优点」可能变了：对最弱的几趟再校一次起点（结果已缓存，不重复算） ---- */\n      for (const s of slots.filter((x) => x.team.length).sort((x, y) => x.score - y.score).slice(0, 3)) await pickStart(s);\n\n      const total = { geodes: [0, 0, 0, 0, 0], score: 0, shards: 0, money: 0, floors: 0, fossils: 0, plates: 0, candy: 0, ms: 0 };\n      const outSlots = slots.filter((s) => s.team.length && s.res).sort((x, y) => x.idx - y.idx).map((s) => {\n        const r = s.res, g = (r.loot && r.loot.geodes) || [0, 0, 0, 0, 0];\n        for (let i = 0; i < 5; i++) total.geodes[i] += (g[i] || 0);\n        total.score += s.score;\n        total.shards += (r.loot && r.loot.shards) || 0;\n        total.money += (r.loot && r.loot.money) || 0;\n        total.floors += r.floors || 0;\n        total.fossils += r.fossils ? r.fossils.length : 0;\n        total.plates += r.plates ? r.plates.length : 0;\n        total.candy += (r.loot && r.loot.candy) || 0;\n        total.ms += r.ms || 0;\n        return {\n          idx: s.idx, runN: s.runN, theme: s.theme, bay: s.bay, from: s.from, team: s.team.map(briefOf).filter(Boolean),\n          floors: r.floors, lost: r.lost || null, lostFoe: r.lostFoe || null, geodes: g.slice(),\n          shards: Math.round(((r.loot && r.loot.shards) || 0) * 10) / 10,\n          money: Math.round((r.loot && r.loot.money) || 0),\n          fossils: r.fossils ? r.fossils.length : 0, plates: r.plates ? r.plates.length : 0,\n          candy: Math.round(((r.loot && r.loot.candy) || 0) * 10) / 10,\n          ms: r.ms || 0, score: Math.round(s.score * 100) / 100,\n        };\n      });\n\n      say('完成', { done: true });\n      return {\n        ok: true, runs: outSlots.length, want, left, n0: curN, budget, used,\n        pool: pool.length, spare: Math.max(0, avail.length),\n        slots: outSlots, total, base, starts: openStarts, baseFrom, weights: W, lootMode, goal,\n        themes: useBoard ? Array.from(new Set(outSlots.map((x) => x.theme))) : themes,\n        board: useBoard ? board.slice() : null, boardLimited: useBoard && runs < want,\n        note: runs < want\n          ? (useBoard\n            ? '空闲坑洞只有 ' + board.length + ' 个，先排这 ' + runs + ' 趟；洞派出去就会换一个新主题，所以剩下的趟等刷新后再点一次「按当前坑洞重算」。'\n            : '能派的宝可梦只够 ' + runs + ' 趟（同一只一天只能出发一次）。')\n          : '',\n      };\n    }\n\n    /* 在存档的副本上跑一段游戏代码；真正载入的那份（以及正在玩的游戏）都不受影响。 */\n    const onCopy = (fn, snap) => G.sandbox(JSON.parse(snap || JSON.stringify(G.S)), fn);\n\n    /* 试孵：在副本里用游戏自己的 hatchEgg 把这颗蛋孵出来，看结果是不是「重复 → 换成经验」。 */\n    function dryHatch(uid, snap) {\n      need();\n      return onCopy(() => {\n        const egg = (G.pension().eggs || []).find((e) => String(e.uid) === String(uid));\n        if (!egg) return { found: false, ok: false };\n        egg.hatchAt = 0;\n        const r = G.hatchEgg(egg.uid);\n        if (!r || r.error) return { found: true, ok: false, error: r ? String(r.error) : '' };\n        return { found: true, ok: true, duplicate: !!r.duplicate, shiny: r.mon ? !!r.mon.shiny : null, id: r.mon ? r.mon.id : r.id };\n      }, snap);\n    }\n\n    /* 试产：在副本里让培育屋立刻生出下一颗蛋（分别按喂 / 不喂靛莓果），返回这颗蛋的真实结果。 */\n    function dryLay(berry, snap) {\n      return onCopy(() => {\n        const pen = G.pension();\n        if (!G.pensionHasDitto() || !G.pensionLayers().length) return null;\n        const goal = G.pensionEggGoal();\n        pen.eggs = [];\n        pen.open = Object.assign({}, pen.open, { eggs: C.PENSION.INCUBATOR });\n        if (berry) pen.bx = 1; else delete pen.bx;\n        Object.assign(pen, { egg: goal, eggGoal: goal, tick: G.time() - 1000 });\n        G.pensionTick();\n        const egg = pen.eggs[0];\n        if (!egg) return null;\n        const rate = G.eggRate(egg);\n        return { k: egg.k, id: egg.id, sp: egg.sp ? +egg.sp : 0, bx: egg.bx ? 1 : 0, rate, shiny: G.fixedRoll('egg', egg.k) < rate };\n      }, snap);\n    }\n\n    /* 让内容脚本核对自己的移植是否仍与游戏一致。 */\n    function selfcheck() {\n      need();\n      const S = G.S, snap = JSON.stringify(S);\n      const out = { gemKinds: UG.gemKinds(), layers: G.pensionLayers().map((x) => x.mon.uid), dayKey: UG.dayKey() };\n      out.eggs = (G.pension().eggs || []).map((e) => {\n        try {\n          const rate = G.eggRate(e);\n          const shiny = 'shiny' in e ? !!e.shiny : (Number.isInteger(e.k) ? G.fixedRoll('egg', e.k) < rate : null);\n          const hatch = dryHatch(e.uid, snap);\n          return { uid: e.uid, rate, shiny, dup: hatch.ok ? hatch.duplicate : null };\n        } catch (err) { return { uid: e.uid, error: String(err && err.message || err) }; }\n      });\n      try { out.nextEgg = S.trainer ? [dryLay(false, snap), dryLay(true, snap)] : null; } catch (err) { out.nextEgg = null; }\n      out.shinyRates = Object.fromEntries(ns.STORY.REGIONS.filter((r) => r.key).map((r) => [r.key, G.shinyRate(r.key)]));\n      out.rolls = S.trainer ? [G.fixedRoll('egg', 1, 0), G.fixedRoll('geode0', 0, 9)] : null;\n      return out;\n    }\n\n    /* 游戏当前存档下的真实宝石池（每档晶洞能开出的宝石 key），供内容脚本预测直接采用 */\n    function gemPools() {\n      need();\n      return UG.gemKinds();\n    }\n\n    return { loadSave, setClock, get clockOffset() { return clockOffset; }, advise, simulate, exactSimulate, exactPlan: underPlan, underExactSearch, underSearch, underStarts, seedOf, selfcheck, gemPools, dryHatch, onLoad: (fn) => loadHooks.push(fn), get loaded() { return loaded; } };\n  }\n\n  return { VERSION: 1, boot, extract, createEngine, hash, DEFAULT_SEEDS };\n});\n","/* PokeCatch小助手 —— 沙盒页：收内容脚本发来的指令，用游戏副本计算后回传。\n * 只通过内容脚本交过来的私有通道（MessagePort）通信。\n */\n(function () {\n  'use strict';\n  const Engine = self.PCCEngine, Battle = self.PCCBattle, World = self.PCCWorld, Tasks = self.PCCTasks;\n  let port = null, booted = null, engine = null, battles = null, world = null, tasks = null, data = null;\n  const jobs = new Map();\n  // 两次计算之间让出事件循环，好及时收到「取消」；按 12ms 时间片动态让出给渲染/输入，避免长模拟卡顿游戏帧率\n  const perfNow = () => (self.performance && typeof self.performance.now === 'function' ? self.performance.now() : Date.now());\n  let sliceAt = perfNow();\n  const breatheQ = [];\n  const breatheCh = typeof MessageChannel === 'function' ? new MessageChannel() : null;\n  if (breatheCh) {\n    breatheCh.port1.onmessage = () => {\n      sliceAt = perfNow();\n      const fns = breatheQ.splice(0, breatheQ.length);\n      for (const fn of fns) fn();\n    };\n  }\n  const breathe = (forceYield) => new Promise((resolve) => {\n    const elapsed = perfNow() - sliceAt;\n    if (elapsed >= 12 || !breatheCh) {\n      setTimeout(() => { sliceAt = perfNow(); resolve(); }, 0);\n      return;\n    }\n    if (!forceYield && elapsed < 4) { resolve(); return; }\n    breatheQ.push(resolve);\n    if (breatheQ.length === 1) breatheCh.port2.postMessage(0);\n  });\n  // 快照型进度（{ used, total } / summarize）在沙盒侧做 150ms 合并节流，减少跨 iframe 克隆与主页面重绘\n  function throttleProgress(fn, ms) {\n    let last = 0, timer = 0, pending = null, hasPending = false;\n    const emit = (p) => { last = perfNow(); fn(p); };\n    const wrapped = (p) => {\n      const now = perfNow();\n      if (now - last >= ms) {\n        if (timer) { clearTimeout(timer); timer = 0; }\n        hasPending = false;\n        emit(p);\n      } else {\n        pending = p;\n        hasPending = true;\n        if (!timer) {\n          timer = setTimeout(() => {\n            timer = 0;\n            if (hasPending) { hasPending = false; emit(pending); }\n          }, Math.max(16, ms - (now - last)));\n        }\n      }\n    };\n    wrapped.flush = () => {\n      if (timer) { clearTimeout(timer); timer = 0; }\n      if (hasPending) { hasPending = false; emit(pending); }\n    };\n    return wrapped;\n  }\n  const need = () => { if (!engine) throw new Error('引擎还没启动'); return engine; };\n  const fights = () => { need(); if (!battles) throw new Error('这个版本的引擎没有对战模块'); return battles; };\n  const map = () => { need(); if (!world) throw new Error('这个版本的引擎没有世界模块'); return world; };\n  const jobs2 = () => { need(); if (!tasks) throw new Error('这个版本的引擎没有任务模块'); return tasks; };\n\n  /* ---------- 并行重放 ----------\n   * 找最强队伍时把一批重放分给几个 Worker（各自启动一份只带对战模块的游戏副本），结果按顺序拼回来。\n   * 每次重放只取决于存档副本和种子，所以开不开并行结果都一样，只是更快。Worker 开不起来、出错，就退回单线程。\n   * 默认不用：battleBest 传 pool = 几个 Worker（设置 battleWorkers；true = 按 CPU 核数，最多 POOL_AUTO 个）才开，\n   * 再按 CPU 核数（留一个核给页面）和 POOL_MAX 封顶。换了数量就关掉旧的、按新数量重开。 */\n  const POOL_AUTO = 4, POOL_MAX = 8, POOL_IDLE = 5 * 60000, POOL_COOLDOWN = 60000;\n  const P = { ws: null, url: '', broken: false, brokenUntil: 0, timer: 0, seq: 0, snap: null, snapId: 0, clock: 0, boot: null };\n  const WORKER = '(' + function () {\n    let engine = null, battles = null, snap = null;\n    const cancelled = new Set();\n    let nextTick = null;\n    const tickCh = typeof MessageChannel === 'function' ? new MessageChannel() : null;\n    if (tickCh) tickCh.port1.onmessage = () => { const fn = nextTick; nextTick = null; if (fn) fn(); };\n    const schedule = (fn) => { if (tickCh) { nextTick = fn; tickCh.port2.postMessage(0); } else setTimeout(fn, 0); };\n    self.onmessage = (e) => {\n      const m = e.data;\n      try {\n        if (m.type === 'cancel') {\n          if (m.target != null) { cancelled.add(m.target); if (cancelled.size > 64) cancelled.clear(); }\n          return;\n        }\n        if (m.type === 'boot') {\n          const Engine = (0, eval)('(' + m.core + ')')(), Battle = (0, eval)('(' + m.battle + ')')();\n          const booted = Engine.boot(m.src, '', { lang: 'zh-Hans' });\n          engine = Engine.createEngine(booted);\n          battles = Battle.createBattles(booted);\n          engine.onLoad(battles.reset);\n          if (m.clock != null) engine.setClock(m.clock);\n          self.postMessage({ id: m.id, ok: true });\n        } else if (m.type === 'runs') {\n          if (m.clock != null) engine.setClock(m.clock);\n          if (m.snap != null) { snap = m.snap; engine.loadSave(snap); }\n          const list = m.list || [], out = [];\n          let i = 0;\n          const chunk = () => {\n            try {\n              if (cancelled.has(m.id)) { cancelled.delete(m.id); self.postMessage({ id: m.id, ok: true, cancelled: true, out }); return; }\n              const end = Math.min(list.length, i + 4);\n              for (; i < end; i++) out.push(battles.runOnce(Object.assign({}, list[i], { snap })));\n              if (i < list.length) schedule(chunk);\n              else { cancelled.delete(m.id); self.postMessage({ id: m.id, ok: true, out }); }\n            } catch (err) { cancelled.delete(m.id); self.postMessage({ id: m.id, ok: false, error: String((err && err.message) || err) }); }\n          };\n          chunk();\n        }\n      } catch (err) { self.postMessage({ id: m.id, ok: false, error: String((err && err.message) || err) }); }\n    };\n  } + ')()';\n  function poolSize(want) {\n    const hc = (self.navigator && self.navigator.hardwareConcurrency) || 2;\n    return Math.max(0, Math.min(POOL_MAX, hc - 1, want === true ? POOL_AUTO : Math.floor(+want) || 0));\n  }\n  // 一直不回话的 Worker（卡住、被浏览器停掉）按失败算，退回单线程\n  function ask(s, msg, ms) {\n    return new Promise((resolve) => {\n      const id = ++P.seq;\n      const timer = setTimeout(() => { s.wait.delete(id); s.dead = true; try { s.w.terminate(); } catch (e) { /* ignore */ } resolve({ ok: false }); }, ms);\n      s.wait.set(id, (r) => { clearTimeout(timer); resolve(r); });\n      s.w.postMessage(Object.assign({ id }, msg));\n    });\n  }\n  function kill() {\n    clearTimeout(P.timer);\n    if (P.ws) {\n      P.ws.forEach((s) => {\n        s.dead = true;\n        for (const f of s.wait.values()) f({ ok: false });\n        s.wait.clear();\n        try { s.w.terminate(); } catch (e) { /* ignore */ }\n      });\n    }\n    P.ws = null;\n    if (P.url) { try { URL.revokeObjectURL(P.url); } catch (e) { /* ignore */ } P.url = ''; }\n  }\n  function spawn(n) {\n    if (P.ws && P.ws.length !== n) kill();\n    if (P.ws || P.broken || Date.now() < P.brokenUntil) return P.ws;\n    if (n < 2) return null;\n    if (typeof Worker !== 'function' || !P.boot || !self.PCCEngineFactory || !self.PCCBattleFactory) { P.broken = true; return null; }\n    try {\n      const url = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' }));\n      P.url = url;\n      P.ws = [];\n      for (let i = 0; i < n; i++) {\n        const s = { w: new Worker(url), wait: new Map(), snapId: 0, clock: P.clock, dead: false };\n        s.w.onmessage = (e) => { const f = s.wait.get(e.data.id); if (f) { s.wait.delete(e.data.id); f(e.data); } };\n        s.w.onerror = () => { s.dead = true; for (const f of s.wait.values()) f({ ok: false }); s.wait.clear(); try { s.w.terminate(); } catch (e) { /* ignore */ } };\n        s.ready = ask(s, { type: 'boot', core: String(self.PCCEngineFactory), battle: String(self.PCCBattleFactory), src: P.boot.src, clock: P.clock }, 60000);\n        P.ws.push(s);\n      }\n    } catch (e) { kill(); P.broken = true; }\n    return P.ws;\n  }\n  /* 给 best() 用的 runMany：没有可用的 Worker 时返回 null（best() 自己单线程跑） */\n  function pool(job, want) {\n    if (!spawn(poolSize(want))) return null;\n    const local = async (list, snap) => {\n      const B = fights(), out = [];\n      for (const s of list) { if (job.cancelled) break; out.push(B.runOnce(Object.assign({}, s, { snap }))); if (out.length % 4 === 0) await breathe(); }\n      return out;\n    };\n    return async (list, snap) => {\n      clearTimeout(P.timer);\n      if (job.cancelled) return [];\n      if (!P.ws && !P.broken && Date.now() >= P.brokenUntil) spawn(poolSize(want));\n      if (P.broken || Date.now() < P.brokenUntil || !P.ws) return local(list, snap);\n      if (snap !== P.snap) { P.snap = snap; P.snapId++; }\n      const live = [];\n      for (const s of P.ws) { const r = await s.ready; if (job.cancelled) return []; if (r.ok && !s.dead) live.push(s); }\n      if (live.length < 2) { kill(); P.brokenUntil = Date.now() + POOL_COOLDOWN; return local(list, snap); }\n      // 轮询步长分片：避免慢队全落到同一个 Worker 造成木桶效应\n      const buckets = live.map(() => []);\n      const idxMap = live.map(() => []);\n      for (let idx = 0; idx < list.length; idx++) {\n        const bi = idx % live.length;\n        buckets[bi].push(list[idx]);\n        idxMap[bi].push(idx);\n      }\n      const sentIds = [];\n      const onCancel = () => {\n        // 协作式取消：通知 Worker 停下当前分片，保留已启动的引擎副本避免下次重建开销\n        for (const x of sentIds) { try { x.s.w.postMessage({ type: 'cancel', target: x.id }); } catch (e) { /* ignore */ } }\n      };\n      job.onCancel = onCancel;\n      let parts;\n      try {\n        parts = await Promise.all(live.map((s, i) => {\n          const part = buckets[i];\n          if (!part.length) return [];\n          const msg = { type: 'runs', list: part };\n          if (s.snapId !== P.snapId) { msg.snap = snap; s.snapId = P.snapId; }\n          if (s.clock !== P.clock) { msg.clock = P.clock; s.clock = P.clock; }\n          const reqId = P.seq + 1;\n          sentIds.push({ s, id: reqId });\n          return ask(s, msg, 120000).then((r) => (r.ok ? r.out : null));\n        }));\n      } finally {\n        if (job.onCancel === onCancel) job.onCancel = null;\n      }\n      if (job.cancelled) return [];\n      if (parts.some((x) => !x)) { kill(); P.brokenUntil = Date.now() + POOL_COOLDOWN; return local(list, snap); }\n      P.timer = setTimeout(kill, POOL_IDLE);\n      const out = new Array(list.length);\n      for (let bi = 0; bi < parts.length; bi++) {\n        const res = parts[bi], idxs = idxMap[bi];\n        for (let j = 0; j < res.length; j++) out[idxs[j]] = res[j];\n      }\n      return out;\n    };\n  }\n\n  const handlers = {\n    boot(a) {\n      booted = Engine.boot(a.src, a.lang || '', { lang: 'zh-Hans' });\n      kill();\n      Object.assign(P, { boot: { src: a.src }, broken: false, brokenUntil: 0, snap: null });\n      data = Engine.extract(booted, { bundle: a.bundle || '', at: new Date().toISOString().slice(0, 10) });\n      // extract() 完成后不再需要主沙盒保留多 MB 源码字符串\n      booted.src = '';\n      engine = Engine.createEngine(booted);\n      battles = Battle ? Battle.createBattles(booted) : null;\n      if (battles) engine.onLoad(battles.reset);\n      world = World ? World.createWorld(booted) : null;\n      if (world) engine.onLoad(world.reset);\n      tasks = Tasks ? Tasks.createTasks(booted) : null;\n      if (tasks) engine.onLoad(tasks.reset);\n      return { version: data.build.version, bundle: data.build.bundle, seedsOk: data.seedsOk };\n    },\n    data() { if (!data) throw new Error('引擎还没启动'); return data; },\n    load(a) { const E = need(); if (a.clock != null) { P.clock = a.clock; E.setClock(a.clock); } return E.loadSave(a.save); },\n    /* 页面校准好的游戏时钟偏移（毫秒） */\n    clock(a) { P.clock = a.offset; return need().setClock(a.offset); },\n    advise(a) { return need().advise(a.theme, a.exclude, a.prefer, a.pool); },\n    selfcheck() { return need().selfcheck(); },\n    gemPools() { return need().gemPools(); },\n    dryHatch(a) { return need().dryHatch(a.uid); },\n    /* 地下洞窟：跑 runs 次。a.at 给了就用带种子的重放：第 i 次的种子编号是 a.at + i（同主题同编号 = 同一个种子） */\n    async simulate(a, job, progress) {\n      const E = need(), out = [];\n      for (let i = 0; i < a.runs && !job.cancelled; i++) {\n        const k = a.at != null ? a.at + i : null;\n        const r = await E.simulate(a.uids, a.theme, a.from, k != null ? E.seedOf(a.theme, k, a.salt) : null);\n        if (k != null) r.k = k;\n        out.push(r);\n        progress(r);\n        await breathe();\n      }\n      return { runs: out, cancelled: job.cancelled };\n    },\n    /* 地下洞窟：使用游戏真实序号 s.under.n 进行 100% 精确推演（路线、战斗、掉落零误差） */\n    underExact(a) { return need().exactSimulate(a.uids, a.theme, a.from, a.runN); },\n    /* 地下洞窟：使用游戏真实序号 s.under.n 进行 100% 精确搜队与选起点 */\n    async underExactSearch(a, job, progress) {\n      const tp = throttleProgress(progress, 150);\n      try { return await need().underExactSearch(a, { cancelled: () => job.cancelled, progress: tp, pause: breathe }); }\n      finally { tp.flush(); }\n    },\n    /* 地下洞窟：在固定预算里找更好的三人组（engine-core.js › underSearch） */\n    async underSearch(a, job, progress) {\n      const tp = throttleProgress(progress, 150);\n      try { return await need().underSearch(a, { cancelled: () => job.cancelled, progress: tp, pause: breathe }); }\n      finally { tp.flush(); }\n    },\n    /* 每日整体规划：把今天剩下的趟次当成一个整体，按晶洞价值分配队伍与出发层（engine-core.js › underPlan） */\n    async underPlan(a, job, progress) {\n      const tp = throttleProgress(progress, 150);\n      try { return await need().exactPlan(a, { cancelled: () => job.cancelled, progress: tp, pause: breathe }); }\n      finally { tp.flush(); }\n    },\n    /* 地下洞窟：仅测算当前队伍的各可选起点与推荐层数（engine-core.js › underStarts） */\n    async underStarts(a, job, progress) {\n      const tp = throttleProgress(progress, 150);\n      try { return await need().underStarts(a, { cancelled: () => job.cancelled, progress: tp, pause: breathe }); }\n      finally { tp.flush(); }\n    },\n    /* 对战：概览 / 重放某个挑战 N 次 / 找最强队伍。a.fast === false：重放不加速（engine-battle.js › attempt） */\n    battleOverview() { return fights().overview(); },\n    async battleRun(a, job, progress) {\n      const B = fights(), runs = [];\n      const baseSpec = Object.assign({}, a.spec, a.fast === false ? { fast: false } : {}, a.noBuffs ? { noBuffs: true } : {});\n      const baseSeed = a.seed != null ? (a.seed >>> 0) : null;\n      const minAdaptive = Math.min(16, a.runs);\n      let early = false;\n      const runMany = a.pool && !a.adaptive && a.runs >= 8 ? pool(job, a.pool) : null;\n      if (runMany) {\n        const list = [];\n        for (let i = 0; i < a.runs; i++) list.push(baseSeed != null ? Object.assign({}, baseSpec, { seed: (baseSeed + Math.imul(i + 1, 2654435761)) >>> 0 }) : baseSpec);\n        const got = await runMany(list, booted.getSnap ? booted.getSnap() : JSON.stringify(booted.ns.Game.S));\n        for (const r of got) runs.push(r);\n        if (runs.length) progress(B.summarize(runs));\n        return { summary: B.summarize(runs), team: B.teamFor(a.spec), cancelled: job.cancelled, early: false };\n      }\n      const tp = throttleProgress(progress, 150);\n      try {\n        for (let i = 0; i < a.runs && !job.cancelled; i++) {\n          const s0 = baseSeed != null ? Object.assign({}, baseSpec, { seed: (baseSeed + Math.imul(i + 1, 2654435761)) >>> 0 }) : baseSpec;\n          runs.push(B.runOnce(s0));\n          if (i % 4 === 3 || i === a.runs - 1 || perfNow() - sliceAt >= 12) {\n            const sum = B.summarize(runs);\n            tp(sum);\n            if (a.adaptive && runs.length >= minAdaptive && typeof sum.lo === 'number' && typeof sum.hi === 'number' && (sum.hi - sum.lo) <= 0.12) {\n              early = true;\n              break;\n            }\n            await breathe();\n          }\n        }\n      } finally {\n        tp.flush();\n      }\n      return { summary: B.summarize(runs), team: B.teamFor(a.spec), cancelled: job.cancelled, early };\n    },\n    async battleBest(a, job, progress) {\n      const B = fights();\n      const spec = a.fast === false ? Object.assign({}, a.spec, { fast: false }) : a.spec;\n      const tp = throttleProgress(progress, 150);\n      let out;\n      try {\n        out = await B.best(spec, { runs: a.runs, confirm: a.confirm, deep: a.deep, moves: a.moves, ms: a.ms, budget: a.budget, seed: a.seed, off: a.off, teams: a.teams, time: !!a.time, pool: a.pre, noCurrent: !!a.noCurrent },\n          { pause: breathe, cancelled: () => job.cancelled, progress: tp, runMany: a.pool ? pool(job, a.pool) : null });\n      } finally {\n        tp.flush();\n      }\n      const mons = (team) => team.map((u) => B.brief(u)).filter(Boolean);\n      return Object.assign(out, {\n        workers: typeof P !== 'undefined' && P.ws && !P.broken ? P.ws.length : 0,\n        best: out.best && Object.assign(out.best, { mons: mons(out.best.team) }),\n        current: out.current && Object.assign(out.current, { mons: mons(out.current.team) }),\n      });\n    },\n    /* 世界信息：哪里出什么、图鉴、天气、收益、伙伴、建议 */\n    worldAtlas() { return map().atlas(); },\n    worldHere(a) { return map().here(a.ch); },\n    worldDex(a) { return map().dex(a.region); },\n    worldSpecies(a) { return map().species(a.id); },\n    worldForecast(a) { return map().forecast(a.ch, a.hours); },\n    worldLoops() { return map().loopList(); },\n    worldTips() { return map().tips(); },\n    async worldFarm(a, job, progress) {\n      const Wd = map(), out = [];\n      for (const item of a.list) {\n        if (job.cancelled) break;\n        const r = Object.assign({ key: item.key }, Wd.farm({ loops: item.loops, minutes: a.minutes }));\n        out.push(r);\n        progress(r);\n        await breathe();\n      }\n      return { list: out, cancelled: job.cancelled };\n    },\n    /* 整个地区收益最高的循环 + 队伍（队伍候补和合规检查借对战模块的） */\n    async worldFarmBest(a, job, progress) {\n      const Wd = map(), B = fights();\n      const tp = throttleProgress(progress, 150);\n      try {\n        return await Wd.farmBest(a, { cancelled: () => job.cancelled, progress: tp, pause: breathe, optimizer: (spec) => B.optimizer(spec), legal: (spec, team) => B.legalTeam(spec, team) });\n      } finally {\n        tp.flush();\n      }\n    },\n    /* 自动流程：狩猎计划、等级上限、每日活动、糖果工厂的队伍、对战塔 */\n    worldHunt(a) { return map().huntPlan(a); },\n    worldHuntList(a) { return map().huntList(a.region, a.shiny); },\n    worldLoot() { return map().lootPlan(); },\n    worldAppar() { return map().apparitions(); },\n    worldForms() { return map().forms(); },\n    worldShinyRank() { return map().shinyRank(); },\n    worldBuddy(a) { return map().buddyPlan(a); },\n    taskTowerShop() { return jobs2().towerShop(); },\n    taskLevels(a) { return jobs2().levels(a.uids); },\n    taskCandyLevel(a) { return jobs2().candyLevel(a.uid, a.goal, a.max); },\n    taskXpSpan(a) { return jobs2().xpSpan(a.list); },\n    taskDaily() { return jobs2().daily(); },\n    taskCandyTeam(a) { return jobs2().candyTeam(a.type, a.exclude, a.prefer); },\n    taskTower() { return jobs2().towerRun(); },\n    /* 一键托管的情报合并查询：一次 RPC 返回多块数据，省去 8–9 次 MessagePort 往返 */\n    hostLook(a) {\n      const Wd = map(), Tk = jobs2();\n      const all = Wd.huntList('all', false);\n      const scope = a.dexRegion && a.dexRegion !== 'all' ? Wd.huntList(a.dexRegion, false) : null;\n      return {\n        tips: Wd.tips(),\n        daily: Tk.daily(),\n        all,\n        scope,\n        levels: a.levelUids ? Tk.levels(a.levelUids) : null,\n        ov: a.needElite ? fights().overview() : null,\n        loot: a.needLoot ? Wd.lootPlan() : null,\n        shiny: a.needShiny ? Wd.huntList('all', true) : null,\n        appar: a.needAppar ? Wd.apparitions() : null,\n      };\n    },\n    cancel(a) {\n      for (const [id, job] of jobs) {\n        if (a.all || id === a.job || (a.tag && job.tag === a.tag)) {\n          job.cancelled = true;\n          if (job.onCancel) { try { job.onCancel(); } catch (e) { /* ignore */ } }\n        }\n      }\n      return true;\n    },\n  };\n\n  /* 双通道调度：\n   *   · 快查询通道（纯 onCopy 只读查询）：只需等正在进行的 boot/load 完成即可立刻响应，不被长达数分钟的搜队/深优阻塞；\n   *   · 重计算通道（boot/load/clock 及异步模拟搜索）：串行执行，避免共享的游戏副本状态（timers/RNG/awayMons）并发交错。 */\n  const FAST_CMDS = new Set([\n    'data', 'battleOverview', 'worldAtlas', 'worldHere', 'worldDex', 'worldSpecies',\n    'worldForecast', 'worldLoops', 'worldTips', 'worldHunt', 'worldHuntList',\n    'worldLoot', 'worldAppar', 'worldForms', 'worldShinyRank', 'taskTowerShop',\n    'taskLevels', 'taskDaily', 'taskXpSpan', 'hostLook',\n  ]);\n  let queue = Promise.resolve();\n  let stateReady = Promise.resolve();\n  let heavyPending = 0;\n  let loadedOnce = false;\n  function onMessage(event) {\n    const msg = event.data || {};\n    const fn = handlers[msg.cmd];\n    if (!fn) { port.postMessage({ id: msg.id, ok: false, error: '未知指令 ' + msg.cmd }); return; }\n    if (msg.cmd === 'cancel') {\n      try { port.postMessage({ id: msg.id, ok: true, result: fn(msg.args || {}) }); }\n      catch (e) { port.postMessage({ id: msg.id, ok: false, error: String((e && e.message) || e) }); }\n      return;\n    }\n    const job = { cancelled: false, tag: (msg.args && msg.args.tag) || '', onCancel: null };\n    jobs.set(msg.id, job);\n    const isStateCmd = msg.cmd === 'boot' || msg.cmd === 'load' || msg.cmd === 'clock';\n    const isHeavy = !FAST_CMDS.has(msg.cmd) && !isStateCmd;\n    const run = async () => {\n      if (job.cancelled) {\n        jobs.delete(msg.id);\n        port.postMessage({ id: msg.id, ok: true, result: { cancelled: true } });\n        return;\n      }\n      try {\n        const result = await fn(msg.args || {}, job, (p) => port.postMessage({ id: msg.id, progress: p }));\n        if (msg.cmd === 'load') loadedOnce = true;\n        port.postMessage({ id: msg.id, ok: true, result });\n      } catch (e) {\n        port.postMessage({ id: msg.id, ok: false, error: String((e && e.message) || e) });\n      } finally {\n        jobs.delete(msg.id);\n        if (isHeavy) heavyPending = Math.max(0, heavyPending - 1);\n      }\n    };\n    if (FAST_CMDS.has(msg.cmd)) {\n      stateReady.then(run, run);\n      return;\n    }\n    if (isHeavy) heavyPending++;\n    queue = queue.then(run, run);\n    // 仅在首次 boot/load 或当前无重计算排队时更新 stateReady，避免搜队期间增量 sync() 队头阻塞 FAST_CMDS\n    if (msg.cmd === 'boot' || (isStateCmd && (!loadedOnce || heavyPending === 0))) stateReady = queue;\n  }\n\n  const expectedToken = (self.__PCC_TOKEN || (self.location && self.location.hash ? self.location.hash.slice(1) : '')) || '';\n  self.addEventListener('message', (event) => {\n    if (port || event.source !== self.parent || !event.data || event.data.type !== 'pcc-port' || !event.ports || !event.ports[0]) return;\n    if (!expectedToken || event.data.token !== expectedToken) return;\n    port = event.ports[0];\n    port.onmessage = onMessage;\n    port.postMessage({ hello: Engine.VERSION });\n  });\n})();\n"];
+  const ENGINE_MIRRORS = ["https://pokecatch-online.app", "https://pokecatch-online.pages.dev", "https://pokecatch-online.netlify.app"];
+  const ENGINE_BUNDLE_RE = /\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
+  const ENGINE_LANG_RE = /\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
+  const ENGINE_BOOT_TIMEOUT = 45_000;
+  const ENGINE_FRAME_TIMEOUT = 15_000;
+  const ENGINE_FETCH_TIMEOUT = 15_000;
+  const ENGINE_CALL_TIMEOUT = 180_000;
+  const ENGINE_IDLE_MS = 8 * 60_000;
+  const ENGINE_RETRY_DELAYS = [15_000, 60_000, 180_000, 600_000];
+  // 游戏脚本里的固定标记（模块表的核心 getter），用来确认下载到的确实是游戏包而不是 CDN 吐的网页。
+  const ENGINE_BUNDLE_MARKS = [/\bget Adventure\(\)\{/, /\bget Game\(\)\{/];
+
+  const engineState = {
+    status: "idle", // idle | loading | ready | failed
+    error: "",
+    info: null,
+    tries: 0,
+    maxTries: 4,
+    retryAt: 0,
+    loadedRaw: null,
+    frame: null,
+    port: null,
+    seq: 0,
+    booting: null,
+    bootSeq: 0,
+    idleTimer: 0,
+    frameTimer: 0,
+    pending: new Map(),
+  };
+
+  const engineSupported = () => Array.isArray(ENGINE_SOURCES) && ENGINE_SOURCES.length > 0;
+
+  function engineToken() {
+    try {
+      const parts = new Uint32Array(4);
+      crypto.getRandomValues(parts);
+      return Array.from(parts, (value) => value.toString(16).padStart(8, "0")).join("");
+    } catch {
+      return Math.random().toString(36).slice(2) + Date.now().toString(36);
+    }
+  }
+
+  // 取最后一个匹配：游戏脚本第一次加载失败（CDN 返回了网页）时会带 ?r=… 再插一个，后面那个才是真正跑起来的。
+  function engineScriptUrl(pattern) {
+    let last = "";
+    for (const script of Array.from(document.scripts || [])) if (pattern.test(script.src || "")) last = script.src;
+    if (last) return last;
+    try {
+      const entries = performance.getEntriesByType("resource");
+      for (let index = entries.length - 1; index >= 0; index -= 1) if (pattern.test(entries[index].name)) return entries[index].name;
+    } catch { /* ignore */ }
+    return "";
+  }
+
+  const engineSameOrigin = (url) => {
+    try { return new URL(url, location.href).origin === location.origin; } catch { return false; }
+  };
+
+  function engineBust(url) {
+    try {
+      const parsed = new URL(url, location.href);
+      parsed.searchParams.set("pcc", String(Date.now()));
+      return parsed.href;
+    } catch {
+      return `${url}${url.includes("?") ? "&" : "?"}pcc=${Date.now()}`;
+    }
+  }
+
+  // 有的 CDN 边缘会把游戏包地址缓存成首页网页，或 `credentials: 'omit'` 丢了 Cookie 被过盾拦成网页：
+  // 同源请求保留 Cookie，失败时用动态时间戳 + no-store 绕过缓存，仍不行再回退另外两个官方镜像域名。
+  function engineCandidates(url) {
+    const list = [{ url, noStore: false }, { url: engineBust(url), noStore: true }];
+    try {
+      const parsed = new URL(url, location.href);
+      const others = ENGINE_MIRRORS.filter((origin) => origin !== parsed.origin);
+      if (others.includes(location.origin)) others.sort((a, b) => (a === location.origin ? -1 : b === location.origin ? 1 : 0));
+      for (const origin of others) list.push({ url: origin + parsed.pathname, noStore: true });
+    } catch { /* ignore */ }
+    return list;
+  }
+
+  async function engineFetchOne(url, noStore) {
+    const options = { credentials: engineSameOrigin(url) ? "same-origin" : "omit" };
+    if (noStore) options.cache = "no-store";
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    if (controller) options.signal = controller.signal;
+    const timer = controller ? setTimeout(() => controller.abort(), ENGINE_FETCH_TIMEOUT) : 0;
+    try {
+      const response = await fetch(url, options);
+      if (!response.ok) throw new Error(`下载失败（HTTP ${response.status}）`);
+      const body = await response.text();
+      const type = response.headers?.get?.("content-type") || "";
+      if (/text\/html/i.test(type) || /^\s*<(!doctype|html)/i.test(body)) throw new Error("下载到的不是游戏脚本（CDN 返回了网页）");
+      return body;
+    } catch (error) {
+      if (error?.name === "AbortError") throw new Error(`下载超时（${url}）`);
+      throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function engineFetch(url, validate) {
+    let lastError = null;
+    for (const candidate of engineCandidates(url)) {
+      try {
+        const body = await engineFetchOne(candidate.url, candidate.noStore);
+        if (validate && !validate(body)) throw new Error(`下载到的不是游戏脚本（${body.length} 字符）`);
+        return body;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError || new Error(`下载失败（${url}）`);
+  }
+
+  function engineFrameHtml(token) {
+    const head = "<!doctype html><html><head><meta charset=\"utf-8\">"
+      + "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:\">"
+      + "<scr" + "ipt>self.__PCC_TOKEN=" + JSON.stringify(token) + ";</scr" + "ipt>";
+    const body = ENGINE_SOURCES
+      .map((source) => "<scr" + "ipt>" + String(source).replace(/<\/script/gi, "<\\/script") + "</scr" + "ipt>")
+      .join("");
+    return head + body + "</head><body></body></html>";
+  }
+
+  function engineCloseFrame() {
+    clearTimeout(engineState.idleTimer);
+    clearTimeout(engineState.frameTimer);
+    engineState.frameTimer = 0;
+    for (const entry of engineState.pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error("引擎已关闭"));
+    }
+    engineState.pending.clear();
+    if (engineState.port) { try { engineState.port.close(); } catch { /* ignore */ } }
+    engineState.port = null;
+    if (engineState.frame) engineState.frame.remove();
+    engineState.frame = null;
+  }
+
+  function engineOpenFrame() {
+    engineCloseFrame();
+    return new Promise((resolve, reject) => {
+      const token = engineToken();
+      const host = document.createElement("div");
+      host.id = "pca-engine";
+      host.style.cssText = "display:none!important";
+      const shadow = host.attachShadow({ mode: "closed" });
+      const iframe = document.createElement("iframe");
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.tabIndex = -1;
+      // 独立的源、只能跑脚本：策略不许联网、不许加载任何外部资源。
+      iframe.setAttribute("sandbox", "allow-scripts");
+      iframe.srcdoc = engineFrameHtml(token);
+      engineState.frameTimer = setTimeout(() => {
+        engineState.frameTimer = 0;
+        reject(new Error("引擎沙盒没有响应"));
+      }, ENGINE_FRAME_TIMEOUT);
+      iframe.addEventListener("load", () => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = (event) => {
+          const msg = event.data || {};
+          if (msg.hello) {
+            clearTimeout(engineState.frameTimer);
+            engineState.frameTimer = 0;
+            engineState.port = channel.port1;
+            resolve();
+            return;
+          }
+          const entry = engineState.pending.get(msg.id);
+          if (!entry) return;
+          if ("progress" in msg) {
+            entry.arm();
+            if (entry.onProgress) { try { entry.onProgress(msg.progress); } catch { /* ignore */ } }
+            return;
+          }
+          clearTimeout(entry.timer);
+          engineState.pending.delete(msg.id);
+          if (msg.ok) entry.resolve(msg.result);
+          else entry.reject(new Error(msg.error || "引擎出错"));
+        };
+        try {
+          iframe.contentWindow.postMessage({ type: "pcc-port", token }, "*", [channel.port2]);
+        } catch (error) {
+          clearTimeout(engineState.frameTimer);
+          engineState.frameTimer = 0;
+          reject(error);
+        }
+      }, { once: true });
+      iframe.addEventListener("error", () => {
+        clearTimeout(engineState.frameTimer);
+        engineState.frameTimer = 0;
+        reject(new Error("引擎沙盒加载失败"));
+      }, { once: true });
+      shadow.appendChild(iframe);
+      document.documentElement.appendChild(host);
+      engineState.frame = host;
+    });
+  }
+
+  function engineCall(cmd, args, onProgress) {
+    return new Promise((resolve, reject) => {
+      const port = engineState.port;
+      if (!port) { reject(new Error("引擎已关闭")); return; }
+      const id = ++engineState.seq;
+      const entry = { resolve, reject, onProgress, timer: 0, arm: null };
+      entry.arm = () => {
+        clearTimeout(entry.timer);
+        if (cmd === "boot" || cmd === "cancel") return;
+        entry.timer = setTimeout(() => {
+          if (!engineState.pending.delete(id)) return;
+          if (engineState.port) {
+            try { engineState.port.postMessage({ id: ++engineState.seq, cmd: "cancel", args: { job: id } }); } catch { /* ignore */ }
+          }
+          reject(new Error(`引擎指令超时：${cmd}`));
+        }, ENGINE_CALL_TIMEOUT);
+      };
+      entry.arm();
+      engineState.pending.set(id, entry);
+      try {
+        port.postMessage({ id, cmd, args });
+      } catch (error) {
+        clearTimeout(entry.timer);
+        engineState.pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  function engineTouch() {
+    clearTimeout(engineState.idleTimer);
+    engineState.idleTimer = setTimeout(() => {
+      if (engineState.pending.size) engineTouch();
+      else engineDispose();
+    }, ENGINE_IDLE_MS);
+  }
+
+  function engineDispose() {
+    engineState.bootSeq += 1;
+    engineState.booting = null;
+    engineState.loadedRaw = null;
+    engineCloseFrame();
+    if (engineState.status !== "failed") engineState.status = "idle";
+    engineState.info = null;
+  }
+
+  function engineReset() {
+    engineState.tries = 0;
+    engineState.retryAt = 0;
+    if (engineState.status === "failed") engineState.status = "idle";
+  }
+
+  function engineRetry() {
+    if (engineState.status === "loading") engineDispose();
+    engineReset();
+    return engineEnsure().catch(() => null);
+  }
+
+  function engineEnsure() {
+    if (!engineSupported()) return Promise.reject(new Error(t("planNoEngine")));
+    if (engineState.status === "ready") { engineTouch(); return Promise.resolve(engineState.info); }
+    if (engineState.booting) return engineState.booting;
+    if (engineState.status === "failed" && (Date.now() < engineState.retryAt || engineState.tries >= engineState.maxTries)) {
+      const tail = engineState.tries >= engineState.maxTries
+        ? t("planEngineGiveUp")
+        : t("planEngineRetryIn").replace("{s}", String(Math.ceil((engineState.retryAt - Date.now()) / 1000)));
+      return Promise.reject(new Error(`${t("planEngineDown")}（${engineState.error}）${tail}`));
+    }
+    engineState.status = "loading";
+    engineState.error = "";
+    const myBoot = ++engineState.bootSeq;
+    const run = (async () => {
+      const appUrl = engineScriptUrl(ENGINE_BUNDLE_RE);
+      if (!appUrl) {
+        const notYet = new Error(t("planEngineNoBundle"));
+        notYet.notYet = true;
+        throw notYet;
+      }
+      let langUrl = engineScriptUrl(ENGINE_LANG_RE);
+      if (!langUrl) {
+        // 游戏当前不是简体中文界面：从启动脚本里查语言包地址。
+        try {
+          const boot = await engineFetch(new URL("../boot.js", appUrl).href);
+          const match = /"zh-Hans":\["(https:\/\/[^"]+)"\]/.exec(boot);
+          if (match) langUrl = match[1];
+        } catch { langUrl = ""; }
+      }
+      const [src, lang] = await Promise.all([
+        engineFetch(appUrl, (body) => ENGINE_BUNDLE_MARKS.every((mark) => mark.test(body))),
+        langUrl ? engineFetch(langUrl).catch(() => "") : "",
+      ]);
+      if (myBoot !== engineState.bootSeq) throw new Error("引擎已关闭");
+      await engineOpenFrame();
+      if (myBoot !== engineState.bootSeq) throw new Error("引擎已关闭");
+      let bootTimer = 0;
+      const info = await Promise.race([
+        engineCall("boot", { src, lang, bundle: ENGINE_BUNDLE_RE.exec(appUrl)?.[1] || "" }),
+        new Promise((_, reject) => { bootTimer = setTimeout(() => reject(new Error("引擎启动超时")), ENGINE_BOOT_TIMEOUT); }),
+      ]).finally(() => clearTimeout(bootTimer));
+      if (myBoot !== engineState.bootSeq) throw new Error("引擎已关闭");
+      engineState.info = info;
+      engineState.status = "ready";
+      engineState.tries = 0;
+      engineState.retryAt = 0;
+      engineTouch();
+      return info;
+    })().catch((error) => {
+      if (myBoot !== engineState.bootSeq) throw error;
+      engineState.status = "failed";
+      engineState.error = String(error?.message || error);
+      // 游戏脚本还没插进页面不算一次失败（页面还在加载），隔 5 秒再看。
+      const notYet = Boolean(error?.notYet);
+      if (!notYet) engineState.tries += 1;
+      engineState.retryAt = Date.now() + (notYet ? 5_000 : ENGINE_RETRY_DELAYS[Math.min(Math.max(engineState.tries - 1, 0), 3)]);
+      if (!notYet) log(`实战引擎没有起来（第 ${engineState.tries} 次）：${engineState.error}`, "error");
+      engineCloseFrame();
+      throw error;
+    }).finally(() => { if (engineState.booting === run) engineState.booting = null; });
+    engineState.booting = run;
+    return run;
+  }
+
+  // 把当前存档同步给沙盒。存档原文没变、引擎也没重启过就跳过。
+  async function engineSync() {
+    await engineEnsure();
+    let raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch { raw = null; }
+    if (!raw) throw new Error("找不到游戏存档");
+    if (engineState.loadedRaw === raw && engineState.info) return null;
+    const info = engineState.info;
+    const result = await engineCall("load", { save: raw });
+    if (engineState.info === info) engineState.loadedRaw = raw;
+    return result;
+  }
+
+  function engineCancelAll() {
+    if (!engineState.port) return;
+    try { engineState.port.postMessage({ id: ++engineState.seq, cmd: "cancel", args: { all: true } }); } catch { /* ignore */ }
+  }
+
+  // ── 每日整体规划（只读）────────────────────────────────────────────────
+  // 面板本身不点游戏任何东西：它只负责把「今天的趟」交给引擎算一遍，再把方案画出来。
+  // 派队、上阵、出发仍然要玩家自己点。
+  const PLAN_GOALS = {
+    legend: { zh: "传说晶洞优先", en: "Legendary geodes first", hintZh: "1 个传说 ≈ 10 个稀有", hintEn: "1 legendary ≈ 10 rare" },
+    rare: { zh: "稀有晶洞优先", en: "Rare geodes first", hintZh: "1 个稀有 ≈ 5 个传说，传说仍计分用来打平", hintEn: "1 rare ≈ 5 legendary, legendaries still break ties" },
+    candy: { zh: "神奇糖果优先", en: "Rare Candy first", hintZh: "糖果权重拉高，晶洞仍计分用来打平", hintEn: "candy weight raised, geodes still break ties" },
+  };
+  // 自定义权重顺序：普通 / 少见 / 稀有 / 传说 / 神奇糖果 / 化石
+  const PLAN_WEIGHT_LABELS = [
+    ["普通晶洞", "Common geode"], ["少见晶洞", "Uncommon geode"], ["稀有晶洞", "Rare geode"],
+    ["传说晶洞", "Legendary geode"], ["神奇糖果", "Rare Candy"], ["化石", "Fossil"],
+  ];
+  const PLAN_PRESET_WEIGHTS = {
+    legend: [1, 6, 60, 600, 0, 0],
+    rare: [1, 10, 500, 100, 0, 0],
+    candy: [1, 6, 60, 600, 500, 0],
+  };
+  const PLAN_SKIP_KEYS = ["dark", "ancient"];
+  const PLAN_BUDGETS = [[120, "planBudgetFast"], [240, "planBudgetStandard"], [420, "planBudgetFine"]];
+
+  const planState = { running: false, gen: 0, out: null, error: "", used: 0, budget: 0, stage: "", copied: false };
+
+  function planGoalLabel(goal) {
+    const entry = PLAN_GOALS[goal] || PLAN_GOALS.legend;
+    return language() === "en" ? entry.en : entry.zh;
+  }
+
+  function planGoalHint(goal) {
+    const entry = PLAN_GOALS[goal] || PLAN_GOALS.legend;
+    return language() === "en" ? entry.hintEn : entry.hintZh;
+  }
+
+  function planWeights() {
+    const preset = PLAN_PRESET_WEIGHTS[settings.planGoal] || PLAN_PRESET_WEIGHTS.legend;
+    const saved = Array.isArray(settings.planWeights) ? settings.planWeights : [];
+    return preset.map((fallback, index) => {
+      const value = saved[index];
+      return value != null && value !== "" && Number.isFinite(+value) && +value >= 0 ? +value : fallback;
+    });
+  }
+
+  // 今天打开的坑洞：每个洞现在带着哪个主题、是不是还有队伍在里面。
+  // 规划只能从「看得见的洞」里挑 —— 派出去一个洞，游戏会立刻给它换一个新主题，
+  // 所以一轮最多排「空闲洞数」趟，洞里没有的主题绝不会出现在方案里。
+  function planBoard(save) {
+    const state = ugState(save);
+    if (!state) return [];
+    const slots = Array.isArray(state.slots) ? state.slots : [];
+    const cap = ugSlotCap(state);
+    const list = [];
+    for (let bay = 0; bay < cap; bay += 1) {
+      const theme = ugTheme(state.next?.[bay]);
+      if (!theme) continue;
+      const slot = slots.find((item) => Number(item?.bay) === bay) || null;
+      const away = slot ? !ugSlotProgress(slot).done : false;
+      list.push({ bay, theme: theme.key, away });
+    }
+    return list;
+  }
+
+  function planQuota(save) {
+    const state = ugState(save);
+    if (!state) return null;
+    const perDay = ugPerDay(state);
+    const sent = ugSentToday(state);
+    return {
+      perDay,
+      sent,
+      left: Math.max(0, perDay - sent),
+      best: Number(state.best) || 0,
+      starts: ugStartFloors(state.best).slice().sort((a, b) => a - b),
+    };
+  }
+
+  const planSkipped = (theme) => Boolean(settings.planSkipAncient) && PLAN_SKIP_KEYS.includes(theme);
+  const planUsable = (board) => board.filter((bay) => !bay.away && !planSkipped(bay.theme));
+
+  function planThemeLabel(key) {
+    return ugThemeLabel(ugTheme(key)) || key;
+  }
+
+  function planGeodeText(list) {
+    const tiers = [...UG.geodes, UG.geodeMega];
+    const out = [];
+    for (let tier = tiers.length - 1; tier >= 0; tier -= 1) {
+      const count = Number(list?.[tier]) || 0;
+      if (!count) continue;
+      const label = language() === "en" ? tiers[tier].shortEn : tiers[tier].shortZh;
+      out.push(`${label} ×${count}`);
+    }
+    return out.length ? out.join(" · ") : "—";
+  }
+
+  const planMonLabel = (mon) => `${species(mon.id)?.n || mon.id} Lv${mon.level}${mon.rank ? " ★" + Math.floor(mon.rank) : ""}`;
+
+  function planLineText(slot) {
+    const bay = slot.bay != null ? `${language() === "en" ? "cave" : "第" + (slot.bay + 1) + "洞"} ` : "";
+    const head = language() === "en"
+      ? `Run ${slot.idx + 1} ${bay}${planThemeLabel(slot.theme)} · start floor ${slot.from}: `
+      : `第${slot.idx + 1}趟 ${bay}${planThemeLabel(slot.theme)} · 第${slot.from}层出发：`;
+    const tail = language() === "en"
+      ? ` → reached floor ${slot.floors} (${planGeodeText(slot.geodes)}${slot.candy ? ` · candy ×${Math.round(slot.candy)}` : ""})`
+      : ` → 打到 ${slot.floors} 层（${planGeodeText(slot.geodes)}${slot.candy ? ` · 糖果 ×${Math.round(slot.candy)}` : ""}）`;
+    return head + (slot.team || []).map(planMonLabel).join(" / ") + tail;
+  }
+
+  function planText(out) {
+    if (!out || !out.ok) return "";
+    const total = out.total || {};
+    const head = language() === "en"
+      ? `Underground plan (${out.runs} runs, goal: ${planGoalLabel(out.goal)})\nTotal: ${planGeodeText(total.geodes)}${total.candy ? ` · candy ×${Math.round(total.candy)}` : ""}\n`
+      : `今日地下通道方案（${out.runs} 趟，目标：${planGoalLabel(out.goal)}）\n合计：${planGeodeText(total.geodes)}${total.candy ? ` · 糖果 ×${Math.round(total.candy)}` : ""}\n`;
+    return head + (out.slots || []).map(planLineText).join("\n");
+  }
+
+  function planResultHtml(out) {
+    if (!out.ok) return `<div class="pca-card"><div class="pca-note">${escapeHtml(out.why || t("planNoResult"))}</div></div>`;
+    const total = out.total || {};
+    const rows = (out.slots || []).map((slot) => {
+      const bay = slot.bay != null
+        ? (language() === "en" ? ` · cave ${slot.bay + 1}` : ` · 第 ${slot.bay + 1} 洞`)
+        : "";
+      const team = (slot.team || []).map((mon) => `<span class="pca-mega-source">${escapeHtml(planMonLabel(mon))}</span>`).join("");
+      return `<div class="pca-mega-item">
+        <div class="pca-mega-head"><b>${language() === "en" ? `Run ${slot.idx + 1}` : `第 ${slot.idx + 1} 趟`}${escapeHtml(bay)}</b><span>${escapeHtml(planThemeLabel(slot.theme))}</span></div>
+        <div class="pca-mega-detail">${language() === "en" ? `start floor ${slot.from} → reached ${slot.floors}` : `第 ${slot.from} 层出发 → 打到 ${slot.floors} 层`}</div>
+        <div class="pca-mega-detail">${escapeHtml(planGeodeText(slot.geodes))}${slot.candy ? ` · ${t("planCandy")} ×${Math.round(slot.candy)}` : ""}</div>
+        <div class="pca-mega-list">${team}</div>
+      </div>`;
+    }).join("");
+    const compare = out.base && out.base.score > 0
+      ? `<div class="pca-row"><span>${t("planCompare")}</span><span>${((out.total.score - out.base.score) / out.base.score * 100 >= 0 ? "+" : "")}${((out.total.score - out.base.score) / out.base.score * 100).toFixed(1)}%（${Math.round(out.base.score)} → ${Math.round(out.total.score)}）</span></div>`
+      : "";
+    return `<div class="pca-card">
+      <div class="pca-mega-head"><b>${t("planResultTitle")}</b><span>${out.runs} ${language() === "en" ? "runs" : "趟"} · ${out.used} ${language() === "en" ? "simulations" : "次推演"}</span></div>
+      <div class="pca-row"><span>${t("planTotal")}</span><span>${escapeHtml(planGeodeText(total.geodes))}</span></div>
+      ${total.candy ? `<div class="pca-row"><span>${t("planCandy")}</span><span>×${Math.round(total.candy)}</span></div>` : ""}
+      <div class="pca-row"><span>${t("planShards")}</span><span>${Math.round(total.shards || 0)} / ${Math.round(total.money || 0)}</span></div>
+      ${compare}
+      <div class="pca-note">${t("planResultNote")}</div>
+      <div class="pca-mega-list">${rows}</div>
+      <div class="pca-row"><button class="pca-btn pca-mini" type="button" data-act="plan-copy">${planState.copied ? t("planCopied") : t("planCopy")}</button></div>
+      <div class="pca-note">${t("planOrderNote")}</div>
+      <details><summary>${t("planPlainText")}</summary><div class="pca-note" style="white-space:pre-wrap">${escapeHtml(planText(out))}</div></details>
+    </div>`;
+  }
+
+  function planPanelHtml(save) {
+    if (!save) return `<div class="pca-note">${t("planNoSave")}</div>`;
+    const board = planBoard(save);
+    const quota = planQuota(save);
+    const left = quota ? quota.left : 0;
+    const starts = quota?.starts?.length ? quota.starts : [1];
+    const dis = planState.running ? " disabled" : "";
+    const free = planUsable(board).length;
+    const goalButtons = Object.keys(PLAN_GOALS).map((goal) => `<button class="pca-btn pca-mini${settings.planGoal === goal ? " primary" : ""}" type="button" data-act="plan-goal" data-goal="${goal}"${dis}>${escapeHtml(planGoalLabel(goal))}</button>`).join("");
+    const bays = board.length
+      ? `<div class="pca-mega-list">${board.map((bay) => {
+        const skip = planSkipped(bay.theme);
+        const state = skip ? t("planBaySkipped") : bay.away ? t("planBayAway") : t("planBayFree");
+        return `<span class="pca-mega-source"><b>${bay.bay + 1}</b> ${escapeHtml(planThemeLabel(bay.theme))} · ${escapeHtml(state)}</span>`;
+      }).join("")}</div>
+      <div class="pca-note">${t("planBaysNote")}</div>`
+      : "";
+    const weights = planWeights();
+    const weightInputs = PLAN_WEIGHT_LABELS.map(([zh, en], index) => `<label class="pca-row"><span>${escapeHtml(language() === "en" ? en : zh)}</span><input class="pca-input" type="number" min="0" step="1" data-plan="weight" data-i="${index}" value="${weights[index]}"${dis} style="width:80px"></label>`).join("");
+    const budgetOptions = PLAN_BUDGETS.map(([value, key]) => `<option value="${value}"${Number(settings.planBudget) === value ? " selected" : ""}>${t(key)}</option>`).join("");
+    const runOptions = [`<option value="0"${!Number(settings.planRuns) ? " selected" : ""}>${t("planRunsAll").replace("{n}", String(left))}</option>`]
+      .concat(Array.from({ length: 12 }, (_, index) => index + 1).map((value) => `<option value="${value}"${Number(settings.planRuns) === value ? " selected" : ""}>${value}</option>`))
+      .join("");
+    const engineNote = engineState.status === "failed" && engineState.error
+      ? `<div class="pca-note">${t("planEngineDown")}：${escapeHtml(engineState.error)}</div>`
+      : "";
+    return `<div class="pca-card">
+      <div class="pca-mega-head"><b>${t("planTitle")}</b><span>${quota ? `${t("planLeft").replace("{n}", String(left))}${board.length ? ` · ${free} ${t("planFreeBays")}` : ""}` : t("planLocked")}</span></div>
+      <div class="pca-note">${t("planIntro")}</div>
+      <div class="pca-note">${t("planStarts").replace("{list}", starts.join(" / "))}</div>
+      ${bays}
+      <div class="pca-row"><span>${t("planGoal")}</span><span>${goalButtons}</span></div>
+      <div class="pca-note">${escapeHtml(planGoalHint(settings.planGoal))}</div>
+      <div class="pca-row"><label for="pca-plan-runs">${t("planRuns")}</label><select class="pca-select" id="pca-plan-runs" data-plan="runs"${dis}>${runOptions}</select></div>
+      <label class="pca-row"><input type="checkbox" data-plan="skipAncient"${settings.planSkipAncient ? " checked" : ""}${dis}>${t("planSkip")}</label>
+      <div class="pca-row"><label for="pca-plan-loot">${t("planLoot")}</label><select class="pca-select" id="pca-plan-loot" data-plan="lootMode"${dis}>
+        <option value="tie"${settings.planLootMode === "tie" ? " selected" : ""}>${t("planLootTie")}</option>
+        <option value="value"${settings.planLootMode === "value" ? " selected" : ""}>${t("planLootValue")}</option>
+        <option value="off"${settings.planLootMode === "off" ? " selected" : ""}>${t("planLootOff")}</option>
+      </select></div>
+      <div class="pca-row"><label for="pca-plan-budget">${t("planBudget")}</label><select class="pca-select" id="pca-plan-budget" data-plan="budget"${dis}>${budgetOptions}</select></div>
+      <div class="pca-note">${t("planBudgetNote")}</div>
+      <details><summary>${t("planWeightsTitle")}</summary>
+        <div class="pca-note">${t("planWeightsNote")}</div>
+        ${weightInputs}
+        <div class="pca-row">${Object.keys(PLAN_GOALS).map((goal) => `<button class="pca-btn pca-mini" type="button" data-act="plan-weight-preset" data-goal="${goal}"${dis}>${escapeHtml(t("planWeightPreset").replace("{goal}", planGoalLabel(goal)))}</button>`).join("")}<button class="pca-btn pca-mini" type="button" data-act="plan-weight-reset"${dis}>${t("planWeightReset")}</button></div>
+      </details>
+      <div class="pca-row">
+        ${planState.running
+          ? `<button class="pca-btn pca-mini danger" type="button" data-act="plan-cancel">${t("planCancel")}</button>`
+          : `<button class="pca-btn primary" type="button" data-act="plan-run"${left ? "" : " disabled"}>${t("planRun")}</button>`}
+        ${planState.out ? `<button class="pca-btn pca-mini" type="button" data-act="plan-clear"${dis}>${t("planClear")}</button>` : ""}
+      </div>
+      ${planState.running ? `<div class="pca-note">${escapeHtml(planState.stage || t("planPreparing"))} · ${planState.used} / ${planState.budget}</div>` : ""}
+      ${engineNote}
+      ${planState.error ? `<div class="pca-note">${escapeHtml(planState.error)}</div>` : ""}
+    </div>${planState.out ? planResultHtml(planState.out) : ""}`;
+  }
+
+  function renderPlanPanel() {
+    const holder = document.getElementById("pca-plan-body");
+    if (!holder) return;
+    let save = null;
+    try { save = readSave(); } catch { /* ignore */ }
+    const html = planPanelHtml(save);
+    if (holder.dataset.signature === html) return;
+    holder.dataset.signature = html;
+    holder.innerHTML = html;
+  }
+
+  async function planRun() {
+    if (planState.running) return;
+    if (!engineSupported()) { planState.error = t("planNoEngine"); renderPlanPanel(); return; }
+    const gen = ++planState.gen;
+    planState.running = true;
+    planState.error = "";
+    planState.out = null;
+    planState.used = 0;
+    planState.copied = false;
+    planState.budget = Number(settings.planBudget) || 120;
+    planState.stage = t("planPreparing");
+    renderPlanPanel();
+    try {
+      await engineEnsure();
+      if (gen !== planState.gen) return;
+      await engineSync();
+      if (gen !== planState.gen) return;
+      const save = readSave();
+      const board = planBoard(save);
+      const usable = planUsable(board);
+      if (board.length && !usable.length) {
+        planState.error = t("planNoUsableBay");
+        return;
+      }
+      const out = await engineCall("underPlan", {
+        runs: Math.max(0, Math.min(12, Number(settings.planRuns) || 0)),
+        bays: usable.map((bay) => ({ bay: bay.bay, theme: bay.theme })),
+        goal: PLAN_GOALS[settings.planGoal] ? settings.planGoal : "legend",
+        skip: settings.planSkipAncient ? PLAN_SKIP_KEYS.slice() : [],
+        lootMode: settings.planLootMode === "value" || settings.planLootMode === "off" ? settings.planLootMode : "tie",
+        budget: planState.budget,
+        weights: planWeights(),
+        tag: "plan",
+      }, (progress) => {
+        if (gen !== planState.gen || !progress) return;
+        planState.used = Number(progress.used) || 0;
+        planState.stage = progress.stage || planState.stage;
+        if (progress.budget) planState.budget = Number(progress.budget) || planState.budget;
+        renderPlanPanel();
+      });
+      if (gen !== planState.gen) return;
+      planState.out = out;
+      if (!out || !out.ok) planState.error = (out && out.why) || t("planNoResult");
+      else if (!out.runs) planState.error = t("planNoRuns");
+    } catch (error) {
+      if (gen === planState.gen) planState.error = String(error?.message || error);
+    } finally {
+      if (gen === planState.gen) {
+        planState.running = false;
+        planState.stage = "";
+        renderPlanPanel();
+      }
+    }
+  }
+
+  function planAction(action, target) {
+    if (action === "plan-run") { planRun(); return; }
+    if (action === "plan-cancel") {
+      planState.gen += 1;
+      planState.running = false;
+      planState.stage = "";
+      try { Promise.resolve(engineCall("cancel", { tag: "plan" })).catch(() => {}); } catch { /* ignore */ }
+      renderPlanPanel();
+      return;
+    }
+    if (action === "plan-clear") { planState.out = null; planState.error = ""; planState.copied = false; renderPlanPanel(); return; }
+    if (action === "plan-goal") {
+      if (planState.running) return;
+      const goal = target?.dataset?.goal;
+      settings.planGoal = PLAN_GOALS[goal] ? goal : "legend";
+      saveSettings();
+      renderPlanPanel();
+      return;
+    }
+    if (action === "plan-weight-preset") {
+      if (planState.running) return;
+      const goal = target?.dataset?.goal;
+      settings.planWeights = (PLAN_PRESET_WEIGHTS[goal] || PLAN_PRESET_WEIGHTS.legend).slice();
+      saveSettings();
+      renderPlanPanel();
+      return;
+    }
+    if (action === "plan-weight-reset") {
+      if (planState.running) return;
+      settings.planWeights = null;
+      saveSettings();
+      renderPlanPanel();
+      return;
+    }
+    if (action === "plan-copy") {
+      const text = planText(planState.out);
+      if (!text) return;
+      const done = () => { planState.copied = true; renderPlanPanel(); };
+      try {
+        navigator.clipboard?.writeText(text).then(done, () => log(t("planCopyFailed"), "error"));
+      } catch { log(t("planCopyFailed"), "error"); }
+    }
+  }
+
+  function planChange(target) {
+    const key = target.dataset.plan;
+    if (key === "runs") settings.planRuns = Math.max(0, Math.min(12, Math.trunc(Number(target.value) || 0)));
+    else if (key === "budget") settings.planBudget = Math.max(60, Math.min(900, Math.trunc(Number(target.value) || 120)));
+    else if (key === "lootMode") settings.planLootMode = target.value === "value" || target.value === "off" ? target.value : "tie";
+    else if (key === "skipAncient") settings.planSkipAncient = Boolean(target.checked);
+    else if (key === "weight") {
+      const index = Number(target.dataset.i);
+      const list = Array.isArray(settings.planWeights) ? settings.planWeights.slice() : [];
+      // 补齐成定长数组：稀疏数组存进 localStorage 会变成一串 null，读回来还得再判一次。
+      while (list.length < PLAN_WEIGHT_LABELS.length) list.push(null);
+      list[index] = target.value === "" ? null : Math.max(0, Number(target.value) || 0);
+      settings.planWeights = list;
+    } else return;
+    saveSettings();
+    renderPlanPanel();
+  }
+
   function setText(node, value) {
     if (!node) return;
     const text = value == null ? "" : String(value);
@@ -12523,6 +13279,7 @@
     if (settings.activeTab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
     if (settings.activeTab === "mega") renderMegaPanel();
     if (settings.activeTab === "casino") renderCasinoPanel();
+    if (settings.activeTab === "plan") renderPlanPanel();
     // 版本号是异步拿到的，renderPanel 早就砌完了，所以每次刷状态都补一次徽章 / 横幅。
     // 有 dataset.sig 挡着，没变化时不碰 DOM。
     syncUpdateUi();

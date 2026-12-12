@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261212.4
+// @version      261213.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261212.4";
+  const VERSION = "261213.1";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -361,6 +361,34 @@
       managedRoamer: "徘徊神兽，由下方优先级管理", caughtSkip: "已捕获，不会加入", noWildPlace: "当前范围没有可用野外地点", legendaryWild: "神兽/幻兽 · 可作为野外目标",
       kanto: "关都", johto: "城都", hoenn: "丰缘", sinnoh: "神奥", unova: "合众", kalos: "卡洛斯",
       waitingRoamers: "等待神兽出现或固定地点解锁", paused: "暂停", working: "操作中", cumulative: "累计", suggestion: "建议", game: "游戏", data: "数据",
+      // 每日整体规划（只读）
+      planTab: "规划", planTitle: "每日整体规划",
+      planIntro: "同一只宝可梦一天只能出发一次，逐趟「各挑最强」会互相抢人。这里把今天的趟当成一个整体：先算每个坑洞在每个趟次种子下的天花板，再按总收益排「坑洞→趟次」，然后按价值派人、给每趟穷举全部已解锁起点。",
+      planStarts: "已解锁起点：{list} 层。",
+      planLeft: "今日剩 {n} 趟", planFreeBays: "个空闲洞", planLocked: "未开放",
+      planBaysNote: "一个洞派出去后会立刻换一个新主题，所以一轮最多排「空闲洞数」趟。先照着打，打完再点一次「生成今天的方案」接着排，已出发的宝可梦会自动排除。",
+      planBayFree: "空闲", planBayAway: "探险中", planBaySkipped: "跳过",
+      planGoal: "今日目标",
+      planRuns: "规划趟数", planRunsAll: "全部（剩 {n} 趟）",
+      planSkip: "跳过远古 / 幽暗（只算水淹、火山、水晶、坑道）",
+      planLoot: "其余收益", planLootTie: "同分时优先（推荐）", planLootValue: "碎片金币也算收益", planLootOff: "完全只看晶洞",
+      planBudget: "计算量", planBudgetFast: "快速（120 次）", planBudgetStandard: "标准（240 次）", planBudgetFine: "精细（420 次）",
+      planBudgetNote: "推演在沙盒里用游戏真实引擎重放：120 次大约十几秒，420 次可能一分钟以上；算的时候可以随时停。",
+      planWeightsTitle: "自定义收益权重", planWeightsNote: "数字越大越优先；清空某一项即恢复默认值。",
+      planWeightPreset: "套用「{goal}」默认", planWeightReset: "全部恢复默认",
+      planRun: "生成今天的方案", planCancel: "停止", planClear: "清除结果",
+      planCopy: "复制方案", planCopied: "已复制", planCopyFailed: "复制失败，展开纯文本手动选中",
+      planPreparing: "准备引擎", planNoSave: "读不到存档。",
+      planNoEngine: "当前环境没有实战引擎，无法规划。",
+      planEngineDown: "实战引擎没有起来", planEngineGiveUp: "，自动重试用完了，再点一次「生成今天的方案」重试",
+      planEngineRetryIn: "，{s} 秒后自动再试", planEngineNoBundle: "还没找到游戏脚本，等游戏加载完再试",
+      planNoUsableBay: "现在没有可以派的坑洞（队伍都在洞里，或者几个洞都被「跳过远古 / 幽暗」排除了）。先收回一支，或关掉跳过开关。",
+      planNoResult: "没算出结果", planNoRuns: "没排出任何一趟：可用宝可梦不够，或预算太小。",
+      planResultTitle: "今天的方案", planTotal: "合计晶洞", planCandy: "神奇糖果", planShards: "碎片 / 金币",
+      planCompare: "对比「逐趟各挑最强」",
+      planResultNote: "方案只是建议：上阵和出发仍要你手动点。同时能派几支取决于已买的洞窟位。",
+      planOrderNote: "「第 N 趟」是建议派发顺序，「第 X 洞」是物理编号，二者可能不同：按趟次顺序进对应编号的洞即可。",
+      planPlainText: "纯文本方案",
     },
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", progress: "Progress",
@@ -579,6 +607,34 @@
       managedRoamer: "Roaming legendary; managed by the priority list below", caughtSkip: "Already caught; will not be added", noWildPlace: "No available wild location in the current scope", legendaryWild: "Legendary/Mythical · available as a wild target",
       kanto: "Kanto", johto: "Johto", hoenn: "Hoenn", sinnoh: "Sinnoh", unova: "Unova", kalos: "Kalos",
       waitingRoamers: "Waiting for active roamers or open Legendary locations", paused: "Paused", working: "Working", cumulative: "Cumulative", suggestion: "Suggestion", game: "Game", data: "Data",
+      // Whole-day plan (read-only)
+      planTab: "Plan", planTitle: "Whole-day underground plan",
+      planIntro: "A Pokémon can only leave once a day, so picking the strongest trio per run makes them fight over the same team. This plans the remaining runs as a whole: it works out each cave's ceiling under every run seed, orders cave-to-run assignments by total value, then hands out teams by value and brute-forces every unlocked start floor per run.",
+      planStarts: "Unlocked start floors: {list}.",
+      planLeft: "{n} runs left today", planFreeBays: "free caves", planLocked: "Not unlocked",
+      planBaysNote: "Sending a team gives that cave a brand-new theme immediately, so one round can only cover the free caves. Play it out, then plan again — Pokémon already sent are excluded automatically.",
+      planBayFree: "free", planBayAway: "exploring", planBaySkipped: "skipped",
+      planGoal: "Today's goal",
+      planRuns: "Runs to plan", planRunsAll: "All ({n} left)",
+      planSkip: "Skip Ancient / Dark (Flooded, Volcanic, Crystal, Galleries only)",
+      planLoot: "Other loot", planLootTie: "Tie-breaker only (recommended)", planLootValue: "Shards and coins count too", planLootOff: "Geodes only",
+      planBudget: "Effort", planBudgetFast: "Fast (120)", planBudgetStandard: "Standard (240)", planBudgetFine: "Thorough (420)",
+      planBudgetNote: "The plan replays the real game engine in a sandbox: 120 runs take roughly ten-odd seconds, 420 can take over a minute — you can stop it any time.",
+      planWeightsTitle: "Custom reward weights", planWeightsNote: "Bigger wins; clear a field to restore its default.",
+      planWeightPreset: "Apply \"{goal}\" defaults", planWeightReset: "Restore all defaults",
+      planRun: "Plan today", planCancel: "Stop", planClear: "Clear result",
+      planCopy: "Copy plan", planCopied: "Copied", planCopyFailed: "Copy failed — open the plain text and select it",
+      planPreparing: "Preparing the engine", planNoSave: "Save not readable.",
+      planNoEngine: "No battle engine in this environment, cannot plan.",
+      planEngineDown: "The battle engine did not start", planEngineGiveUp: " — automatic retries are used up, press \"Plan today\" to retry",
+      planEngineRetryIn: " — retrying in {s}s", planEngineNoBundle: "Game script not found yet, wait until the game finishes loading",
+      planNoUsableBay: "No cave can be sent right now (every cave is busy, or they are all excluded by \"Skip Ancient / Dark\"). Recall a team first, or turn the skip off.",
+      planNoResult: "No result", planNoRuns: "No run could be planned: not enough usable Pokémon, or the budget is too small.",
+      planResultTitle: "Today's plan", planTotal: "Total geodes", planCandy: "Rare Candy", planShards: "Shards / coins",
+      planCompare: "vs. \"strongest trio per run\"",
+      planResultNote: "The plan is advice only: you still pick the team and press go yourself. How many teams can run at once depends on the cave slots you bought.",
+      planOrderNote: "\"Run N\" is the suggested dispatch order and \"cave X\" is the physical cave — they may differ, so follow the run order into the matching cave.",
+      planPlainText: "Plain-text plan",
     },
   };
 
@@ -588,6 +644,13 @@
     // 升星缺口面板：默认目标 ★5、默认只看闪光和神兽（满图鉴时一屏几百只没意义）。
     rankTarget: 5,
     rankShowAll: false,
+    // 每日整体规划（只读面板，推演在 sandbox 引擎里跑）。
+    planGoal: "legend",
+    planRuns: 0,
+    planSkipAncient: true,
+    planLootMode: "tie",
+    planBudget: 120,
+    planWeights: null,
     // 挂机守护：崩溃页 / 失联超过一小时就重载（不做心跳巡检）。默认开。
     watchdog: true,
     watchdogReloads: [],
@@ -10432,7 +10495,7 @@
       <div class="pca-update-bar" data-update-bar hidden><span data-update-text>${t("updateBanner").replace("{v}", "—").replace("{c}", VERSION)}</span><button class="pca-btn pca-mini" data-act="update-now">${t("updateNow")}</button><button class="pca-btn pca-mini" data-act="update-later">${t("updateLater")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
-          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["mega",t("megaTab")],["casino",t("casinoTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
+          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["plan",t("planTab")],["mega",t("megaTab")],["casino",t("casinoTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "push" ? "active" : ""}" role="tabpanel" data-tabpanel="push">
           <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="push">${t("startPush")}</button><button class="pca-btn pca-grow" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
@@ -10546,6 +10609,9 @@
           <div id="pca-underground-body"></div>
           <div id="pca-rank-body"></div>
         </div>
+        <div class="pca-tabpanel ${settings.activeTab === "plan" ? "active" : ""}" role="tabpanel" data-tabpanel="plan">
+          <div id="pca-plan-body"></div>
+        </div>
         <div class="pca-tabpanel ${settings.activeTab === "mega" ? "active" : ""}" role="tabpanel" data-tabpanel="mega">
           <div id="pca-mega-body"></div>
         </div>
@@ -10616,6 +10682,7 @@
         if (tab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
         if (tab === "mega") renderMegaPanel();
         if (tab === "casino") renderCasinoPanel();
+        if (tab === "plan") renderPlanPanel();
         return;
       }
       const action = event.target.closest("[data-act]")?.dataset.act;
@@ -10688,7 +10755,7 @@
         else navigator.clipboard.writeText(ids.map((id) => `#${id}`).join(","))
           .then(() => log(`${t("dexCopied")}（${ids.length}）`))
           .catch((error) => log(`复制缺失编号失败：${error.message}`, "error"));
-      }
+      } else if (action.startsWith("plan-")) planAction(action, event.target);
     });
 
     panel.addEventListener("input", (event) => {
@@ -10704,6 +10771,7 @@
     });
 
     panel.addEventListener("change", (event) => {
+      if (event.target.dataset.plan) { planChange(event.target); return; }
       const numberSetting = event.target.dataset.numberSetting;
       if (numberSetting) {
         settings[numberSetting] = Math.max(0, Math.min(999, Math.trunc(Number(event.target.value) || 0)));
@@ -10888,7 +10956,7 @@
   }
 
   function selectPanelTab(panel, tab) {
-    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "mega", "casino", "raid", "diagnostics"]);
+    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "plan", "mega", "casino", "raid", "diagnostics"]);
     if (!allowed.has(tab)) return;
     settings.activeTab = tab;
     saveSettings();
@@ -12395,6 +12463,694 @@
 
   // 值没变就别碰 DOM：textContent 赋同样的字符串也会触发 mutation 与重排，
   // 而面板每拍（900 ms）都要走一遍 renderStatus。
+  // ── 实战引擎（沙盒重放，只读）──────────────────────────────────────────
+  // 「每日整体规划」要的不是估算，是游戏自己的推演结果：同一只宝可梦一天只能出发一次，
+  // 逐趟「各挑最强」会互相抢人，只有把今天的趟当成一个整体来算才排得出最优派法。
+  //
+  // 做法：把 vendor/engine/ 里的沙盒引擎塞进一个 sandbox iframe，再把**页面正在跑的那份
+  // 游戏 bundle 原文**交给它 —— 它在独立进程里跑一份游戏副本，用真实的 Underground.simulate
+  // 和存档里的真实趟次序号推演，结果和游戏里点出发逐项一致（路线、战斗、掉落零误差）。
+  //
+  // 边界：那个 iframe 是 `sandbox="allow-scripts"` 的不透明源 —— 读不到页面 DOM、读不到
+  // localStorage、不能联网，只通过一条 MessagePort 通信；这边也只把存档**副本**发过去
+  // （postMessage 结构化克隆），游戏存档一个字节都不会被改。副本要占几十 MB，闲 8 分钟自毁。
+  const ENGINE_SOURCES = /*__ENGINE_SOURCES__*/;
+  const ENGINE_MIRRORS = ["https://pokecatch-online.app", "https://pokecatch-online.pages.dev", "https://pokecatch-online.netlify.app"];
+  const ENGINE_BUNDLE_RE = /\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
+  const ENGINE_LANG_RE = /\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
+  const ENGINE_BOOT_TIMEOUT = 45_000;
+  const ENGINE_FRAME_TIMEOUT = 15_000;
+  const ENGINE_FETCH_TIMEOUT = 15_000;
+  const ENGINE_CALL_TIMEOUT = 180_000;
+  const ENGINE_IDLE_MS = 8 * 60_000;
+  const ENGINE_RETRY_DELAYS = [15_000, 60_000, 180_000, 600_000];
+  // 游戏脚本里的固定标记（模块表的核心 getter），用来确认下载到的确实是游戏包而不是 CDN 吐的网页。
+  const ENGINE_BUNDLE_MARKS = [/\bget Adventure\(\)\{/, /\bget Game\(\)\{/];
+
+  const engineState = {
+    status: "idle", // idle | loading | ready | failed
+    error: "",
+    info: null,
+    tries: 0,
+    maxTries: 4,
+    retryAt: 0,
+    loadedRaw: null,
+    frame: null,
+    port: null,
+    seq: 0,
+    booting: null,
+    bootSeq: 0,
+    idleTimer: 0,
+    frameTimer: 0,
+    pending: new Map(),
+  };
+
+  const engineSupported = () => Array.isArray(ENGINE_SOURCES) && ENGINE_SOURCES.length > 0;
+
+  function engineToken() {
+    try {
+      const parts = new Uint32Array(4);
+      crypto.getRandomValues(parts);
+      return Array.from(parts, (value) => value.toString(16).padStart(8, "0")).join("");
+    } catch {
+      return Math.random().toString(36).slice(2) + Date.now().toString(36);
+    }
+  }
+
+  // 取最后一个匹配：游戏脚本第一次加载失败（CDN 返回了网页）时会带 ?r=… 再插一个，后面那个才是真正跑起来的。
+  function engineScriptUrl(pattern) {
+    let last = "";
+    for (const script of Array.from(document.scripts || [])) if (pattern.test(script.src || "")) last = script.src;
+    if (last) return last;
+    try {
+      const entries = performance.getEntriesByType("resource");
+      for (let index = entries.length - 1; index >= 0; index -= 1) if (pattern.test(entries[index].name)) return entries[index].name;
+    } catch { /* ignore */ }
+    return "";
+  }
+
+  const engineSameOrigin = (url) => {
+    try { return new URL(url, location.href).origin === location.origin; } catch { return false; }
+  };
+
+  function engineBust(url) {
+    try {
+      const parsed = new URL(url, location.href);
+      parsed.searchParams.set("pcc", String(Date.now()));
+      return parsed.href;
+    } catch {
+      return `${url}${url.includes("?") ? "&" : "?"}pcc=${Date.now()}`;
+    }
+  }
+
+  // 有的 CDN 边缘会把游戏包地址缓存成首页网页，或 `credentials: 'omit'` 丢了 Cookie 被过盾拦成网页：
+  // 同源请求保留 Cookie，失败时用动态时间戳 + no-store 绕过缓存，仍不行再回退另外两个官方镜像域名。
+  function engineCandidates(url) {
+    const list = [{ url, noStore: false }, { url: engineBust(url), noStore: true }];
+    try {
+      const parsed = new URL(url, location.href);
+      const others = ENGINE_MIRRORS.filter((origin) => origin !== parsed.origin);
+      if (others.includes(location.origin)) others.sort((a, b) => (a === location.origin ? -1 : b === location.origin ? 1 : 0));
+      for (const origin of others) list.push({ url: origin + parsed.pathname, noStore: true });
+    } catch { /* ignore */ }
+    return list;
+  }
+
+  async function engineFetchOne(url, noStore) {
+    const options = { credentials: engineSameOrigin(url) ? "same-origin" : "omit" };
+    if (noStore) options.cache = "no-store";
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    if (controller) options.signal = controller.signal;
+    const timer = controller ? setTimeout(() => controller.abort(), ENGINE_FETCH_TIMEOUT) : 0;
+    try {
+      const response = await fetch(url, options);
+      if (!response.ok) throw new Error(`下载失败（HTTP ${response.status}）`);
+      const body = await response.text();
+      const type = response.headers?.get?.("content-type") || "";
+      if (/text\/html/i.test(type) || /^\s*<(!doctype|html)/i.test(body)) throw new Error("下载到的不是游戏脚本（CDN 返回了网页）");
+      return body;
+    } catch (error) {
+      if (error?.name === "AbortError") throw new Error(`下载超时（${url}）`);
+      throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function engineFetch(url, validate) {
+    let lastError = null;
+    for (const candidate of engineCandidates(url)) {
+      try {
+        const body = await engineFetchOne(candidate.url, candidate.noStore);
+        if (validate && !validate(body)) throw new Error(`下载到的不是游戏脚本（${body.length} 字符）`);
+        return body;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError || new Error(`下载失败（${url}）`);
+  }
+
+  function engineFrameHtml(token) {
+    const head = "<!doctype html><html><head><meta charset=\"utf-8\">"
+      + "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:\">"
+      + "<scr" + "ipt>self.__PCC_TOKEN=" + JSON.stringify(token) + ";</scr" + "ipt>";
+    const body = ENGINE_SOURCES
+      .map((source) => "<scr" + "ipt>" + String(source).replace(/<\/script/gi, "<\\/script") + "</scr" + "ipt>")
+      .join("");
+    return head + body + "</head><body></body></html>";
+  }
+
+  function engineCloseFrame() {
+    clearTimeout(engineState.idleTimer);
+    clearTimeout(engineState.frameTimer);
+    engineState.frameTimer = 0;
+    for (const entry of engineState.pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error("引擎已关闭"));
+    }
+    engineState.pending.clear();
+    if (engineState.port) { try { engineState.port.close(); } catch { /* ignore */ } }
+    engineState.port = null;
+    if (engineState.frame) engineState.frame.remove();
+    engineState.frame = null;
+  }
+
+  function engineOpenFrame() {
+    engineCloseFrame();
+    return new Promise((resolve, reject) => {
+      const token = engineToken();
+      const host = document.createElement("div");
+      host.id = "pca-engine";
+      host.style.cssText = "display:none!important";
+      const shadow = host.attachShadow({ mode: "closed" });
+      const iframe = document.createElement("iframe");
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.tabIndex = -1;
+      // 独立的源、只能跑脚本：策略不许联网、不许加载任何外部资源。
+      iframe.setAttribute("sandbox", "allow-scripts");
+      iframe.srcdoc = engineFrameHtml(token);
+      engineState.frameTimer = setTimeout(() => {
+        engineState.frameTimer = 0;
+        reject(new Error("引擎沙盒没有响应"));
+      }, ENGINE_FRAME_TIMEOUT);
+      iframe.addEventListener("load", () => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = (event) => {
+          const msg = event.data || {};
+          if (msg.hello) {
+            clearTimeout(engineState.frameTimer);
+            engineState.frameTimer = 0;
+            engineState.port = channel.port1;
+            resolve();
+            return;
+          }
+          const entry = engineState.pending.get(msg.id);
+          if (!entry) return;
+          if ("progress" in msg) {
+            entry.arm();
+            if (entry.onProgress) { try { entry.onProgress(msg.progress); } catch { /* ignore */ } }
+            return;
+          }
+          clearTimeout(entry.timer);
+          engineState.pending.delete(msg.id);
+          if (msg.ok) entry.resolve(msg.result);
+          else entry.reject(new Error(msg.error || "引擎出错"));
+        };
+        try {
+          iframe.contentWindow.postMessage({ type: "pcc-port", token }, "*", [channel.port2]);
+        } catch (error) {
+          clearTimeout(engineState.frameTimer);
+          engineState.frameTimer = 0;
+          reject(error);
+        }
+      }, { once: true });
+      iframe.addEventListener("error", () => {
+        clearTimeout(engineState.frameTimer);
+        engineState.frameTimer = 0;
+        reject(new Error("引擎沙盒加载失败"));
+      }, { once: true });
+      shadow.appendChild(iframe);
+      document.documentElement.appendChild(host);
+      engineState.frame = host;
+    });
+  }
+
+  function engineCall(cmd, args, onProgress) {
+    return new Promise((resolve, reject) => {
+      const port = engineState.port;
+      if (!port) { reject(new Error("引擎已关闭")); return; }
+      const id = ++engineState.seq;
+      const entry = { resolve, reject, onProgress, timer: 0, arm: null };
+      entry.arm = () => {
+        clearTimeout(entry.timer);
+        if (cmd === "boot" || cmd === "cancel") return;
+        entry.timer = setTimeout(() => {
+          if (!engineState.pending.delete(id)) return;
+          if (engineState.port) {
+            try { engineState.port.postMessage({ id: ++engineState.seq, cmd: "cancel", args: { job: id } }); } catch { /* ignore */ }
+          }
+          reject(new Error(`引擎指令超时：${cmd}`));
+        }, ENGINE_CALL_TIMEOUT);
+      };
+      entry.arm();
+      engineState.pending.set(id, entry);
+      try {
+        port.postMessage({ id, cmd, args });
+      } catch (error) {
+        clearTimeout(entry.timer);
+        engineState.pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  function engineTouch() {
+    clearTimeout(engineState.idleTimer);
+    engineState.idleTimer = setTimeout(() => {
+      if (engineState.pending.size) engineTouch();
+      else engineDispose();
+    }, ENGINE_IDLE_MS);
+  }
+
+  function engineDispose() {
+    engineState.bootSeq += 1;
+    engineState.booting = null;
+    engineState.loadedRaw = null;
+    engineCloseFrame();
+    if (engineState.status !== "failed") engineState.status = "idle";
+    engineState.info = null;
+  }
+
+  function engineReset() {
+    engineState.tries = 0;
+    engineState.retryAt = 0;
+    if (engineState.status === "failed") engineState.status = "idle";
+  }
+
+  function engineRetry() {
+    if (engineState.status === "loading") engineDispose();
+    engineReset();
+    return engineEnsure().catch(() => null);
+  }
+
+  function engineEnsure() {
+    if (!engineSupported()) return Promise.reject(new Error(t("planNoEngine")));
+    if (engineState.status === "ready") { engineTouch(); return Promise.resolve(engineState.info); }
+    if (engineState.booting) return engineState.booting;
+    if (engineState.status === "failed" && (Date.now() < engineState.retryAt || engineState.tries >= engineState.maxTries)) {
+      const tail = engineState.tries >= engineState.maxTries
+        ? t("planEngineGiveUp")
+        : t("planEngineRetryIn").replace("{s}", String(Math.ceil((engineState.retryAt - Date.now()) / 1000)));
+      return Promise.reject(new Error(`${t("planEngineDown")}（${engineState.error}）${tail}`));
+    }
+    engineState.status = "loading";
+    engineState.error = "";
+    const myBoot = ++engineState.bootSeq;
+    const run = (async () => {
+      const appUrl = engineScriptUrl(ENGINE_BUNDLE_RE);
+      if (!appUrl) {
+        const notYet = new Error(t("planEngineNoBundle"));
+        notYet.notYet = true;
+        throw notYet;
+      }
+      let langUrl = engineScriptUrl(ENGINE_LANG_RE);
+      if (!langUrl) {
+        // 游戏当前不是简体中文界面：从启动脚本里查语言包地址。
+        try {
+          const boot = await engineFetch(new URL("../boot.js", appUrl).href);
+          const match = /"zh-Hans":\["(https:\/\/[^"]+)"\]/.exec(boot);
+          if (match) langUrl = match[1];
+        } catch { langUrl = ""; }
+      }
+      const [src, lang] = await Promise.all([
+        engineFetch(appUrl, (body) => ENGINE_BUNDLE_MARKS.every((mark) => mark.test(body))),
+        langUrl ? engineFetch(langUrl).catch(() => "") : "",
+      ]);
+      if (myBoot !== engineState.bootSeq) throw new Error("引擎已关闭");
+      await engineOpenFrame();
+      if (myBoot !== engineState.bootSeq) throw new Error("引擎已关闭");
+      let bootTimer = 0;
+      const info = await Promise.race([
+        engineCall("boot", { src, lang, bundle: ENGINE_BUNDLE_RE.exec(appUrl)?.[1] || "" }),
+        new Promise((_, reject) => { bootTimer = setTimeout(() => reject(new Error("引擎启动超时")), ENGINE_BOOT_TIMEOUT); }),
+      ]).finally(() => clearTimeout(bootTimer));
+      if (myBoot !== engineState.bootSeq) throw new Error("引擎已关闭");
+      engineState.info = info;
+      engineState.status = "ready";
+      engineState.tries = 0;
+      engineState.retryAt = 0;
+      engineTouch();
+      return info;
+    })().catch((error) => {
+      if (myBoot !== engineState.bootSeq) throw error;
+      engineState.status = "failed";
+      engineState.error = String(error?.message || error);
+      // 游戏脚本还没插进页面不算一次失败（页面还在加载），隔 5 秒再看。
+      const notYet = Boolean(error?.notYet);
+      if (!notYet) engineState.tries += 1;
+      engineState.retryAt = Date.now() + (notYet ? 5_000 : ENGINE_RETRY_DELAYS[Math.min(Math.max(engineState.tries - 1, 0), 3)]);
+      if (!notYet) log(`实战引擎没有起来（第 ${engineState.tries} 次）：${engineState.error}`, "error");
+      engineCloseFrame();
+      throw error;
+    }).finally(() => { if (engineState.booting === run) engineState.booting = null; });
+    engineState.booting = run;
+    return run;
+  }
+
+  // 把当前存档同步给沙盒。存档原文没变、引擎也没重启过就跳过。
+  async function engineSync() {
+    await engineEnsure();
+    let raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch { raw = null; }
+    if (!raw) throw new Error("找不到游戏存档");
+    if (engineState.loadedRaw === raw && engineState.info) return null;
+    const info = engineState.info;
+    const result = await engineCall("load", { save: raw });
+    if (engineState.info === info) engineState.loadedRaw = raw;
+    return result;
+  }
+
+  function engineCancelAll() {
+    if (!engineState.port) return;
+    try { engineState.port.postMessage({ id: ++engineState.seq, cmd: "cancel", args: { all: true } }); } catch { /* ignore */ }
+  }
+
+  // ── 每日整体规划（只读）────────────────────────────────────────────────
+  // 面板本身不点游戏任何东西：它只负责把「今天的趟」交给引擎算一遍，再把方案画出来。
+  // 派队、上阵、出发仍然要玩家自己点。
+  const PLAN_GOALS = {
+    legend: { zh: "传说晶洞优先", en: "Legendary geodes first", hintZh: "1 个传说 ≈ 10 个稀有", hintEn: "1 legendary ≈ 10 rare" },
+    rare: { zh: "稀有晶洞优先", en: "Rare geodes first", hintZh: "1 个稀有 ≈ 5 个传说，传说仍计分用来打平", hintEn: "1 rare ≈ 5 legendary, legendaries still break ties" },
+    candy: { zh: "神奇糖果优先", en: "Rare Candy first", hintZh: "糖果权重拉高，晶洞仍计分用来打平", hintEn: "candy weight raised, geodes still break ties" },
+  };
+  // 自定义权重顺序：普通 / 少见 / 稀有 / 传说 / 神奇糖果 / 化石
+  const PLAN_WEIGHT_LABELS = [
+    ["普通晶洞", "Common geode"], ["少见晶洞", "Uncommon geode"], ["稀有晶洞", "Rare geode"],
+    ["传说晶洞", "Legendary geode"], ["神奇糖果", "Rare Candy"], ["化石", "Fossil"],
+  ];
+  const PLAN_PRESET_WEIGHTS = {
+    legend: [1, 6, 60, 600, 0, 0],
+    rare: [1, 10, 500, 100, 0, 0],
+    candy: [1, 6, 60, 600, 500, 0],
+  };
+  const PLAN_SKIP_KEYS = ["dark", "ancient"];
+  const PLAN_BUDGETS = [[120, "planBudgetFast"], [240, "planBudgetStandard"], [420, "planBudgetFine"]];
+
+  const planState = { running: false, gen: 0, out: null, error: "", used: 0, budget: 0, stage: "", copied: false };
+
+  function planGoalLabel(goal) {
+    const entry = PLAN_GOALS[goal] || PLAN_GOALS.legend;
+    return language() === "en" ? entry.en : entry.zh;
+  }
+
+  function planGoalHint(goal) {
+    const entry = PLAN_GOALS[goal] || PLAN_GOALS.legend;
+    return language() === "en" ? entry.hintEn : entry.hintZh;
+  }
+
+  function planWeights() {
+    const preset = PLAN_PRESET_WEIGHTS[settings.planGoal] || PLAN_PRESET_WEIGHTS.legend;
+    const saved = Array.isArray(settings.planWeights) ? settings.planWeights : [];
+    return preset.map((fallback, index) => {
+      const value = saved[index];
+      return value != null && value !== "" && Number.isFinite(+value) && +value >= 0 ? +value : fallback;
+    });
+  }
+
+  // 今天打开的坑洞：每个洞现在带着哪个主题、是不是还有队伍在里面。
+  // 规划只能从「看得见的洞」里挑 —— 派出去一个洞，游戏会立刻给它换一个新主题，
+  // 所以一轮最多排「空闲洞数」趟，洞里没有的主题绝不会出现在方案里。
+  function planBoard(save) {
+    const state = ugState(save);
+    if (!state) return [];
+    const slots = Array.isArray(state.slots) ? state.slots : [];
+    const cap = ugSlotCap(state);
+    const list = [];
+    for (let bay = 0; bay < cap; bay += 1) {
+      const theme = ugTheme(state.next?.[bay]);
+      if (!theme) continue;
+      const slot = slots.find((item) => Number(item?.bay) === bay) || null;
+      const away = slot ? !ugSlotProgress(slot).done : false;
+      list.push({ bay, theme: theme.key, away });
+    }
+    return list;
+  }
+
+  function planQuota(save) {
+    const state = ugState(save);
+    if (!state) return null;
+    const perDay = ugPerDay(state);
+    const sent = ugSentToday(state);
+    return {
+      perDay,
+      sent,
+      left: Math.max(0, perDay - sent),
+      best: Number(state.best) || 0,
+      starts: ugStartFloors(state.best).slice().sort((a, b) => a - b),
+    };
+  }
+
+  const planSkipped = (theme) => Boolean(settings.planSkipAncient) && PLAN_SKIP_KEYS.includes(theme);
+  const planUsable = (board) => board.filter((bay) => !bay.away && !planSkipped(bay.theme));
+
+  function planThemeLabel(key) {
+    return ugThemeLabel(ugTheme(key)) || key;
+  }
+
+  function planGeodeText(list) {
+    const tiers = [...UG.geodes, UG.geodeMega];
+    const out = [];
+    for (let tier = tiers.length - 1; tier >= 0; tier -= 1) {
+      const count = Number(list?.[tier]) || 0;
+      if (!count) continue;
+      const label = language() === "en" ? tiers[tier].shortEn : tiers[tier].shortZh;
+      out.push(`${label} ×${count}`);
+    }
+    return out.length ? out.join(" · ") : "—";
+  }
+
+  const planMonLabel = (mon) => `${species(mon.id)?.n || mon.id} Lv${mon.level}${mon.rank ? " ★" + Math.floor(mon.rank) : ""}`;
+
+  function planLineText(slot) {
+    const bay = slot.bay != null ? `${language() === "en" ? "cave" : "第" + (slot.bay + 1) + "洞"} ` : "";
+    const head = language() === "en"
+      ? `Run ${slot.idx + 1} ${bay}${planThemeLabel(slot.theme)} · start floor ${slot.from}: `
+      : `第${slot.idx + 1}趟 ${bay}${planThemeLabel(slot.theme)} · 第${slot.from}层出发：`;
+    const tail = language() === "en"
+      ? ` → reached floor ${slot.floors} (${planGeodeText(slot.geodes)}${slot.candy ? ` · candy ×${Math.round(slot.candy)}` : ""})`
+      : ` → 打到 ${slot.floors} 层（${planGeodeText(slot.geodes)}${slot.candy ? ` · 糖果 ×${Math.round(slot.candy)}` : ""}）`;
+    return head + (slot.team || []).map(planMonLabel).join(" / ") + tail;
+  }
+
+  function planText(out) {
+    if (!out || !out.ok) return "";
+    const total = out.total || {};
+    const head = language() === "en"
+      ? `Underground plan (${out.runs} runs, goal: ${planGoalLabel(out.goal)})\nTotal: ${planGeodeText(total.geodes)}${total.candy ? ` · candy ×${Math.round(total.candy)}` : ""}\n`
+      : `今日地下通道方案（${out.runs} 趟，目标：${planGoalLabel(out.goal)}）\n合计：${planGeodeText(total.geodes)}${total.candy ? ` · 糖果 ×${Math.round(total.candy)}` : ""}\n`;
+    return head + (out.slots || []).map(planLineText).join("\n");
+  }
+
+  function planResultHtml(out) {
+    if (!out.ok) return `<div class="pca-card"><div class="pca-note">${escapeHtml(out.why || t("planNoResult"))}</div></div>`;
+    const total = out.total || {};
+    const rows = (out.slots || []).map((slot) => {
+      const bay = slot.bay != null
+        ? (language() === "en" ? ` · cave ${slot.bay + 1}` : ` · 第 ${slot.bay + 1} 洞`)
+        : "";
+      const team = (slot.team || []).map((mon) => `<span class="pca-mega-source">${escapeHtml(planMonLabel(mon))}</span>`).join("");
+      return `<div class="pca-mega-item">
+        <div class="pca-mega-head"><b>${language() === "en" ? `Run ${slot.idx + 1}` : `第 ${slot.idx + 1} 趟`}${escapeHtml(bay)}</b><span>${escapeHtml(planThemeLabel(slot.theme))}</span></div>
+        <div class="pca-mega-detail">${language() === "en" ? `start floor ${slot.from} → reached ${slot.floors}` : `第 ${slot.from} 层出发 → 打到 ${slot.floors} 层`}</div>
+        <div class="pca-mega-detail">${escapeHtml(planGeodeText(slot.geodes))}${slot.candy ? ` · ${t("planCandy")} ×${Math.round(slot.candy)}` : ""}</div>
+        <div class="pca-mega-list">${team}</div>
+      </div>`;
+    }).join("");
+    const compare = out.base && out.base.score > 0
+      ? `<div class="pca-row"><span>${t("planCompare")}</span><span>${((out.total.score - out.base.score) / out.base.score * 100 >= 0 ? "+" : "")}${((out.total.score - out.base.score) / out.base.score * 100).toFixed(1)}%（${Math.round(out.base.score)} → ${Math.round(out.total.score)}）</span></div>`
+      : "";
+    return `<div class="pca-card">
+      <div class="pca-mega-head"><b>${t("planResultTitle")}</b><span>${out.runs} ${language() === "en" ? "runs" : "趟"} · ${out.used} ${language() === "en" ? "simulations" : "次推演"}</span></div>
+      <div class="pca-row"><span>${t("planTotal")}</span><span>${escapeHtml(planGeodeText(total.geodes))}</span></div>
+      ${total.candy ? `<div class="pca-row"><span>${t("planCandy")}</span><span>×${Math.round(total.candy)}</span></div>` : ""}
+      <div class="pca-row"><span>${t("planShards")}</span><span>${Math.round(total.shards || 0)} / ${Math.round(total.money || 0)}</span></div>
+      ${compare}
+      <div class="pca-note">${t("planResultNote")}</div>
+      <div class="pca-mega-list">${rows}</div>
+      <div class="pca-row"><button class="pca-btn pca-mini" type="button" data-act="plan-copy">${planState.copied ? t("planCopied") : t("planCopy")}</button></div>
+      <div class="pca-note">${t("planOrderNote")}</div>
+      <details><summary>${t("planPlainText")}</summary><div class="pca-note" style="white-space:pre-wrap">${escapeHtml(planText(out))}</div></details>
+    </div>`;
+  }
+
+  function planPanelHtml(save) {
+    if (!save) return `<div class="pca-note">${t("planNoSave")}</div>`;
+    const board = planBoard(save);
+    const quota = planQuota(save);
+    const left = quota ? quota.left : 0;
+    const starts = quota?.starts?.length ? quota.starts : [1];
+    const dis = planState.running ? " disabled" : "";
+    const free = planUsable(board).length;
+    const goalButtons = Object.keys(PLAN_GOALS).map((goal) => `<button class="pca-btn pca-mini${settings.planGoal === goal ? " primary" : ""}" type="button" data-act="plan-goal" data-goal="${goal}"${dis}>${escapeHtml(planGoalLabel(goal))}</button>`).join("");
+    const bays = board.length
+      ? `<div class="pca-mega-list">${board.map((bay) => {
+        const skip = planSkipped(bay.theme);
+        const state = skip ? t("planBaySkipped") : bay.away ? t("planBayAway") : t("planBayFree");
+        return `<span class="pca-mega-source"><b>${bay.bay + 1}</b> ${escapeHtml(planThemeLabel(bay.theme))} · ${escapeHtml(state)}</span>`;
+      }).join("")}</div>
+      <div class="pca-note">${t("planBaysNote")}</div>`
+      : "";
+    const weights = planWeights();
+    const weightInputs = PLAN_WEIGHT_LABELS.map(([zh, en], index) => `<label class="pca-row"><span>${escapeHtml(language() === "en" ? en : zh)}</span><input class="pca-input" type="number" min="0" step="1" data-plan="weight" data-i="${index}" value="${weights[index]}"${dis} style="width:80px"></label>`).join("");
+    const budgetOptions = PLAN_BUDGETS.map(([value, key]) => `<option value="${value}"${Number(settings.planBudget) === value ? " selected" : ""}>${t(key)}</option>`).join("");
+    const runOptions = [`<option value="0"${!Number(settings.planRuns) ? " selected" : ""}>${t("planRunsAll").replace("{n}", String(left))}</option>`]
+      .concat(Array.from({ length: 12 }, (_, index) => index + 1).map((value) => `<option value="${value}"${Number(settings.planRuns) === value ? " selected" : ""}>${value}</option>`))
+      .join("");
+    const engineNote = engineState.status === "failed" && engineState.error
+      ? `<div class="pca-note">${t("planEngineDown")}：${escapeHtml(engineState.error)}</div>`
+      : "";
+    return `<div class="pca-card">
+      <div class="pca-mega-head"><b>${t("planTitle")}</b><span>${quota ? `${t("planLeft").replace("{n}", String(left))}${board.length ? ` · ${free} ${t("planFreeBays")}` : ""}` : t("planLocked")}</span></div>
+      <div class="pca-note">${t("planIntro")}</div>
+      <div class="pca-note">${t("planStarts").replace("{list}", starts.join(" / "))}</div>
+      ${bays}
+      <div class="pca-row"><span>${t("planGoal")}</span><span>${goalButtons}</span></div>
+      <div class="pca-note">${escapeHtml(planGoalHint(settings.planGoal))}</div>
+      <div class="pca-row"><label for="pca-plan-runs">${t("planRuns")}</label><select class="pca-select" id="pca-plan-runs" data-plan="runs"${dis}>${runOptions}</select></div>
+      <label class="pca-row"><input type="checkbox" data-plan="skipAncient"${settings.planSkipAncient ? " checked" : ""}${dis}>${t("planSkip")}</label>
+      <div class="pca-row"><label for="pca-plan-loot">${t("planLoot")}</label><select class="pca-select" id="pca-plan-loot" data-plan="lootMode"${dis}>
+        <option value="tie"${settings.planLootMode === "tie" ? " selected" : ""}>${t("planLootTie")}</option>
+        <option value="value"${settings.planLootMode === "value" ? " selected" : ""}>${t("planLootValue")}</option>
+        <option value="off"${settings.planLootMode === "off" ? " selected" : ""}>${t("planLootOff")}</option>
+      </select></div>
+      <div class="pca-row"><label for="pca-plan-budget">${t("planBudget")}</label><select class="pca-select" id="pca-plan-budget" data-plan="budget"${dis}>${budgetOptions}</select></div>
+      <div class="pca-note">${t("planBudgetNote")}</div>
+      <details><summary>${t("planWeightsTitle")}</summary>
+        <div class="pca-note">${t("planWeightsNote")}</div>
+        ${weightInputs}
+        <div class="pca-row">${Object.keys(PLAN_GOALS).map((goal) => `<button class="pca-btn pca-mini" type="button" data-act="plan-weight-preset" data-goal="${goal}"${dis}>${escapeHtml(t("planWeightPreset").replace("{goal}", planGoalLabel(goal)))}</button>`).join("")}<button class="pca-btn pca-mini" type="button" data-act="plan-weight-reset"${dis}>${t("planWeightReset")}</button></div>
+      </details>
+      <div class="pca-row">
+        ${planState.running
+          ? `<button class="pca-btn pca-mini danger" type="button" data-act="plan-cancel">${t("planCancel")}</button>`
+          : `<button class="pca-btn primary" type="button" data-act="plan-run"${left ? "" : " disabled"}>${t("planRun")}</button>`}
+        ${planState.out ? `<button class="pca-btn pca-mini" type="button" data-act="plan-clear"${dis}>${t("planClear")}</button>` : ""}
+      </div>
+      ${planState.running ? `<div class="pca-note">${escapeHtml(planState.stage || t("planPreparing"))} · ${planState.used} / ${planState.budget}</div>` : ""}
+      ${engineNote}
+      ${planState.error ? `<div class="pca-note">${escapeHtml(planState.error)}</div>` : ""}
+    </div>${planState.out ? planResultHtml(planState.out) : ""}`;
+  }
+
+  function renderPlanPanel() {
+    const holder = document.getElementById("pca-plan-body");
+    if (!holder) return;
+    let save = null;
+    try { save = readSave(); } catch { /* ignore */ }
+    const html = planPanelHtml(save);
+    if (holder.dataset.signature === html) return;
+    holder.dataset.signature = html;
+    holder.innerHTML = html;
+  }
+
+  async function planRun() {
+    if (planState.running) return;
+    if (!engineSupported()) { planState.error = t("planNoEngine"); renderPlanPanel(); return; }
+    const gen = ++planState.gen;
+    planState.running = true;
+    planState.error = "";
+    planState.out = null;
+    planState.used = 0;
+    planState.copied = false;
+    planState.budget = Number(settings.planBudget) || 120;
+    planState.stage = t("planPreparing");
+    renderPlanPanel();
+    try {
+      await engineEnsure();
+      if (gen !== planState.gen) return;
+      await engineSync();
+      if (gen !== planState.gen) return;
+      const save = readSave();
+      const board = planBoard(save);
+      const usable = planUsable(board);
+      if (board.length && !usable.length) {
+        planState.error = t("planNoUsableBay");
+        return;
+      }
+      const out = await engineCall("underPlan", {
+        runs: Math.max(0, Math.min(12, Number(settings.planRuns) || 0)),
+        bays: usable.map((bay) => ({ bay: bay.bay, theme: bay.theme })),
+        goal: PLAN_GOALS[settings.planGoal] ? settings.planGoal : "legend",
+        skip: settings.planSkipAncient ? PLAN_SKIP_KEYS.slice() : [],
+        lootMode: settings.planLootMode === "value" || settings.planLootMode === "off" ? settings.planLootMode : "tie",
+        budget: planState.budget,
+        weights: planWeights(),
+        tag: "plan",
+      }, (progress) => {
+        if (gen !== planState.gen || !progress) return;
+        planState.used = Number(progress.used) || 0;
+        planState.stage = progress.stage || planState.stage;
+        if (progress.budget) planState.budget = Number(progress.budget) || planState.budget;
+        renderPlanPanel();
+      });
+      if (gen !== planState.gen) return;
+      planState.out = out;
+      if (!out || !out.ok) planState.error = (out && out.why) || t("planNoResult");
+      else if (!out.runs) planState.error = t("planNoRuns");
+    } catch (error) {
+      if (gen === planState.gen) planState.error = String(error?.message || error);
+    } finally {
+      if (gen === planState.gen) {
+        planState.running = false;
+        planState.stage = "";
+        renderPlanPanel();
+      }
+    }
+  }
+
+  function planAction(action, target) {
+    if (action === "plan-run") { planRun(); return; }
+    if (action === "plan-cancel") {
+      planState.gen += 1;
+      planState.running = false;
+      planState.stage = "";
+      try { Promise.resolve(engineCall("cancel", { tag: "plan" })).catch(() => {}); } catch { /* ignore */ }
+      renderPlanPanel();
+      return;
+    }
+    if (action === "plan-clear") { planState.out = null; planState.error = ""; planState.copied = false; renderPlanPanel(); return; }
+    if (action === "plan-goal") {
+      if (planState.running) return;
+      const goal = target?.dataset?.goal;
+      settings.planGoal = PLAN_GOALS[goal] ? goal : "legend";
+      saveSettings();
+      renderPlanPanel();
+      return;
+    }
+    if (action === "plan-weight-preset") {
+      if (planState.running) return;
+      const goal = target?.dataset?.goal;
+      settings.planWeights = (PLAN_PRESET_WEIGHTS[goal] || PLAN_PRESET_WEIGHTS.legend).slice();
+      saveSettings();
+      renderPlanPanel();
+      return;
+    }
+    if (action === "plan-weight-reset") {
+      if (planState.running) return;
+      settings.planWeights = null;
+      saveSettings();
+      renderPlanPanel();
+      return;
+    }
+    if (action === "plan-copy") {
+      const text = planText(planState.out);
+      if (!text) return;
+      const done = () => { planState.copied = true; renderPlanPanel(); };
+      try {
+        navigator.clipboard?.writeText(text).then(done, () => log(t("planCopyFailed"), "error"));
+      } catch { log(t("planCopyFailed"), "error"); }
+    }
+  }
+
+  function planChange(target) {
+    const key = target.dataset.plan;
+    if (key === "runs") settings.planRuns = Math.max(0, Math.min(12, Math.trunc(Number(target.value) || 0)));
+    else if (key === "budget") settings.planBudget = Math.max(60, Math.min(900, Math.trunc(Number(target.value) || 120)));
+    else if (key === "lootMode") settings.planLootMode = target.value === "value" || target.value === "off" ? target.value : "tie";
+    else if (key === "skipAncient") settings.planSkipAncient = Boolean(target.checked);
+    else if (key === "weight") {
+      const index = Number(target.dataset.i);
+      const list = Array.isArray(settings.planWeights) ? settings.planWeights.slice() : [];
+      // 补齐成定长数组：稀疏数组存进 localStorage 会变成一串 null，读回来还得再判一次。
+      while (list.length < PLAN_WEIGHT_LABELS.length) list.push(null);
+      list[index] = target.value === "" ? null : Math.max(0, Number(target.value) || 0);
+      settings.planWeights = list;
+    } else return;
+    saveSettings();
+    renderPlanPanel();
+  }
+
   function setText(node, value) {
     if (!node) return;
     const text = value == null ? "" : String(value);
@@ -12523,6 +13279,7 @@
     if (settings.activeTab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
     if (settings.activeTab === "mega") renderMegaPanel();
     if (settings.activeTab === "casino") renderCasinoPanel();
+    if (settings.activeTab === "plan") renderPlanPanel();
     // 版本号是异步拿到的，renderPanel 早就砌完了，所以每次刷状态都补一次徽章 / 横幅。
     // 有 dataset.sig 挡着，没变化时不碰 DOM。
     syncUpdateUi();

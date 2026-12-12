@@ -1160,7 +1160,25 @@ const gameData = {
 };
 
 if (!template.includes("/*__GAME_DATA__*/")) throw new Error("template placeholder missing");
-const output = template.replace("/*__GAME_DATA__*/", JSON.stringify(gameData));
+if (!template.includes("/*__ENGINE_SOURCES__*/")) throw new Error("engine placeholder missing");
+
+// vendored 沙盒引擎（vendor/engine/，来源见那里的 README.md）：原样内嵌成字符串，
+// 运行时由引擎客户端塞进一个 sandbox iframe。这里只在构建期做两件事：
+//   1. 确认它们都在、而且没被改坏（引擎自己 require 得起来）；
+//   2. 挡住 `.click()` —— 全文件只允许 pacedAction 里那一处，vendored 代码也不例外。
+const ENGINE_FILES = ["engine-core.js", "engine.js"];
+const engineSources = ENGINE_FILES.map((name) => {
+  const file = path.join(root, "vendor/engine", name);
+  if (!fs.existsSync(file)) throw new Error(`缺少 vendored 引擎文件：${file}`);
+  const text = fs.readFileSync(file, "utf8");
+  if (/\.click\(\)/.test(text)) throw new Error(`vendored 引擎 ${name} 里出现了 .click()，违反单点不变式`);
+  return text;
+});
+
+// 用函数式替换：JSON 里只要出现 $& / $' / $` 这类序列，字符串替换就会把它当成替换模式。
+const output = template
+  .replace("/*__GAME_DATA__*/", () => JSON.stringify(gameData))
+  .replace("/*__ENGINE_SOURCES__*/", () => JSON.stringify(engineSources));
 // 上报写盘后的真实字节数（output.length 是字符数，中文会被少算三倍）
 const outPath = path.join(root, "dist/pokecatch-assistant.user.js");
 fs.writeFileSync(outPath, output);
