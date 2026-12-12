@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261212.2
+// @version      261212.3
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261212.2";
+  const VERSION = "261212.3";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -252,6 +252,30 @@
       weeklyLegendOpen: "已开放 · 每周二刷新",
       weeklyPending: "待接入",
       weeklyNote: "对战塔已接入自动化（勾上上面的开关即可）；世界首领和传说超级团体战还只登记在面板上。",
+      // 超级进化（只读面板）
+      megaTab: "超级进化",
+      megaTitle: "超级进化 · 石头与可用个体",
+      megaNote: "只读：助手不替你 mega、也不取回石头。挡 mega 的是这五条 —— 个体在培育屋 / 在探险队 / 在交换中 / 升过星（要先退星）/ 跨地区。异色石只能给异色个体，每队只能有一只 mega。",
+      megaKalosDone: "卡洛斯联盟已通关：所有来源都在掉石头。",
+      megaKalosLocked: "🔒 卡洛斯联盟还没通关：现在一颗石头都不会掉，先把卡洛斯打穿。",
+      megaStateReady: "现在可 mega",
+      megaStateBlocked: "被拦住了",
+      megaStateNeedGem: "缺石头",
+      megaStateNoMon: "有石头没个体",
+      megaStateUsed: "已 mega",
+      megaShiny: "异色",
+      megaStock: "库存 {ready} 颗可用 / {used} 颗已用",
+      megaCanUse: "可 mega：{name} Lv.{lv}（共 {n} 只）",
+      megaHasMon: "有这只：{name} Lv.{lv}（共 {n} 只），缺石头",
+      megaAlready: "已有 {n} 只 mega 形态",
+      megaEmpty: "存档里还没有任何超级进化相关的石头或个体。",
+      megaNoSave: "读不到存档。",
+      megaNoStone: "游戏里没有对应的石头，拿不到",
+      megaOpalTitle: "蛋白石库存",
+      megaOpalNote: "地下第 5 档宝石，只给 supreme mega 升星用。合计 {n} 颗。",
+      megaNoOpal: "一颗蛋白石都没有。",
+      megaLegendTitle: "没有石头的 mega",
+      megaLegendNote: "这几只是 mega 形态，但游戏里没有对应石头 —— 别去白找。",
       selectCollection: "选择收集任务", dexCollection: "普通图鉴收集", roamOnly: "神兽收集", combined: "普通 + 神兽协同",
       collectionNote: "三个入口互相独立：神兽收集只处理神兽。协同模式优先追踪已出现的徘徊神兽，再按手填顺序或固定地点收集。",
       ordinaryTargets: "普通野外目标", region: "地区", currentRegion: "当前地区", allRegions: "所有已解锁地区", customRegions: "自定义地区",
@@ -419,6 +443,30 @@
       weeklyLegendOpen: "Open · resets every Tuesday",
       weeklyPending: "not wired up",
       weeklyNote: "The Battle Tower is wired up (tick the switch above); the world boss and the legendary super raid are still listed only.",
+      // Mega Evolution (read-only panel)
+      megaTab: "Mega",
+      megaTitle: "Mega Evolution · gems and usable Pokémon",
+      megaNote: "Read-only: the assistant never mega-evolves or takes a gem back for you. Five things block a mega — the Pokémon sitting in the daycare, on an expedition, in a trade, being ranked up (undo the rank first), or being region-locked. A shiny gem only works on a shiny Pokémon, and each team holds at most one mega.",
+      megaKalosDone: "Kalos League cleared: every source is dropping gems.",
+      megaKalosLocked: "🔒 Kalos League not cleared yet: no gem drops at all until you beat Kalos.",
+      megaStateReady: "can mega now",
+      megaStateBlocked: "blocked",
+      megaStateNeedGem: "no gem",
+      megaStateNoMon: "gem, no Pokémon",
+      megaStateUsed: "already mega",
+      megaShiny: "shiny",
+      megaStock: "{ready} ready / {used} used",
+      megaCanUse: "can mega: {name} Lv.{lv} ({n} in total)",
+      megaHasMon: "you have {name} Lv.{lv} ({n} in total), no gem yet",
+      megaAlready: "{n} already in mega form",
+      megaEmpty: "This save has no mega gems or candidates yet.",
+      megaNoSave: "Save not readable.",
+      megaNoStone: "the game has no gem for it — unobtainable",
+      megaOpalTitle: "Opal stock",
+      megaOpalNote: "Tier-5 underground gems, only used to rank up supreme megas. {n} in total.",
+      megaNoOpal: "No opals at all.",
+      megaLegendTitle: "Megas without a gem",
+      megaLegendNote: "These have a mega form but the game ships no gem for it — don't go looking.",
       selectCollection: "Choose a collection task", dexCollection: "Pokédex collection", roamOnly: "Legendary collection", combined: "Pokédex + legendaries",
       collectionNote: "Legendary collection focuses on Legendary Pokémon. Combined prioritizes active roamers, then manual targets and fixed locations.",
       ordinaryTargets: "Ordinary wild targets", region: "Region", currentRegion: "Current region", allRegions: "All unlocked regions", customRegions: "Custom regions",
@@ -10262,6 +10310,23 @@
 .pca-dex-row span:nth-child(2){color:#4a5164;font-variant-numeric:tabular-nums}
 .pca-dex-gap{color:#b4630a;font-size:11px;font-variant-numeric:tabular-nums}
 .pca-dex-done{color:#5a9b72;font-size:11px}
+/* 超级进化：一行一颗石头，状态徽章挂在标题行右侧；来源另起小字。 */
+.pca-mega-list{display:grid;gap:5px;margin-top:6px}
+.pca-mega-item{border:1px solid #e3e8f0;border-radius:8px;background:#fbfcfe;padding:6px 8px}
+.pca-mega-item.ready{border-color:#cfe6d8;background:#f4f9f6}
+.pca-mega-item.used{opacity:.72}
+.pca-mega-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pca-mega-head b{font-weight:600;color:#1f2430}
+.pca-mega-gem{color:#6b7488;font-size:11px;margin-top:1px}
+.pca-mega-detail{color:#4a5164;font-size:11px;margin-top:3px}
+.pca-mega-shiny{padding:0 5px;border-radius:5px;background:#fff3e0;border:1px solid #f0c08a;color:#b4630a;font-size:11px}
+.pca-mega-state{margin-left:auto;padding:0 6px;border-radius:5px;font-size:11px;white-space:nowrap}
+.pca-mega-state.ready{background:#e7f5ec;border:1px solid #b9dfc8;color:#2f8f57}
+.pca-mega-state.warn{background:#fff6e0;border:1px solid #ecd08a;color:#9a6b00}
+.pca-mega-state.gap{background:#f1f3f8;border:1px solid #d9dee9;color:#6b7488}
+.pca-mega-state.done{background:#eef1f6;border:1px solid #d9dee9;color:#8a93a6}
+.pca-mega-source{color:#59617a;font-size:11px;margin-top:3px;padding-left:8px;border-left:2px solid #e3e8f0}
+.pca-mega-source.pca-mega-locked{color:#9aa3b5;border-left-color:#ecd08a}
       .pca-daily-item b{font-weight:600;color:#1f2430}
       .pca-daily-item small{margin-left:auto;color:#7a8399;font-size:11px}
       .pca-daily-item .pca-daily-tick{width:16px;text-align:center;color:#c3cbd9}
@@ -10310,7 +10375,7 @@
       <div class="pca-update-bar" data-update-bar hidden><span data-update-text>${t("updateBanner").replace("{v}", "—").replace("{c}", VERSION)}</span><button class="pca-btn pca-mini" data-act="update-now">${t("updateNow")}</button><button class="pca-btn pca-mini" data-act="update-later">${t("updateLater")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
-          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
+          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["mega",t("megaTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "push" ? "active" : ""}" role="tabpanel" data-tabpanel="push">
           <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="push">${t("startPush")}</button><button class="pca-btn pca-grow" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
@@ -10423,6 +10488,9 @@
           </div>
           <div id="pca-underground-body"></div>
         </div>
+        <div class="pca-tabpanel ${settings.activeTab === "mega" ? "active" : ""}" role="tabpanel" data-tabpanel="mega">
+          <div id="pca-mega-body"></div>
+        </div>
         <div class="pca-tabpanel ${settings.activeTab === "raid" ? "active" : ""}" role="tabpanel" data-tabpanel="raid">
           <div class="pca-card"><h4>${t("dailyTitle")}</h4>
             <div class="pca-daily" id="pca-daily-list"></div>
@@ -10485,6 +10553,7 @@
         if (tab === "training") renderCandidatePool();
         if (tab === "pension") renderPensionPanel();
         if (tab === "underground") renderUndergroundPanel();
+    if (tab === "mega") renderMegaPanel();
         return;
       }
       const action = event.target.closest("[data-act]")?.dataset.act;
@@ -10741,6 +10810,7 @@
     if (settings.activeTab === "training") renderCandidatePool();
     if (settings.activeTab === "pension") renderPensionPanel();
     if (settings.activeTab === "underground") renderUndergroundPanel();
+    if (settings.activeTab === "mega") renderMegaPanel();
     if (!runtime.dockResizeBound) {
       window.addEventListener("resize", () => {
         const current = document.getElementById(PANEL_ID);
@@ -10755,7 +10825,7 @@
   }
 
   function selectPanelTab(panel, tab) {
-    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "raid", "diagnostics"]);
+    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "mega", "raid", "diagnostics"]);
     if (!allowed.has(tab)) return;
     settings.activeTab = tab;
     saveSettings();
@@ -10776,6 +10846,362 @@
     );
     const top = Math.max(8, Math.min(Math.round(anchorBottom + 8), window.innerHeight - 120));
     panel.style.setProperty("--pca-dock-top", `${top}px`);
+  }
+
+  // ── 超级进化（只读）──────────────────────────────────────────────────
+  // 数据由 build.mjs 从游戏的 Mega / MegaChapters / CoinPusher / CONFIG.MEGA_STONES 抽出来。
+  // 存档形状（游戏里 `Mega.state(key, shiny)` 读的就是它）：
+  //   根节点的 mega 字段 = { g:{key:[ready,used]}, s:{key:[ready,used]}, n, q, qb, au:[n,n], lab, r0, spot, wait:{key:shiny} }
+  //   g = 普通石、s = 异色石；`[0]` 是还没用的、`[1]` 是已经 mega 掉的。
+  // 全部只读：不 evolve、不 unmega、不点任何按钮 —— 面板只告诉你「现在能 mega 谁 / 缺哪颗 / 去哪拿」。
+  //
+  // 两条容易记错的规则（都照游戏源码核过）：
+  //   ① **升过星就 mega 不了**。判定函数里有一条显式的 `if (mon.rank > 0) return "Un Pokémon ranké
+  //      ne peut pas méga-évoluer."`。后面调 `evoBlocked({...mon, rank:0}, mega)` 把 rank 抹成 0，
+  //      只是为了不让 evoBlocked 重复报同一个原因 —— 真正的拦截在它前面。地下强化和 mega 互斥。
+  //   ② 挡 mega 的一共五条：个体在培育屋 / 在地下探险队 / 在交换中 / **升过星** / 跨地区限制。
+  //      每队只能有一只 mega（`keepOne`），mega 后种族值换成形态表里的那套。
+  const MEGA_BLOCK_LABELS = {
+    pension: ["在培育屋里", "In the daycare"],
+    expedition: ["在地下探险队", "On an underground expedition"],
+    trade: ["在交换中", "In a trade"],
+    // 游戏里的原话是 « Un Pokémon ranké ne peut pas méga-évoluer. »
+    ranked: ["升过星（地下强化过），要先退星才能 mega", "Ranked up — undo the rank first"],
+    region: ["跨地区限制：这颗石头只给本地区的宝可梦", "Region lock: this gem only works on local Pokémon"],
+  };
+
+  function megaStoneState(save, key, shiny) {
+    const bucket = save?.mega?.[shiny ? "s" : "g"]?.[key];
+    const ready = Math.max(0, Math.floor(Number(Array.isArray(bucket) ? bucket[0] : 0) || 0));
+    const used = Math.max(0, Math.floor(Number(Array.isArray(bucket) ? bucket[1] : 0) || 0));
+    return { ready, used, found: ready + used > 0 };
+  }
+
+  // 这只个体为什么现在不能 mega。返回空串 = 没拦。
+  // 顺序照抄游戏里的判定函数：培育屋 → 探险队 → 交换中 → **升过星** → 跨地区。
+  // （`evoBlocked` 那条也传 `rank:0`，但那只是为了不重复报同一个原因 —— 真正的拦截在这里。）
+  function megaBlockedReason(save, mon) {
+    if (!mon) return "missing";
+    const uid = String(mon.uid);
+    if ((save?.pension?.mons || []).some((slot) => String(slot?.mon?.uid) === uid)) return "pension";
+    if ((save?.under?.slots || []).some((slot) => (slot?.mons || []).some((item) => String(item?.uid) === uid))) return "expedition";
+    const trading = [save?.tradeOut?.mon, save?.tradeIn?.mon, ...(save?.mktOut || []).map((item) => item?.mon)];
+    if (trading.some((item) => item && String(item.uid) === uid)) return "trade";
+    // 升过星（rank > 0）直接挡 —— 地下强化和 mega 互斥，想 mega 得先把星退掉。
+    if (undergroundRank(mon) > 0) return "ranked";
+    // 跨地区：link 模式下石头的 region 固定是 kalos，个体得跟 link.to 同侧。
+    if (save?.link && pokemonHomeRegion(mon) !== save.link.to) return "region";
+    return "";
+  }
+
+  // 石头对应的 base 物种（mega 形态的 `d` 形如 "3-A"，取横杠前那段）。
+  function megaBaseId(gem) {
+    if (gem.base != null) return Number(gem.base);
+    const display = species(gem.mega)?.d;
+    const base = Number(String(display || "").split("-")[0]);
+    return Number.isInteger(base) && base > 0 ? base : null;
+  }
+
+  // 存档里所有「可能被 mega」的个体：盒子 + 培育屋 + 探险队 + 交换中（跟游戏 ownedMons 一致）。
+  function megaOwnedMons(save) {
+    const seen = new Map();
+    const push = (mon) => {
+      if (!mon?.uid) return;
+      const uid = String(mon.uid);
+      if (!seen.has(uid)) seen.set(uid, mon);
+    };
+    for (const mon of save?.mons || []) push(mon);
+    for (const slot of save?.pension?.mons || []) push(slot?.mon);
+    for (const slot of save?.under?.slots || []) for (const mon of slot?.mons || []) push(mon);
+    push(save?.tradeOut?.mon);
+    push(save?.tradeIn?.mon);
+    for (const item of save?.mktOut || []) push(item?.mon);
+    return [...seen.values()];
+  }
+
+  // 石头来源的进度 / 门槛，全部按游戏里的判据算，只读不写。
+  function megaSourceStatus(save, gem, source) {
+    const now = Number(save?.lastTick) || Date.now();
+    const unlocked = Number(save?.adv?.unlocked ?? -1);
+    switch (source.kind) {
+      case "drop":
+        return {
+          ready: true,
+          text: language() === "en"
+            ? `Wild catch of this family · ${(source.rate * 100).toFixed(1)}%${source.when ? ` · ${source.when} only` : ""}`
+            : `抓这一家时掉落 · ${(source.rate * 100).toFixed(1)}%${source.when ? ` · 限${megaWhenLabel(source.when)}` : ""}`,
+        };
+      case "spot": {
+        const waiting = save?.mega?.wait && Object.prototype.hasOwnProperty.call(save.mega.wait, gem.key);
+        const rolled = Number(save?.mega?.q?.[gem.key]) || 0;
+        return {
+          ready: true,
+          text: waiting
+            ? (language() === "en" ? "A gem is waiting at that spot — go pick it up" : "那个地点正有一颗石头等着，去捡")
+            : (language() === "en"
+              ? `Fixed spot · ${(source.rate * 100).toFixed(1)}% per attempt · rolled ${rolled}× · needs ${source.team.map((id) => species(id)?.n || id).join(" + ")} in the team`
+              : `固定地点 · 每次 ${(source.rate * 100).toFixed(1)}% · 已掷 ${rolled} 次 · 队伍里要有 ${source.team.map((id) => species(id)?.n || id).join(" + ")}`),
+        };
+      }
+      case "chapter": {
+        const reached = source.chapterIndex != null && source.chapterIndex >= 0 && unlocked >= source.chapterIndex;
+        return {
+          ready: reached,
+          text: reached
+            ? (language() === "en"
+              ? `${source.chapter} · ${source.at.join(" / ")}${source.when ? ` · ${source.when} only` : ""} · ${(source.rate * 100).toFixed(0)}%`
+              : `${source.chapter} · ${source.at.map(megaPlaceLabel).join(" / ")}${source.when ? ` · 限${megaWhenLabel(source.when)}` : ""} · ${(source.rate * 100).toFixed(0)}%`)
+            : (language() === "en" ? `Needs ${source.chapter} (not reached yet)` : `要先打到「${source.chapter}」（还没到）`),
+        };
+      }
+      case "rank": {
+        const best = Math.max(0, ...megaOwnedMons(save)
+          .filter((mon) => Number(mon.id) === Number(source.base))
+          .map((mon) => undergroundRank(mon)));
+        return {
+          ready: best >= source.need,
+          text: language() === "en"
+            ? `Underground rank ${best}/${source.need} on ${species(source.base)?.n || source.base}`
+            : `${species(source.base)?.n || source.base} 地下强化 ${best}/${source.need} 档`,
+        };
+      }
+      case "tower": {
+        const top = Math.max(Number(save?.tower?.top) || 0, Number(save?.tower?.best?.floor) || 0);
+        return {
+          ready: top >= source.need,
+          text: language() === "en"
+            ? `Battle Tower best floor ${top} · normal ${source.need} / shiny ${source.shinyNeed}`
+            : `对战塔最高 ${top} 层 · 普通 ${source.need} / 异色 ${source.shinyNeed}`,
+        };
+      }
+      case "geode": {
+        const have = Number(save?.under?.geodes?.[4]) || 0;
+        return {
+          ready: have > 0,
+          text: language() === "en"
+            ? `Mega geode · ${(source.rate * 100).toFixed(0)}% each · you hold ${have}`
+            : `至尊晶洞 · 每颗 ${(source.rate * 100).toFixed(0)}% · 手里 ${have} 颗`,
+        };
+      }
+      case "nurse": {
+        const counts = Array.isArray(save?.mega?.au) ? save.mega.au : [0, 0];
+        const have = Number(counts[0]) || 0;
+        return {
+          ready: have >= source.need,
+          text: language() === "en"
+            ? `Hatch ${source.need} eggs with ${species(source.base)?.n || source.base} in the daycare · ${have}/${source.need}`
+            : `培育屋里放着${species(source.base)?.n || source.base}孵 ${source.need} 颗蛋 · ${have}/${source.need}`,
+        };
+      }
+      case "pension-egg":
+        return {
+          ready: true,
+          text: language() === "en"
+            ? `A ${species(source.base)?.n || source.base} hatched from an egg in the daycare`
+            : `培育屋里孵出来的${species(source.base)?.n || source.base}自带`,
+        };
+      case "lab": {
+        // 布拉塔诺博士的赠礼：`adv.gifts["gem-kanto-kalos"]` 记「领过石头」，
+        // `adv.gifts["starter-kanto-kalos"]` 记的是**初始宝可梦的图鉴号**（1 妙蛙种子 / 4 小火龙 / 7 杰尼龟）。
+        const gifts = save?.adv?.gifts || {};
+        const starter = Number(gifts[source.starterGift]) || 0;
+        const claimed = Boolean(gifts[source.gift]);
+        const matches = source.starter ? starter === Number(source.starter) : starter !== 4 && starter !== 7;
+        const ok = !claimed && matches;
+        const cap = source.cap ? (language() === "en"
+          ? ` · only 1 of X/Y is kept`
+          : ` · X/Y 合计只留 1 颗`) : "";
+        return {
+          ready: ok,
+          text: claimed
+            ? (language() === "en" ? "Already claimed" : "已经领过了")
+            : ok
+              ? (language() === "en" ? `Ready — claim it in-game${cap}` : `条件够了，去游戏里领${cap}`)
+              : (language() === "en"
+                ? (source.starter
+                  ? `Only if your Kanto→Kalos starter was #${source.starter}`
+                  : "Only if your Kanto→Kalos starter was not Charmander / Squirtle")
+                : (source.starter
+                  ? `要卡洛斯那局初始宝可梦是 #${source.starter}`
+                  : `要卡洛斯那局初始宝可梦不是小火龙 / 杰尼龟`)),
+        };
+      }
+      case "pusher":
+        return {
+          ready: true,
+          text: language() === "en"
+            ? "Coin pusher sky drop (the mega slot)"
+            : "推币机天空掉落（mega 槽位）",
+        };
+      default:
+        return { ready: true, text: source.kind };
+    }
+  }
+
+  const MEGA_WEATHER_LABELS = {
+    day: ["白天", "daytime"], night: ["夜晚", "night"], rain: ["下雨", "rain"], storm: ["雷雨", "storm"],
+    sun: ["晴天", "sun"], snow: ["下雪", "snow"], blizzard: ["暴风雪", "blizzard"], gale: ["大风", "gale"],
+    fog: ["雾", "fog"],
+  };
+
+  function megaWhenLabel(when) {
+    return MEGA_WEATHER_LABELS[when]?.[language() === "en" ? 1 : 0] || when;
+  }
+
+  // 掉落表里的地点是法文原名（`kanto:Forêt de Jade`），这里按语言包翻，缺了就退回原名。
+  const MEGA_PLACE_NAMES = {
+    "Forêt de Jade": "常青森林", "Route 3": "3号道路", "Route 9": "9号道路", "Route 1": "1号道路",
+    "Pont Pépite": "金球大桥", "Parc Naturel": "自然公园", "Parc Safari": "狩猎地带",
+    "Route 33": "33号道路", "Route 42": "42号道路", "Route 101": "101号道路", "Route 119": "119号道路",
+    "Routes 102-103": "102-103号道路", "Route 104": "104号道路", "Grotte Granite": "石之洞窟",
+    "Square Paisible": "互动广场", "Pré de Floraville": "花苑花田", "Tour Pokémon": "宝可梦塔",
+    "Phare d'Oliville": "浅葱灯塔", "Sommet du Mont Mémoria": "送神山山顶", "Route 112": "112号道路",
+    "Route 209": "209号道路", "Route 12-13": "12-13号道路", "Lac Colère": "愤怒之湖",
+    "Route 110": "110号道路", "Route 114": "114号道路", "Route 120": "120号道路",
+    "Route 124": "124号道路", "Route 216": "216号道路", "Route 217": "217号道路",
+    "Tour Maîtrise": "大师塔",
+  };
+
+  function megaPlaceLabel(place) {
+    if (language() === "en") return place;
+    return MEGA_PLACE_NAMES[place] || place;
+  }
+
+  // 一颗石头的完整状态：库存 + 能用它的个体 + 来源。
+  function megaGemReport(save, gem, mons) {
+    const baseId = megaBaseId(gem);
+    const baseName = baseId != null ? (species(baseId)?.n || String(baseId)) : gem.key;
+    const rows = [false, true].map((shiny) => {
+      const stone = megaStoneState(save, gem.key, shiny);
+      // mega 形态本身（`mon.id === gem.mega`）说明这只已经 mega 过了，不算候选。
+      const candidates = baseId == null ? [] : mons
+        .filter((mon) => Number(mon.id) === baseId && Boolean(mon.shiny) === shiny)
+        .map((mon) => ({ mon, blocked: megaBlockedReason(save, mon) }))
+        .sort((a, b) => (a.blocked ? 1 : 0) - (b.blocked ? 1 : 0) || Number(b.mon.level || 0) - Number(a.mon.level || 0));
+      const usable = candidates.filter((item) => !item.blocked);
+      const megas = mons.filter((mon) => Number(mon.id) === Number(gem.mega) && Boolean(mon.shiny) === shiny);
+      // 「有可用个体」和「有石头」是两件事，状态按这两件组合：
+      //   可用 + 有石头 → 现在可 mega；可用 + 没石头 → 缺石头；
+      //   有个体但全被拦 → 被拦（不管有没有石头，石头到手也 mega 不了）；
+      //   没个体 + 有石头 → 有石头没个体；没个体 + 石头已用完 → 已 mega。
+      let state = "none";
+      if (usable.length) state = stone.ready > 0 ? "ready" : "need-gem";
+      else if (candidates.length) state = "blocked";
+      else if (stone.ready > 0) state = "no-mon";
+      else if (stone.used > 0 || megas.length) state = "used";
+      return { shiny, stone, candidates, usable, megas, state };
+    });
+    return {
+      gem,
+      baseId,
+      baseName,
+      rows,
+      sources: (gem.sources || []).map((source) => ({ source, status: megaSourceStatus(save, gem, source) })),
+    };
+  }
+
+  function megaPanelHtml(save) {
+    if (!save) return `<div class="pca-note">${t("megaNoSave")}</div>`;
+    const mons = megaOwnedMons(save);
+    const reports = (DATA.mega?.gems || []).map((gem) => megaGemReport(save, gem, mons));
+    const opal = Object.entries(save?.under?.gems || {})
+      .filter(([key, count]) => String(key).split(":")[1] === String(DATA.mega?.opalTier ?? 4) && Number(count) > 0)
+      .map(([key, count]) => ({ type: String(key).split(":")[0], count: Number(count) }))
+      .sort((a, b) => b.count - a.count);
+    const opalTotal = opal.reduce((sum, item) => sum + item.count, 0);
+    const kalosDone = regionChampionDone(save, "kalos");
+
+    const order = { ready: 0, blocked: 1, "need-gem": 2, "no-mon": 3, used: 4, none: 5 };
+    const rows = [];
+    for (const report of reports) {
+      for (const row of report.rows) {
+        if (row.state === "none") continue;
+        rows.push({ report, row });
+      }
+    }
+    rows.sort((a, b) => order[a.row.state] - order[b.row.state]
+      || a.report.baseName.localeCompare(b.report.baseName));
+
+    const badge = (state) => ({
+      ready: `<span class="pca-mega-state ready">${t("megaStateReady")}</span>`,
+      blocked: `<span class="pca-mega-state warn">${t("megaStateBlocked")}</span>`,
+      "need-gem": `<span class="pca-mega-state gap">${t("megaStateNeedGem")}</span>`,
+      "no-mon": `<span class="pca-mega-state gap">${t("megaStateNoMon")}</span>`,
+      used: `<span class="pca-mega-state done">${t("megaStateUsed")}</span>`,
+    }[state] || "");
+
+    const detail = (row) => {
+      const parts = [];
+      if (row.stone.ready || row.stone.used) {
+        parts.push(t("megaStock").replace("{ready}", String(row.stone.ready)).replace("{used}", String(row.stone.used)));
+      }
+      if (row.usable.length) {
+        const top = row.usable[0].mon;
+        const label = row.stone.ready > 0 ? "megaCanUse" : "megaHasMon";
+        parts.push(t(label)
+          .replace("{name}", species(top.id)?.n || String(top.id))
+          .replace("{lv}", String(top.level || 0))
+          .replace("{n}", String(row.usable.length)));
+      }
+      const blocked = row.candidates.filter((item) => item.blocked);
+      for (const item of blocked) {
+        const label = MEGA_BLOCK_LABELS[item.blocked]?.[language() === "en" ? 1 : 0] || item.blocked;
+        parts.push(`${species(item.mon.id)?.n || item.mon.id}${language() === "en" ? " — " : "："}${label}`);
+      }
+      if (row.megas.length) {
+        parts.push(t("megaAlready").replace("{n}", String(row.megas.length)));
+      }
+      return parts.join(" · ");
+    };
+
+    const sourceLines = (report, row) => report.sources.map(({ source, status }) => {
+      const cls = status.ready ? "" : " pca-mega-locked";
+      return `<div class="pca-mega-source${cls}">${escapeHtml(status.text)}</div>`;
+    }).join("");
+
+    const list = rows.length
+      ? rows.map(({ report, row }) => `<div class="pca-mega-item ${row.state}">
+          <div class="pca-mega-head"><b>${escapeHtml(report.baseName)}</b>${row.shiny ? `<span class="pca-mega-shiny">${t("megaShiny")}</span>` : ""}${badge(row.state)}</div>
+          <div class="pca-mega-gem">${escapeHtml(report.gem.name)}</div>
+          <div class="pca-mega-detail">${escapeHtml(detail(row))}</div>
+          ${row.state === "need-gem" || row.state === "no-mon" ? sourceLines(report, row) : ""}
+        </div>`).join("")
+      : `<div class="pca-note">${t("megaEmpty")}</div>`;
+
+    const legend = (DATA.mega?.legendForms || []).map((form) => {
+      // 用 species 里的全名（「超梦 (Méga X)」），比单拿形态名靠谱 —— 语言包里没有 "Méga X" 的翻译。
+      const full = species(form.id)?.n || `${species(form.base)?.n || form.base} (${form.name})`;
+      return `<div class="pca-mega-source pca-mega-locked">${escapeHtml(full)} — ${t("megaNoStone")}</div>`;
+    }).join("");
+
+    const opalHtml = opalTotal
+      ? opal.map((item) => `<div class="pca-mega-source">${escapeHtml(item.type)} ×${item.count}</div>`).join("")
+      : `<div class="pca-note">${t("megaNoOpal")}</div>`;
+
+    return `<div class="pca-card"><h4>${t("megaTitle")}</h4>
+      <div class="pca-note">${t("megaNote")}</div>
+      <div class="pca-note">${kalosDone ? t("megaKalosDone") : t("megaKalosLocked")}</div>
+      <div class="pca-mega-list">${list}</div>
+    </div>
+    <div class="pca-card"><h4>${t("megaOpalTitle")}</h4>
+      <div class="pca-note">${t("megaOpalNote").replace("{n}", String(opalTotal))}</div>
+      ${opalHtml}
+    </div>
+    <div class="pca-card"><h4>${t("megaLegendTitle")}</h4>
+      <div class="pca-note">${t("megaLegendNote")}</div>
+      ${legend}
+    </div>`;
+  }
+
+  function renderMegaPanel() {
+    const holder = document.getElementById("pca-mega-body");
+    if (!holder) return;
+    let save = null;
+    try { save = readSave(); } catch { /* ignore */ }
+    const html = megaPanelHtml(save);
+    if (holder.dataset.signature === html) return;
+    holder.dataset.signature = html;
+    holder.innerHTML = html;
   }
 
   // ── 攻略阵容 ─────────────────────────────────────────────────────────
@@ -11563,6 +11989,7 @@
     renderCollectionQueue();
     if (settings.activeTab === "pension") renderPensionPanel();
     if (settings.activeTab === "underground") renderUndergroundPanel();
+    if (settings.activeTab === "mega") renderMegaPanel();
     // 版本号是异步拿到的，renderPanel 早就砌完了，所以每次刷状态都补一次徽章 / 横幅。
     // 有 dataset.sig 挡着，没变化时不碰 DOM。
     syncUpdateUi();

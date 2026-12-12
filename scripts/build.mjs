@@ -201,6 +201,65 @@ const undergroundStats = bundle.match(/RANK_MAX:(\d+),RANK_STAT:([.\d]+)/);
 if (!Number.isFinite(shinyStatBonus) || !undergroundStats) throw new Error("stat bonus constants not found");
 const kalos = evaluateLiteral(extractLiteralEndingAtPattern(/\.KALOS=\{/, "{", "}"));
 const forms = extractFormsList(kalos, pokedex);
+
+// ── 超级进化（a.Mega）──────────────────────────────────────────────────
+// 42 颗石头 + 8 个没有石头的传说 mega。存档形状：
+//   save.mega = { g:{key:[ready,used]}, s:{key:[ready,used]}, n, q, qb, au:[n,n], lab, r0, spot, wait:{key:shiny} }
+//   g = 普通石、s = 异色石；`state(key,shiny)` → "ready" / "used" / null
+// 全部来源都要 `Mega.open()`（卡洛斯已实装）+ `regionDone("kalos")`（通关卡洛斯联盟）才掉。
+const megaGems = evaluateLiteral(extractLiteralEndingAtPattern(/\.MEGA_GEMS=\[/, "[", "]"));
+const megaDrops = evaluateLiteral(extractLiteralFromPattern(/=\[\{gem:"venusaurite",fam:\[1,2,3\]/, "[", "]"));
+const megaSpots = evaluateLiteral(extractLiteralFromPattern(/=\[\{gem:"gengarite",at:"kanto:Tour Pokémon"/, "[", "]"));
+const megaRankGems = evaluateLiteral(extractLiteralFromPattern(/=\{282:"gardevoirite"/, "{", "}"));
+const megaTowerGem = evaluateLiteral(extractLiteralFromPattern(/=\{key:"metagrossite",floor:165/, "{", "}"));
+const megaStones = evaluateLiteral(extractLiteralFromPattern(/MEGA_STONES:\{KEYS:\[/, "{", "}"));
+// 第 8 类来源：章节 mega 首领战（a.MegaChapters）。10 条，出现在指定章节的指定路段 + 指定天气。
+//   `{key, mega, reg, chapter, at:[...], when, power, hp, trainer?, shiny?, gem?}`
+//   `gem` 是掉落率（缺省用 CONFIG.MEGA_CHAPTER.GEM）；`shiny:true` 表示这只首领固定异色。
+//   `Xe(z)` = `!!z.shiny && Mega.found(key, true)` → 异色石到手后这只首领就不再出现。
+const megaChapters = evaluateLiteral(extractLiteralFromPattern(/=\[\{key:"slowbronite",mega:70801,reg:"kanto"/, "[", "]"));
+const megaChapterConfig = evaluateLiteral(extractLiteralFromPattern(/MEGA_CHAPTER:\{/, "{", "}"));
+// 第 9 类来源：推币机（a.CoinPusher）天空的 megaSlot 固定掉一颗 —— 目前只有 alakazite。
+// 掉落条件是 `!Mega.found(key,false) && !Mega.found(key,true)`（普通 + 异色都到手后就不掉了），
+// 落地时按「普通已有→给异色 / 异色已有→给普通 / 都没有→10% 异色」结算。
+const megaPusherKey = bundle.match(/Yr="([a-z-]+)",Wr=\["kings-rock"/)?.[1];
+if (!megaPusherKey) throw new Error("coin pusher mega key not found");
+// 第 10 类来源：布拉塔诺博士实验室的一次性赠礼 —— 章节 steps 里的
+//   `{kind:"gift", gift:{key:"gem-kanto-kalos", items:[...]}, byStarter:{starter:"starter-kanto-kalos", 4:{gift}, 7:{gift}}}`
+// 默认（初始宝可梦是妙蛙种子）给 venusaurite；`byStarter` 按 gifts["starter-kanto-kalos"] 的值分支：
+//   4 = 小火龙 → charizardite-x / y 二选一；7 = 杰尼龟 → blastoisinite。
+// 注意这个值是**初始宝可梦的图鉴号**，不是「领了几次」。
+// 另有补正 `Aa()`：已领过这份赠礼 + 初始是小火龙 + 没从野外掉过 charizardite 时，
+// 把普通版 X+Y 的持有数压回 1 颗（多余的直接删掉）。
+const megaLabDefault = evaluateLiteral(extractLiteralFromPattern(/gift:\{key:"gem-kanto-kalos",items:\[/, "[", "]"));
+const megaLabStarter4 = evaluateLiteral(extractLiteralFromPattern(
+  /byStarter:\{starter:"starter-kanto-kalos",4:\{gift:\{key:"gem-kanto-kalos",items:\[/, "[", "]"));
+const megaLabStarter7 = evaluateLiteral(extractLiteralFromPattern(/,7:\{gift:\{key:"gem-kanto-kalos",items:\[/, "[", "]"));
+const megaLab = {
+  gift: "gem-kanto-kalos",
+  starterGift: "starter-kanto-kalos",
+  default: megaLabDefault,
+  byStarter: { 4: megaLabStarter4, 7: megaLabStarter7 },
+  // 喷火龙 X/Y 合计只留 1 颗（`Aa()` 的压数上限）
+  charizardCap: 1,
+};
+// 培育屋：袋兽（115）带 egg 标记 → kangaskhanite；差不多娃娃（531）在培育屋里孵满 25 颗蛋 → audinite
+const megaNurse = Number(bundle.match(/fe=(\d+),oe=(\d+),le=(\d+)/)?.[2]);
+const megaNurseEggs = Number(bundle.match(/fe=(\d+),oe=(\d+),le=(\d+)/)?.[3]);
+const megaKangaskhan = Number(bundle.match(/fe=(\d+),oe=(\d+),le=(\d+)/)?.[1]);
+const megaShinyFirst = Number(bundle.match(/C=([.\d]+),O=\[\{gem:"venusaurite"/)?.[1]);
+const megaSpotRate = Number(bundle.match(/D=([.\d]+),h=(\d+),_=\[\{gem:"gengarite"/)?.[1]);
+const megaSpotGap = Number(bundle.match(/D=([.\d]+),h=(\d+),_=\[\{gem:"gengarite"/)?.[2]);
+if (!megaLabDefault.length || !megaLabStarter4.length || !megaLabStarter7.length) {
+  throw new Error("mega lab gift items not found");
+}
+for (const [label, value] of [
+  ["NURSE", megaNurse], ["NURSE_EGGS", megaNurseEggs], ["kangaskhan", megaKangaskhan],
+  ["SHINY_FIRST", megaShinyFirst], ["SPOT_RATE", megaSpotRate], ["SPOT_GAP", megaSpotGap],
+]) {
+  if (!Number.isFinite(value)) throw new Error(`mega constant not found: ${label}`);
+}
+const megaGemIds = new Set(megaGems.map((gem) => gem.mega));
 // 神兽区数组（SPECIAL ZONES）里引用了几个外壳变量：三兽 / 三鸟 / 蛋门 / 门条件辅助函数。
 // 2026-12-08 的包又多了一个 `{kind:"eggs",key:"legend:716",badge:"Maître Kalos",need:50}`
 // （卡洛斯的那道蛋门），并且辅助函数声明顺序也变了 —— 原来那条「三兽,三鸟,某个对象,门函数」
@@ -375,6 +434,84 @@ const translate = (value) => translations[value] || value;
 const pokemonNames = Object.fromEntries(
   Object.entries(lang.pokemon || {}).map(([id, data]) => [id, data?.[0] || String(id)]),
 );
+
+// ── 超级进化：名字要等语言包解析完才能取 ────────────────────────────────
+// 石头名走 lang.items（42 条都有中文），法文原名只留作回退。
+const langItems = lang.items || {};
+const megaFormById = new Map(forms.filter((form) => form.mega).map((form) => [form.id, form]));
+// `at` 的匹配规则照抄游戏里的 `se`：`Be === 地点 || Be === "地区:地点" || Be === "地区:*"`，
+// 所以 `"Parc Safari"`（不带地区）等于「任何地区的狩猎地带」。这里原样保留，面板自己判。
+const megaSources = megaGems.map((gem) => {
+  const form = megaFormById.get(gem.mega);
+  const drop = megaDrops.find((entry) => [].concat(entry.gem).includes(gem.key));
+  const spot = megaSpots.find((entry) => entry.gem === gem.key);
+  const rankBase = Object.entries(megaRankGems).find(([, key]) => key === gem.key)?.[0];
+  const sources = [];
+  if (drop) {
+    sources.push({
+      kind: "drop",
+      family: drop.fam,
+      rate: drop.rate,
+      ...(drop.when ? { when: drop.when } : {}),
+      ...(drop.at ? { at: drop.at } : {}),
+      // 喷火龙 X/Y 共用一个掉落组：两颗石头在同一个 `tag` 下轮着出
+      ...(drop.tag ? { tag: drop.tag } : {}),
+    });
+  }
+  if (spot) {
+    sources.push({
+      kind: "spot",
+      at: spot.at,
+      team: spot.team,
+      ...(spot.when ? { when: spot.when } : {}),
+      rate: megaSpotRate,
+      gap: megaSpotGap,
+    });
+  }
+  if (rankBase) sources.push({ kind: "rank", base: Number(rankBase), need: Number(undergroundStats[1]) });
+  if (megaTowerGem.key === gem.key) {
+    sources.push({ kind: "tower", need: megaTowerGem.floor, shinyNeed: megaTowerGem.shiny });
+  }
+  if (megaStones.KEYS.includes(gem.key)) sources.push({ kind: "geode", rate: megaStones.RATE });
+  if (megaPusherKey === gem.key) sources.push({ kind: "pusher" });
+  const chapter = megaChapters.find((entry) => entry.key === gem.key);
+  if (chapter) {
+    // 游戏里 `la(h)` = CHAPTERS.findIndex(J => (J.reg||"kanto")===h.reg && J.name===h.chapter)
+    const chapterIndex = chapters.findIndex((item) => (item.reg || "kanto") === chapter.reg && item.name === chapter.chapter);
+    sources.push({
+      kind: "chapter",
+      region: chapter.reg,
+      chapter: translate(chapter.chapter),
+      sourceChapter: chapter.chapter,
+      chapterIndex,
+      at: chapter.at,
+      ...(chapter.when ? { when: chapter.when } : {}),
+      rate: chapter.gem ?? megaChapterConfig.GEM,
+      ...(chapter.trainer ? { trainer: chapter.trainer } : {}),
+      ...(chapter.shiny ? { shiny: true } : {}),
+    });
+  }
+  if (gem.key === "kangaskhanite") sources.push({ kind: "pension-egg", base: megaKangaskhan });
+  if (gem.key === "audinite") sources.push({ kind: "nurse", base: megaNurse, need: megaNurseEggs });
+  // 实验室赠礼：默认那支给 venusaurite，`byStarter` 的两支按初始宝可梦图鉴号给
+  const labStarter = Object.entries(megaLab.byStarter).find(([, items]) => items.includes(gem.key))?.[0];
+  if (megaLab.default.includes(gem.key) || labStarter) {
+    sources.push({
+      kind: "lab",
+      gift: megaLab.gift,
+      starterGift: megaLab.starterGift,
+      // 没带 starter 的就是默认支：初始宝可梦不是 4 / 7 时给这颗
+      ...(labStarter ? { starter: Number(labStarter) } : {}),
+      // 喷火龙 X/Y 二选一，合计只留 1 颗
+      ...(megaLab.byStarter[4].includes(gem.key) ? { group: megaLab.byStarter[4], cap: megaLab.charizardCap } : {}),
+    });
+  }
+  return { key: gem.key, name: langItems[gem.key] || gem.key, mega: gem.mega, base: form?.base ?? null, sources };
+});
+// 这些是「有 mega 形态但游戏里根本没有对应石头」的传说 mega —— 面板要单独标出来，别让人去白找。
+const megaLegendForms = forms
+  .filter((form) => form.mega && !megaGemIds.has(form.id))
+  .map((form) => ({ id: form.id, base: form.base, name: translate(form.form) }));
 
 let inheritedRegion = "kanto";
 const compactChapters = chapters.map((chapter, index) => {
@@ -717,6 +854,13 @@ const gameData = {
   rankMax: Number(undergroundStats[1]),
   rankStatMultiplier: Number(undergroundStats[2]),
   battle,
+  mega: {
+    gems: megaSources,
+    legendForms: megaLegendForms,
+    shinyFirst: megaShinyFirst,
+    // 蛋白石：地下第 5 档宝石（key 形如 "{type}:4"），只给 supreme mega 升星用
+    opalTier: 4,
+  },
 };
 
 if (!template.includes("/*__GAME_DATA__*/")) throw new Error("template placeholder missing");
