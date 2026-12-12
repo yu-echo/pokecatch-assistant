@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261213.1
+// @version      261213.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261213.1";
+  const VERSION = "261213.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -246,12 +246,27 @@
       weeklyTower: "对战塔", weeklyTowerCycle: "每周一换周",
       weeklyTowerNote: "游戏自己从 PC 里按强弱上、每物种只上一次、中途不回复。助手只负责点「开始 / 继续」，奖励（对战点数、异色蛋、边框）由游戏自己发。",
       weeklyBoss: "世界首领 · 阿尔宙斯", weeklyBossCycle: "每周六 07:00 换期",
-      weeklyBossNote: "全服一起打一条血条，每期只能捕捉一次、捕获率低。助手还没接入。",
+      weeklyBossNote: "护盾期每天 3 次攻击、每次换一队，破盾后开放 24 小时、每期只能捕捉一次。攻击要提交到服务器，每天次数是硬额度 —— 助手只负责把页面切到世界首领，那一下留给你点。",
       weeklyLegend: "传说超级团体战", weeklyLegendCycle: "每周二",
       weeklyLegendLocked: "🔒 卡洛斯联盟通关后开放",
       weeklyLegendOpen: "已开放 · 每周二刷新",
+      weeklyLegendReady: "可以参战",
+      weeklyBossManual: "助手只送你到页面",
       weeklyPending: "待接入",
-      weeklyNote: "对战塔已接入自动化（勾上上面的开关即可）；世界首领和传说超级团体战还只登记在面板上。",
+      wbOpen: "前往世界首领",
+      wbOpened: "已切到世界首领页，攻击请自己点",
+      autoMegaRaid: "传说超级团体战",
+      autoMegaRaidOn: "每周自动配队并参战",
+      autoMegaRaidNote: "活动页 →「传说超级团体战」抽屉，用游戏自带的「优化」配好队，再点游戏自己的出发键。进去以后和糖果工厂一样由游戏自己跑，助手不插手战斗。每周一趟，本周已经参战就不再开。",
+      megaRaidLocked: "还没通关卡洛斯联盟",
+      megaRaidNoEntry: "活动页没有超级团体战入口",
+      megaRaidRunning: "已在战斗中，跟随即可",
+      megaRaidDone: "本周已参战",
+      megaRaidWait: "本期条件没满足",
+      megaRaidNoEnter: "点了出发但没进战斗，下轮再试",
+      megaRaidJoined: "已配队并出发",
+      megaRaidTodo: "本周还没参战，稍后会去",
+      weeklyNote: "对战塔、传说超级团体战都已接入自动化（勾上上面的开关即可）；世界首领每天只有 3 次攻击，助手只帮你切页面，不代点。",
       // 超级进化（只读面板）
       megaTab: "超级进化",
       megaTitle: "超级进化 · 石头与可用个体",
@@ -492,12 +507,27 @@
       weeklyTower: "Battle Tower", weeklyTowerCycle: "new week every Monday",
       weeklyTowerNote: "The game sends your PC from strongest to weakest, one per species, with no healing. The assistant only taps Start / Resume; the game hands out the rewards (BP, shiny eggs, frames) itself.",
       weeklyBoss: "World boss · Arceus", weeklyBossCycle: "new edition every Saturday 07:00",
-      weeklyBossNote: "The whole community hits one shield; one capture per edition and the catch rate is low. Not automated yet.",
+      weeklyBossNote: "3 attacks a day during the shield, a fresh team each time; once the shield falls it stays open 24 h and one capture is allowed per edition. Damage is submitted to the server and the daily attacks are a hard quota — the assistant only switches the page to the world boss, you throw the punch.",
       weeklyLegend: "Legendary super raid", weeklyLegendCycle: "every Tuesday",
       weeklyLegendLocked: "🔒 Opens after beating the Kalos League",
       weeklyLegendOpen: "Open · resets every Tuesday",
+      weeklyLegendReady: "ready to join",
+      weeklyBossManual: "the assistant only takes you there",
       weeklyPending: "not wired up",
-      weeklyNote: "The Battle Tower is wired up (tick the switch above); the world boss and the legendary super raid are still listed only.",
+      wbOpen: "Open the world boss",
+      wbOpened: "Switched to the world boss page — attack it yourself",
+      autoMegaRaid: "Legendary super raid",
+      autoMegaRaidOn: "Join it every week with an optimised team",
+      autoMegaRaidNote: "Raids → the legendary super raid drawer; it presses the game's own Optimise, then the game's own join button. Once inside the game runs the fight itself, like the Candy Factory — the assistant never plays the battle. One run a week; it stops once this week already has one.",
+      megaRaidLocked: "Kalos League not cleared yet",
+      megaRaidNoEntry: "No super raid entry on the raids page",
+      megaRaidRunning: "already fighting — follow it",
+      megaRaidDone: "joined this week",
+      megaRaidWait: "this edition's requirements are not met",
+      megaRaidNoEnter: "tapped join but no battle started, retrying later",
+      megaRaidJoined: "team set, joined",
+      megaRaidTodo: "not joined this week yet",
+      weeklyNote: "The Battle Tower and the legendary super raid are wired up (tick the switches above); the world boss only gets 3 attacks a day, so the assistant takes you to the page but never taps the attack for you.",
       // Mega Evolution (read-only panel)
       megaTab: "Mega",
       megaTitle: "Mega Evolution · gems and usable Pokémon",
@@ -703,6 +733,10 @@
     towerDoneWeek: "",
     towerSkipWeek: "",
     towerLockedWeek: "",
+    // 传说超级团体战（每周二，卡洛斯联盟通关后开放）同样按周记账。
+    autoMegaRaid: false,
+    megaRaidDoneWeek: "",
+    megaRaidLockedWeek: "",
     ugAutoFloor: 0,
     ugAutoOpenGeodes: true,
     ugAutoBuySlot: true,
@@ -10038,7 +10072,17 @@
   }
 
   function dailyLabelOf(key) {
-    return { candy: t("dailyCandy"), raid: t("dailyRaid"), bloc: t("dailyBloc"), tower: t("autoTower") }[key] || key;
+    return { candy: t("dailyCandy"), raid: t("dailyRaid"), bloc: t("dailyBloc"), tower: t("autoTower"), megaRaid: t("autoMegaRaid") }[key] || key;
+  }
+
+  // 超级团体战本周还值不值得去：和塔同一套按周记账，外加解锁条件。
+  // 未解锁 / 本周已参战 / 本周判定入口不存在 → 都不挡路。
+  function megaRaidTodoThisWeek(save, now = Date.now()) {
+    const week = towerWeekKey(now);
+    if (settings.megaRaidDoneWeek === week || settings.megaRaidLockedWeek === week) return false;
+    if (!regionChampionDone(save, "kalos")) return false;
+    // 本期正在打（只剩「跟随战斗」）也不挡：那趟是游戏自己在跑，助手插不进去。
+    return !save?.adv?.event?.raid;
   }
 
   // 今天还没处理掉的每日项。已完成 / 已跳过 / 未解锁的都不算挡路。
@@ -10053,6 +10097,8 @@
     // 对战塔是**每周**的，但挡路的机制和每日一样（它一开跑就占住冒险屏），
     // 所以挂在同一个闸门上。默认关着（autoTower=false），不影响原来的每日优先。
     if (settings.autoTower && towerTodoThisWeek(save)) left.push("tower");
+    // 传说超级团体战同样是每周一趟，挡路机制一样（一开打就占住冒险屏）。
+    if (settings.autoMegaRaid && megaRaidTodoThisWeek(save)) left.push("megaRaid");
     return left;
   }
 
@@ -10132,7 +10178,8 @@
     const candyOn = Boolean(settings.autoCandy);
     const blocOn = Boolean(settings.autoBloc);
     const towerOn = Boolean(settings.autoTower);
-    if (!pensionAny && !ugWork && !candyOn && !blocOn && !towerOn) return autoSkip("");
+    const megaRaidOn = Boolean(settings.autoMegaRaid);
+    if (!pensionAny && !ugWork && !candyOn && !blocOn && !towerOn && !megaRaidOn) return autoSkip("");
 
     // 推图 / 收集 / 神兽在跑的时候，一般不抢屏幕。但有两类必须放行：
     //  - 培育屋：蛋到点就占着孵化栏，越晚孵越亏，而且它只是点两下再切回来；
@@ -10271,6 +10318,21 @@
         if (done) return true;
       }
     }
+    // ③' 传说超级团体战（每周二）：和塔一样是「占住冒险屏」的整趟玩法，
+    // 排在塔后面。它自带配队按钮（`[data-mr-team]`）+ 游戏优化，比自己拼队稳。
+    if (megaRaidOn && now >= autoReadyAt("megaRaid")) {
+      if (save?.adv?.event?.raid) {
+        autoNote("megaRaid", t("towerWaitingRaid"));
+      } else if (settings.megaRaidDoneWeek === towerWeekKey(now)) {
+        autoNote("megaRaid", t("megaRaidDone"));
+      } else if (settings.megaRaidLockedWeek === towerWeekKey(now)) {
+        autoNote("megaRaid", t("megaRaidLocked"));
+      } else {
+        // 认不出页面状态就退避，别一分钟戳三次；giveUp 用自己的记账（按周）。
+        const done = await autoRun("megaRaid", t("autoMegaRaid"), () => megaRaidAutoTick(), { ok: 180_000, fail: 300_000 });
+        if (done) return true;
+      }
+    }
     // ④ 地下：只在"有得收 / 有得派 / 该买槽位"时才切页面。
     // 页面结构变了 / 一直点不动时同样别死磕 —— 当天跳过。
     if (ugWork && settings.ugSkipDay !== ugParisDay() && now >= autoReadyAt("underground")) {
@@ -10304,15 +10366,157 @@
     perf.dailyMs += performance.now() - startedAt;
   }
 
+  // ── 每周两个玩法：世界首领（只带你过去）+ 传说超级团体战（自动） ────────
+  // 数值全部来自游戏包 `CONFIG.WORLDBOSS` / `CONFIG.RAID`（0.6.231）：
+  //   WORLDBOSS: SHIELD_DAYS 3 · CAPTURE_H 24 · PER_DAY 3 · TEAM 6 · BARS 4 · UNLOCK "sinnoh" · CATCH 1%
+  //   RAID:      UNLOCK "Maître"（卡洛斯联盟通关）· LEVEL 100 · CATCH 1% · PITY 150
+  //
+  // 世界首领为什么只做「带你过去」，不自动打：
+  //   ① 它不是独立页签，而是地图里的**区域详情视图**（`.wb-view`），
+  //      入口按钮 `[data-wbz-go]` 只存在于游戏自己渲染出来的那层视图里；
+  //   ② 每天只有 3 次攻击（PER_DAY），每次用的队伍打完就会被「回复到明天」，
+  //      伤害还要提交到云端（`a.Cloud.wb.attack`）—— 盲点一次就真少一次。
+  //   所以助手只负责把页面切过去，攻击那一下留给人。
+  //
+  // 超级团体战不同：`[data-mr-go]` 的回调就是 `goZone(zone, tier)`，
+  // 进去以后和糖果工厂一样由游戏自己跑（页面上会出现「跟随战斗」），
+  // 点错不烧额度、也不会锁队 —— 这个可以整条自动。
+  const WORLD_BOSS = {
+    id: 493,
+    region: "sinnoh",
+    // 宝可方块那一页用的是同一个 `.wb-view` 前缀（`.wb-view.bb-view`），必须排除掉。
+    root: ".wb-view:not(.bb-view)",
+    go: "[data-wbz-go]",
+    atk: "[data-wb-atk]",
+  };
+  const MEGA_RAID = {
+    drawer: '[data-raid-drawer="mega"]',
+    root: ".mr-pn",
+    go: "[data-mr-go]",
+    team: "[data-mr-team]",
+    follow: "[data-mr-follow]",
+  };
+
+  // 世界首领那一页认三种锚：护盾期视图（只有 `[data-wb-atk]`）、
+  // 开放期视图（`.wb-capv` + `[data-wbz-go]`）、以及两者共有的 `.wb-view`。
+  function wbPageOpen() {
+    return Boolean(document.querySelector(WORLD_BOSS.root)
+      || document.querySelector(WORLD_BOSS.go)
+      || document.querySelector(WORLD_BOSS.atk));
+  }
+
+  // 世界首领：地图 → 神奥页签 → `data-ch="Z493"` 条目 → `.wb-view`。
+  // 它不在 DATA.specialZones 里（那张表只有 56 个带条件的传说地点），
+  // 所以不能复用 enterSpecialZone，只能按 id 走同一条地图路径。
+  async function openWorldBoss() {
+    if (wbPageOpen()) return true;
+    await openChapterMap();
+    const region = await waitFor(
+      () => document.querySelector(`#map-root [data-rg="${WORLD_BOSS.region}"]`),
+      { label: "神奥地图标签", timeout: 8_000 },
+    );
+    if (!region.classList.contains("open")) await pacedClick(region, "神奥地图标签");
+    const row = await waitFor(
+      () => document.querySelector(`#map-root .mp-row[data-ch="Z${WORLD_BOSS.id}"]`),
+      { label: "世界首领地图条目", timeout: 8_000 },
+    );
+    if (row.classList.contains("lz-seal")) throw new Error("世界首领还在碑文封印里，请先在游戏中解开");
+    await pacedClick(row, "世界首领地图条目");
+    await waitFor(wbPageOpen, { label: "世界首领页", timeout: 8_000 });
+    autoNote("worldboss", t("wbOpened"));
+    log("每周玩法：已切到世界首领页，攻击请你亲自点（每天只有 3 次）");
+    return true;
+  }
+
+  // 传说超级团体战：活动页 → 超级团体战抽屉 → 游戏优化配队 → 出发。
+  // 三种互斥状态，顺序不能反：
+  //   打完了  `[data-mr-go]` 带 disabled（写着条件或「下期再来」）
+  //   在打中  只剩 `[data-mr-follow]`（跟随战斗），本页没得点
+  //   能打    `[data-mr-go]` 可点，`[data-mr-team]` 也在
+  async function megaRaidAutoTick() {
+    if (!settings.autoMegaRaid) return false;
+    const save = readSave();
+    if (save?.adv?.battle || save?.adv?.pending) return false;
+    const week = towerWeekKey();
+    if (settings.megaRaidDoneWeek === week) return autoSkip(t("megaRaidDone"));
+    if (settings.megaRaidLockedWeek === week) return autoSkip(t("megaRaidLocked"));
+    if (!regionChampionDone(save, "kalos")) {
+      settings.megaRaidLockedWeek = week;
+      saveSettings();
+      autoNote("megaRaid", t("megaRaidLocked"));
+      return autoSkip(t("megaRaidLocked"));
+    }
+    // 今日团体战还在跑：开这个会把团体战的战场顶掉，和塔的处理一样。
+    if (save?.adv?.event?.raid) {
+      autoNote("megaRaid", t("towerWaitingRaid"));
+      return false;
+    }
+
+    const root = await gotoRaidPage(MEGA_RAID.drawer, MEGA_RAID.root, "超级团体战页", { optional: true });
+    if (!root) {
+      // 活动首页没有这张卡 = 卡洛斯还没通关（或者本期没开）。本周不再试。
+      settings.megaRaidLockedWeek = week;
+      saveSettings();
+      autoNote("megaRaid", t("megaRaidNoEntry"));
+      return autoSkip(t("megaRaidNoEntry"));
+    }
+    await sleep(350);
+
+    if (document.querySelector(`${MEGA_RAID.root} ${MEGA_RAID.follow}`)) {
+      autoNote("megaRaid", t("megaRaidRunning"));
+      return true;
+    }
+
+    const team = document.querySelector(`${MEGA_RAID.root} ${MEGA_RAID.team}`);
+    if (team) {
+      await pacedClick(team, "打开超级团体战队伍");
+      await waitFor(evtPickOpen, { label: "队伍面板", timeout: 6_000 });
+      const optimize = document.querySelector(`${EVT_PICK} #evt-opt`);
+      if (optimize) {
+        await pacedClick(optimize, "游戏优化配队");
+        await sleep(400);
+      }
+      const close = evtPickClose();
+      if (close) {
+        await pacedClick(close, "关闭队伍面板");
+        await waitFor(() => !evtPickOpen(), { label: "关闭队伍面板", timeout: 5_000 });
+      }
+      await sleep(300);
+    }
+
+    const go = document.querySelector(`${MEGA_RAID.root} ${MEGA_RAID.go}`);
+    if (!go) throw new Error("超级团体战页没渲染出参战按钮");
+    if (go.disabled) {
+      // 条件没满足（等级 / 传说数量）或本期已结束：按钮上就写着原因，照抄给人看。
+      const why = (go.textContent || "").trim() || t("megaRaidWait");
+      autoNote("megaRaid", why);
+      return autoSkip(why);
+    }
+    await pacedClick(go, "加入传说超级团体战");
+    const inside = await waitFor(() => Boolean(readSave()?.adv?.zone), { label: "进入超级团体战", timeout: 8_000 })
+      .then(() => true).catch(() => false);
+    if (!inside) {
+      autoNote("megaRaid", t("megaRaidNoEnter"));
+      return false;
+    }
+    settings.megaRaidDoneWeek = week;
+    saveSettings();
+    autoNote("megaRaid", t("megaRaidJoined"));
+    log(`传说超级团体战：已用游戏优化配队并出发（${team ? "配队完成" : "沿用已有队伍"}）`);
+    return true;
+  }
+
   // ── 每周玩法 ────────────────────────────────────────────────────────
   // 真机 2026-12-09 用户给的三张活动卡：
-  //   ① 每周 · 对战塔（每周一换周，卡面写「N 天后进入新的一周」）—— **已接入自动化**
-  //   ② 世界首领 · 阿尔宙斯（每周六 07:00 换期，卡面写「下一期：星期六07:00」）—— 只登记
-  //   ③ 每周二 · 传说超级团体战（🔒 卡洛斯联盟通关后开放）—— 只登记
+  //   ① 每周 · 对战塔（每周一换周）—— **已接入自动化**（towerAutoTick）
+  //   ② 世界首领 · 阿尔宙斯（周五 18:00 巴黎开期，护盾期 3 天，破盾后开放 24 小时）
+  //      —— 只做「带你过去」：每天 3 次攻击是硬额度，伤害提交云端，见上面那段注释
+  //   ③ 每周二 · 传说超级团体战（卡洛斯联盟通关后开放）—— **已接入自动化**（megaRaidAutoTick）
   // 塔的状态全部从存档 + 记账推出来（towerSnapshot），这里**不点任何东西**：
-  // 点不点由 manageDailyAuto 里的 towerAutoTick 决定。
+  // 点不点由 manageDailyAuto 里的 towerAutoTick / megaRaidAutoTick 决定。
   function weeklyRows(save, now = Date.now()) {
     const kalosOpen = regionChampionDone(save, "kalos");
+    const week = towerWeekKey(now);
     const snap = towerSnapshot(save, now);
     let towerStatus = t("weeklyTowerReady");
     let towerLocked = false;
@@ -10330,12 +10534,24 @@
     }
     return [
       { key: "tower", label: t("weeklyTower"), cycle: t("weeklyTowerCycle"), status: towerStatus, note: t("weeklyTowerNote"), locked: towerLocked },
-      { key: "worldboss", label: t("weeklyBoss"), cycle: t("weeklyBossCycle"), status: t("weeklyPending"), note: t("weeklyBossNote") },
+      {
+        key: "worldboss",
+        label: t("weeklyBoss"),
+        cycle: t("weeklyBossCycle"),
+        status: t("weeklyBossManual"),
+        note: t("weeklyBossNote"),
+        action: "wb-open",
+        actionLabel: t("wbOpen"),
+      },
       {
         key: "legendraid",
         label: t("weeklyLegend"),
         cycle: t("weeklyLegendCycle"),
-        status: kalosOpen ? t("weeklyLegendOpen") : t("weeklyLegendLocked"),
+        status: !kalosOpen ? t("weeklyLegendLocked")
+          : !settings.autoMegaRaid ? t("weeklyLegendOpen")
+          : settings.megaRaidLockedWeek === week ? t("megaRaidNoEntry")
+          : settings.megaRaidDoneWeek === week ? t("megaRaidDone")
+          : t("weeklyLegendReady"),
         note: kalosOpen ? t("weeklyLegendOpen") : t("weeklyLegendLocked"),
         locked: !kalosOpen,
       },
@@ -10348,7 +10564,7 @@
     const startedAt = performance.now();
     let save = null;
     try { save = readSave(); } catch { /* 读不到就当没通关，标成锁着 */ }
-    const html = weeklyRows(save).map((row) => `<div class="pca-weekly-item ${row.locked ? "locked" : ""}" data-weekly="${row.key}"><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.cycle)}</small><span class="pca-weekly-state">${escapeHtml(row.status)}</span></div>`).join("");
+    const html = weeklyRows(save).map((row) => `<div class="pca-weekly-item ${row.locked ? "locked" : ""}" data-weekly="${row.key}"><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.cycle)}</small><span class="pca-weekly-state">${escapeHtml(row.status)}</span>${row.action ? `<button class="pca-btn pca-mini" data-act="${row.action}">${escapeHtml(row.actionLabel)}</button>` : ""}</div>`).join("");
     if (host.dataset.sig !== html) {
       host.dataset.sig = html;
       host.innerHTML = html;
@@ -10638,6 +10854,9 @@
             <label class="pca-row"><input type="checkbox" data-setting="autoTower" ${settings.autoTower ? "checked" : ""}>${t("autoTowerOn")}</label>
             <div class="pca-note" data-auto-hint="tower"></div>
             <div class="pca-note">${t("autoTowerNote")}</div>
+            <label class="pca-row"><input type="checkbox" data-setting="autoMegaRaid" ${settings.autoMegaRaid ? "checked" : ""}>${t("autoMegaRaidOn")}</label>
+            <div class="pca-note" data-auto-hint="megaRaid"></div>
+            <div class="pca-note">${t("autoMegaRaidNote")}</div>
             <div class="pca-note">${t("weeklyNote")}</div>
           </div>
         </div>
@@ -10756,6 +10975,18 @@
           .then(() => log(`${t("dexCopied")}（${ids.length}）`))
           .catch((error) => log(`复制缺失编号失败：${error.message}`, "error"));
       } else if (action.startsWith("plan-")) planAction(action, event.target);
+      else if (action === "wb-open") {
+        // 只负责带你过去，绝不点攻击 —— 世界首领每天只有 3 次，点错就少一次。
+        exclusive(t("wbOpen"), async () => {
+          try {
+            await openWorldBoss();
+          } catch (error) {
+            log(`世界首领入口没找到：${error.message}`, "error");
+            autoNote("worldboss", error.message);
+          }
+          renderWeekly();
+        });
+      }
     });
 
     panel.addEventListener("input", (event) => {
@@ -10842,6 +11073,18 @@
             runtime.towerResumes = 0;
             runtime.towerBusyProbes = 0;
             autoSetReady("tower", 0);
+            log("已清掉本周的「跳过」，稍后重新尝试");
+          }
+          renderWeekly();
+        }
+        // 超级团体战同理：重新勾上 = 「本周再试一次」。
+        if (setting === "autoMegaRaid") {
+          if (event.target.checked) {
+            settings.megaRaidLockedWeek = "";
+            settings.megaRaidDoneWeek = "";
+            runtime.autoFails = runtime.autoFails || {};
+            runtime.autoFails.megaRaid = 0;
+            autoSetReady("megaRaid", 0);
             log("已清掉本周的「跳过」，稍后重新尝试");
           }
           renderWeekly();
@@ -13211,6 +13454,9 @@
     });
     statusNodes(panel, '[data-auto-hint="tower"]').forEach((node) => {
       setText(node, settings.autoTower ? (autoNoteOf("tower") || autoSkipText || t("autoSkipTower")) : "");
+    });
+    statusNodes(panel, '[data-auto-hint="megaRaid"]').forEach((node) => {
+      setText(node, settings.autoMegaRaid ? (autoNoteOf("megaRaid") || autoSkipText || t("megaRaidTodo")) : "");
     });
     // 攻略阵容那一行：这一章按攻略要哪六只、缺哪几只。关掉的时候留空。
     statusNodes(panel, '[data-guide-hint="team"]').forEach((node) => {

@@ -39,7 +39,8 @@ function weeklyApi({ chapters = CHAPTERS, settings = {} } = {}) {
     ${block("  function regionChampionDone(save, region) {", "  function currentRegion(save) {")}
     ${block("  // ── 对战塔：按周记账的纯函数", "  function dailyLabelOf(key) {")}
     ${block("  function weeklyRows(save", "  function renderWeekly() {")}
-    return { weeklyRows, regionChampionDone, towerSnapshot, towerWeekKey, towerTodoThisWeek, settings };
+    ${block("  function megaRaidTodoThisWeek(", "  // 今天还没处理掉的每日项")}
+    return { weeklyRows, regionChampionDone, towerSnapshot, towerWeekKey, towerTodoThisWeek, megaRaidTodoThisWeek, settings };
   `)(chapters, settings);
 }
 
@@ -52,8 +53,9 @@ test("the weekly card lists the three activities the game shows", () => {
   // 塔已经接入了：没成绩、没在跑、没记账 → 「本周可开跑」。
   assert.equal(rows[0].status, "weeklyTowerReady");
   assert.equal(rows[0].locked, false);
-  // 世界首领仍然只是登记。
-  assert.equal(rows[1].status, "weeklyPending");
+  // 世界首领不代打：状态永远写「助手只送你到页面」，右侧挂「前往」按钮。
+  assert.equal(rows[1].status, "weeklyBossManual");
+  assert.equal(rows[1].action, "wb-open");
 });
 
 test("the legendary super raid is shown as locked until the Kalos champion badge is in", () => {
@@ -65,6 +67,35 @@ test("the legendary super raid is shown as locked until the Kalos champion badge
   const open = api.weeklyRows({ adv: { badges: ["岩壁徽章", "卡洛斯冠军"] } });
   assert.equal(open[2].locked, false);
   assert.equal(open[2].status, "weeklyLegendOpen");
+});
+
+// 261213.2：世界首领那一行永远挂「前往」按钮（助手只导航），
+// 团体战那一行改成读自己的按周记账 —— 开关关着时仍然只说「已开放」。
+test("the world boss row always offers a jump button, wherever the switch is", () => {
+  const off = weeklyApi().weeklyRows({ adv: {} })[1];
+  assert.equal(off.action, "wb-open");
+  assert.equal(off.actionLabel, "wbOpen");
+  const on = weeklyApi({ settings: { autoMegaRaid: true } }).weeklyRows({ adv: {} })[1];
+  assert.equal(on.status, "weeklyBossManual", "开着自动化也要说明只送到页面");
+  assert.equal(on.action, "wb-open");
+});
+
+test("the mega raid row reports this week's bookkeeping", () => {
+  const rows = (settings, save = { adv: { badges: ["卡洛斯冠军"] } }) => weeklyApi({ settings }).weeklyRows(save, MONDAY)[2];
+  assert.equal(rows({}).status, "weeklyLegendOpen", "开关关着：只说已开放，不说进度");
+  assert.equal(rows({ autoMegaRaid: true }).status, "weeklyLegendReady", "开着但还没打：可以参战");
+  assert.equal(rows({ autoMegaRaid: true, megaRaidDoneWeek: WEEK }).status, "megaRaidDone");
+  assert.equal(rows({ autoMegaRaid: true, megaRaidLockedWeek: WEEK }).status, "megaRaidNoEntry");
+  // 上周的记账不算数。
+  assert.equal(rows({ autoMegaRaid: true, megaRaidDoneWeek: "2026-12-07" }).status, "weeklyLegendReady");
+});
+
+test("the mega raid only blocks other automation while it is really worth going", () => {
+  const api = weeklyApi({ settings: { autoMegaRaid: true } });
+  const todo = (save) => api.megaRaidTodoThisWeek(save, MONDAY);
+  assert.equal(todo({ adv: {} }), false, "卡洛斯没通关 → 不挡路");
+  assert.equal(todo({ adv: { badges: ["卡洛斯冠军"] } }), true, "通关了、本周还没去 → 挡路");
+  assert.equal(todo({ adv: { badges: ["卡洛斯冠军"], event: { raid: { id: 1 } } } }), false, "团体战在跑 → 让路");
 });
 
 test("the tower row reports the real weekly state read from the save", () => {
