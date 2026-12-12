@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261209.16
+// @version      261209.17
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261209.16";
+  const VERSION = "261209.17";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -8329,12 +8329,23 @@
     return true;
   }
 
+  // 需要**做选择**的弹窗一律不碰。助手自己会开盟友选择框（`.raid-dlg`，里面是
+  // `[data-pick]` 选项），通用关闭逻辑一点 `.dc-x` 就把它关了，正在等 `[data-pick]`
+  // 的那段代码当场超时；更糟的是兜底那个裸 `button` 可能落在某个选项上 —— 等于替你乱选一个。
+  // 真机 2026-12-12 日志里的「有个弹窗点了关不掉：选择一位同伴 好友 星者无疆」就是这条。
+  function choiceModal(modal) {
+    if (!modal) return false;
+    if (modal.classList?.contains?.("raid-dlg")) return true;
+    return Boolean(modal.querySelector(".raid-dlg, [data-pick], .raid-pick, .raid-allies"));
+  }
+
   // 结算 / 图鉴卡这类弹窗：只点弹窗自己身上的关闭按钮。
   async function dismissGameModal(timeout = 4_000) {
     // 丢档 / 花宝石的确认框一律不碰（见 DANGER_MODALS）。
     if (dangerModal()) return false;
     const modal = document.querySelector(".oc-modal, .dexcard-modal, #modal-root.open");
     if (!modal) return false;
+    if (choiceModal(modal)) return false;
     const closer = modal.querySelector(".dc-x, .btn.gold, .dc-actions .btn, button");
     if (!closer) return false;
     await pacedClick(closer, "关闭弹窗");
@@ -8353,6 +8364,16 @@
     if (dangerModal()) return false;
     const modal = document.querySelector(".oc-modal, .dexcard-modal, #modal-root.open");
     if (!modal) return false;
+    // 要做选择的弹窗（盟友 / 队伍）不替人点：占住这一 tick，等它自己关掉。
+    if (choiceModal(modal)) {
+      const reason = "在等一个需要选择的弹窗（盟友 / 队伍），助手不替你乱点";
+      if (runtime.modalWarned !== "choice") {
+        runtime.modalWarned = "choice";
+        log(`${reason} —— 等它自己关掉，或者你选完`);
+      }
+      runtime.autoSkip = reason;
+      return true;
+    }
     // 用户刚动过手（自己点开了详情/图鉴卡）就先别抢，八秒内不碰。
     if (Date.now() - Number(runtime.userInputAt || 0) < USER_FX_HANDOFF_MS) return true;
     const sig = `${modal.className || ""}|${(modal.textContent || "").trim().slice(0, 40)}`;
@@ -9280,7 +9301,9 @@
         label: "远征结算",
         timeout: attempt === 0 ? 8_000 : 12_000,
       }).then(() => true).catch(() => false);
-      if (!shown) log(`地下通道：第 ${Number(bayIndex) + 1} 号槽位点了领取，结算层还没出来，再点一次`, "error");
+      // 只在第一轮报一次，而且不当错误报 —— 第二次点到了就是正常路径（结算层动画慢）。
+      // 真失败的那条在下面（「奖励没领到（结算层没弹）」），那才是 error。
+      if (!shown && attempt === 0) log(`地下通道：第 ${Number(bayIndex) + 1} 号槽位点了领取，结算层还没出来，再点一次`);
     }
     if (!shown) {
       if (ugBayTake(readBay())) {

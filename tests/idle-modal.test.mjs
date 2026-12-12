@@ -28,7 +28,7 @@ function block(name) {
   return source.slice(at, i + 1);
 }
 
-function harness({ modal = null, closes = true, userInputAt = 0, runtime = {} } = {}) {
+function harness({ modal = null, closes = true, userInputAt = 0, runtime = {}, choice = false } = {}) {
   const calls = { clicks: [], logs: [], dismissed: 0 };
   const state = { modal };
   const sandbox = {
@@ -36,6 +36,7 @@ function harness({ modal = null, closes = true, userInputAt = 0, runtime = {} } 
     USER_FX_HANDOFF_MS: 8_000,
     MODAL_RETRY_MS: 20 * 60 * 1000,
     dangerModal: () => null,
+    choiceModal: () => choice,
     document: { querySelector: () => state.modal },
     pacedClick: async (node, label) => { calls.clicks.push(label); return true; },
     sleep: async () => {},
@@ -112,6 +113,44 @@ test('the danger confirmations are never touched', async () => {
   assert.ok(guard.includes('if (dangerModal()) return false;'));
   assert.equal(await api.dismissIdleModal(), true);
   assert.equal(calls.dismissed, 1);
+});
+
+test('a modal that asks you to choose is never clicked on your behalf', async () => {
+  // 真机 2026-12-12 日志：「有个弹窗点了关不掉：选择一位同伴 好友 星者无疆」。
+  // 那是助手自己开的盟友选择框（.raid-dlg），通用关闭逻辑一点 .dc-x 就把它关了，
+  // 正在等 [data-pick] 的那段代码当场超时；兜底的裸 button 还可能落在某个选项上。
+  const { api, calls, runtime } = harness({ modal: { className: 'dexcard-modal raid-dlg' }, choice: true });
+  assert.equal(await api.dismissIdleModal(), true, 'the tick is held so nothing clicks through the veil');
+  assert.equal(calls.dismissed, 0, 'but the dialog itself is left alone');
+  assert.equal(calls.clicks.length, 0);
+  assert.match(runtime.autoSkip, /不替你乱点/);
+  assert.equal(calls.logs.length, 1);
+
+  // 只说一次，别每 tick 刷日志。
+  await api.dismissIdleModal();
+  await api.dismissIdleModal();
+  assert.equal(calls.logs.length, 1);
+  assert.equal(calls.dismissed, 0);
+});
+
+test('choiceModal recognises the ally picker by class and by its option buttons', () => {
+  const fn = block('choiceModal');
+  const sandbox = {
+    document: {},
+    log: () => {},
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${fn}\nthis.api = { choiceModal };`, sandbox);
+  const { choiceModal } = sandbox.api;
+  const node = (className, hit) => ({
+    classList: { contains: (name) => className.split(' ').includes(name) },
+    querySelector: (selector) => (hit && selector.includes(hit) ? {} : null),
+  });
+  assert.equal(choiceModal(null), false);
+  assert.equal(choiceModal(node('dexcard-modal', null)), false, 'a plain dex card is still closable');
+  assert.equal(choiceModal(node('dexcard-modal raid-dlg', null)), true, 'the ally dialog is recognised by class');
+  assert.equal(choiceModal(node('dexcard-modal', '[data-pick]')), true, 'and by its option buttons');
+  assert.equal(choiceModal(node('dexcard-modal', '.raid-allies')), true);
 });
 
 test('both tick branches route stray modals through the new exit', () => {
