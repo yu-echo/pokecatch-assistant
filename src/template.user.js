@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261213.2
+// @version      261213.3
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261213.2";
+  const VERSION = "261213.3";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -10230,7 +10230,15 @@
       return autoSkip(t("autoSkipBusy"));
     }
     // 只在真打起来的时候让路；每日团体战这类"事件在进行中"只是背景推进，不占视图。
-    if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
+    // 「战斗在跑」不等于「什么都做不了」：切页面**不会**打断游戏自己的推进
+    // （2026-12-05 实测，停在培育屋页 12 秒，章节节点照样往前走）。
+    // 所以这里只拦 `adv.pending`（碑文这类当场要做选择的）；`adv.battle` 记一笔
+    // `battleLive`，只用来挡住「要占整块冒险屏」的那几件事（糖果 / 方块 / 团体战 / 塔 / 团战）。
+    // 真机 2026-12-13 10:23 自检：本章连着战败 56 次、`adv.battle` 恒真，
+    // 于是培育屋的蛋到点不孵、地下通道还有 1 趟待领也不领，面板只写「战斗进行中，
+    // 等这一场打完」—— 那句话永远等不到。培育屋 / 地下必须放行。
+    if (save?.adv?.pending) return autoSkip(t("autoSkipBattle"));
+    const battleLive = Boolean(save?.adv?.battle);
 
     const now = Date.now();
     // 糖果挑战正在冒险页里跑（存档里 run 还在）：本页什么都不用点，等这一趟自己跑完。
@@ -10293,18 +10301,19 @@
       runtime.dailyRaidScreenAt = 0;
       runtime.dailyRaidScreenGiven = false;
     }
-    if (candyOn && now >= autoReadyAt("candy")) {
+    // 这几件都要占整块冒险屏，只能等战斗空档；`battleLive` 时直接跳过它们。
+    if (candyOn && !battleLive && now >= autoReadyAt("candy")) {
       const done = await autoRun("candy", t("autoCandy"), () => candyAutoTick(), { ok: 120_000, giveUpDay: "candySkipDay" });
       if (done) return true;
     }
-    if (blocOn && settings.blocLockedDay !== ugParisDay() && now >= autoReadyAt("bloc")) {
+    if (blocOn && !battleLive && settings.blocLockedDay !== ugParisDay() && now >= autoReadyAt("bloc")) {
       const done = await autoRun("bloc", t("autoBloc"), () => blocAutoTick(), { ok: 120_000, giveUpDay: "blocSkipDay" });
       if (done) return true;
     }
     // ③ 对战塔（每周）：只在"本周还没成绩、也没在跑、团体战也没占着屏"时才去。
     // 塔一开跑就占住冒险屏，而且游戏自己配队、不用我们选 —— 所以排在糖果 / 方块之后。
     // 放弃记账不走 autoRun 的 giveUpDay（那个写的是巴黎日期，塔要按周算），由 towerAutoTick 自己记。
-    if (towerOn && now >= autoReadyAt("tower")) {
+    if (towerOn && !battleLive && now >= autoReadyAt("tower")) {
       if (save?.adv?.event?.raid) {
         autoNote("tower", t("towerWaitingRaid"));
       } else if (!towerTodoThisWeek(save)) {
@@ -10320,7 +10329,7 @@
     }
     // ③' 传说超级团体战（每周二）：和塔一样是「占住冒险屏」的整趟玩法，
     // 排在塔后面。它自带配队按钮（`[data-mr-team]`）+ 游戏优化，比自己拼队稳。
-    if (megaRaidOn && now >= autoReadyAt("megaRaid")) {
+    if (megaRaidOn && !battleLive && now >= autoReadyAt("megaRaid")) {
       if (save?.adv?.event?.raid) {
         autoNote("megaRaid", t("towerWaitingRaid"));
       } else if (settings.megaRaidDoneWeek === towerWeekKey(now)) {
@@ -10343,6 +10352,8 @@
         autoNote("underground", t("autoSkipUnderground"));
       }
     }
+    // 剩下这几件都要等战斗空档；战斗一直在跑就把这句留在面板上，别让用户以为助手死了。
+    if (battleLive) return autoSkip(t("autoSkipBattle"));
     return false;
   }
 

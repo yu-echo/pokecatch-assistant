@@ -161,3 +161,26 @@ test("the weekly raid code adds no second click site", () => {
   // 全文件只允许一处 `.click()`，而且只能在 pacedClick 里 —— 这条是硬不变式，新代码不许破。
   assert.equal(template.split(".click()").length - 1, 1);
 });
+
+// 真机 2026-12-13 10:23 自检：本章连着战败 56 次、`adv.battle` 恒真，
+// 培育屋的蛋到点不孵、地下通道还有 1 趟待领也不领，面板只写「战斗进行中，等这一场打完」。
+// 那句永远等不到 —— 因为 idle 分支原来拿 `adv.battle` 当总闸。
+test("a live battle only blocks the tasks that need the whole adventure screen", () => {
+  const manage = block("  async function manageDailyAuto(save) {", "  function renderDailyList() {");
+  const idle = manage.slice(manage.indexOf("const battleLive"));
+  assert.ok(idle.length > 0, "battleLive must be computed in the idle branch");
+  // 「当场要做选择」仍然是一票否决，而且必须排在 battleLive 之前。
+  assert.ok(manage.indexOf('if (save?.adv?.pending) return autoSkip(t("autoSkipBattle"))') > 0);
+  assert.ok(manage.indexOf('if (save?.adv?.pending)') < manage.indexOf("const battleLive ="));
+  assert.ok(!idle.includes("save?.adv?.pending"), "pending is settled before battleLive");
+  // 要占整屏的四件：糖果 / 方块 / 塔 / 团战 —— 都必须带 !battleLive。
+  for (const key of ["candyOn", "blocOn", "towerOn", "megaRaidOn"]) {
+    assert.ok(new RegExp(`${key} && !battleLive`).test(idle), `${key} must wait for the battle to end`);
+  }
+  // 培育屋与地下通道只「看一眼就走」，不许被 battleLive 挡住。
+  const pensionAt = idle.indexOf("if (pensionAny)");
+  assert.ok(pensionAt > 0, "the egg timer must still run");
+  assert.ok(!idle.slice(0, pensionAt).includes("return autoSkip"), "nothing may bail before the egg timer");
+  assert.ok(idle.includes('autoRun("underground"'), "the XP source must still run during a battle");
+  assert.ok(idle.includes("if (battleLive) return autoSkip(t(\"autoSkipBattle\"));"), "and the panel still says why");
+});

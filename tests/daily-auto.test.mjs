@@ -304,8 +304,9 @@ test("automation wires into the main loop and stays off by default", () => {
   assert.ok(autoBlock.includes('autoReadyAt("pension")'));
   assert.ok(autoBlock.includes('autoReadyAt("underground")'));
   assert.ok(autoBlock.includes("autoRun("));
-  // 战斗中让路，但"每日团体战进行中"不算——那条曾经让整个自动化整天轮不到
-  assert.ok(autoBlock.includes("if (save?.adv?.battle || save?.adv?.pending) return autoSkip(t(\"autoSkipBattle\"));"));
+  // 战斗中让路，但"每日团体战进行中"不算——那条曾经让整个自动化整天轮不到。
+  // 261213.3 起只拦 `adv.pending`；`adv.battle` 记成 battleLive，只挡要占整屏的那几件。
+  assert.ok(autoBlock.includes('if (save?.adv?.pending) return autoSkip(t("autoSkipBattle"));'));
   assert.ok(autoBlock.includes('autoRun("underground", t("autoUnderground")'));
   assert.ok(autoBlock.includes('autoRun("pension", t("autoPension")'));
 });
