@@ -27,7 +27,8 @@ function loadHold({ settings = {}, runtime = {} } = {}) {
     const t = (key) => key;
     const log = (message, level) => logs.push({ message, level: level || "info" });
     const renderStatus = () => {};
-    ${block("  function candyDoneToday(save) {", "  // 糖果工厂：一天一趟")}
+    const regionChampionDone = () => false;
+    ${block("  // 每天能跑几趟", "  // 糖果工厂：一天一趟")}
     ${block("  // ── 每日优先：糖果 / 团体战 / 方块 挡在推图·收集前面", "  async function manageDailyAuto(save) {")}
     return { dailyTodoToday, dailyHoldTick, releaseDailyHold, runtime, settings, logs,
       DAILY_HOLD_LIMIT, DAILY_BATTLE_LIMIT, DAILY_HOLD_RETRIES };

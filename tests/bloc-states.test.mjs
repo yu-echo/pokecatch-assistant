@@ -45,6 +45,8 @@ function loadBloc(world = {}) {
     const runtime = {};
     const ugParisDay = () => "${DAY}";
     const t = (key) => key;
+    const regionChampionDone = () => false;
+    ${block("  // 每天能跑几趟", "  // 糖果工厂：一天一趟")}
     const log = (message) => logs.push(message);
     const readSave = () => (${JSON.stringify(save)});
     const saveSettings = () => {};

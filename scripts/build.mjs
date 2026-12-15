@@ -184,6 +184,15 @@ function evaluateLiteral(source, args = {}) {
   return Function(...Object.keys(args), `"use strict"; return (${source});`)(...Object.values(args));
 }
 
+// 数据只认字面量、不认混淆后的变量名（每次构建都会换）：
+// 用数据里稳定的字符串当锚点，再在它前面一小段窗口里找紧挨着的常量定义。
+// 例如 `const N=.01,d=15,…O=[{gem:"gengarite"`（新包）与 `const D=.01,h=15,_=[{gem:"gengarite"`（旧包）。
+function matchNear(anchor, pattern, window = 1200) {
+  const at = bundle.indexOf(anchor);
+  if (at < 0) return null;
+  return bundle.slice(Math.max(0, at - window), Math.min(bundle.length, at + window)).match(pattern);
+}
+
 // 标记只按属性名匹配，不绑定混淆后的命名空间变量（a./s./i. 每次构建都会变）
 const pokedex = evaluateLiteral(extractLiteralEndingAtPattern(/\.POKEDEX=\[/, "[", "]"));
 const moves = evaluateLiteral(extractLiteralEndingAtPattern(/\.MOVES=\{/, "{", "}"));
@@ -410,7 +419,8 @@ const megaChapterConfig = evaluateLiteral(extractLiteralFromPattern(/MEGA_CHAPTE
 // 第 9 类来源：推币机（a.CoinPusher）天空的 megaSlot 固定掉一颗 —— 目前只有 alakazite。
 // 掉落条件是 `!Mega.found(key,false) && !Mega.found(key,true)`（普通 + 异色都到手后就不掉了），
 // 落地时按「普通已有→给异色 / 异色已有→给普通 / 都没有→10% 异色」结算。
-const megaPusherKey = bundle.match(/Yr="([a-z-]+)",Wr=\["kings-rock"/)?.[1];
+// 变量名每次构建都换：`Yr="alakazite",Wr=["kings-rock"`（旧）→ `ai="alakazite",hi=["kings-rock"`（新）
+const megaPusherKey = matchNear('="alakazite",', /="([a-z-]+)",[A-Za-z_$][\w$]*=\["kings-rock"/)?.[1];
 if (!megaPusherKey) throw new Error("coin pusher mega key not found");
 // 第 10 类来源：布拉塔诺博士实验室的一次性赠礼 —— 章节 steps 里的
 //   `{kind:"gift", gift:{key:"gem-kanto-kalos", items:[...]}, byStarter:{starter:"starter-kanto-kalos", 4:{gift}, 7:{gift}}}`
@@ -432,12 +442,17 @@ const megaLab = {
   charizardCap: 1,
 };
 // 培育屋：袋兽（115）带 egg 标记 → kangaskhanite；差不多娃娃（531）在培育屋里孵满 25 颗蛋 → audinite
-const megaNurse = Number(bundle.match(/fe=(\d+),oe=(\d+),le=(\d+)/)?.[2]);
-const megaNurseEggs = Number(bundle.match(/fe=(\d+),oe=(\d+),le=(\d+)/)?.[3]);
-const megaKangaskhan = Number(bundle.match(/fe=(\d+),oe=(\d+),le=(\d+)/)?.[1]);
-const megaShinyFirst = Number(bundle.match(/C=([.\d]+),O=\[\{gem:"venusaurite"/)?.[1]);
-const megaSpotRate = Number(bundle.match(/D=([.\d]+),h=(\d+),_=\[\{gem:"gengarite"/)?.[1]);
-const megaSpotGap = Number(bundle.match(/D=([.\d]+),h=(\d+),_=\[\{gem:"gengarite"/)?.[2]);
+// 新包 `ee=115,Z=531,ce=25`，旧包 `fe=115,oe=531,le=25` —— 只看紧挨着 115 的那几个常量。
+const megaNurseCfg = matchNear('=115,', /([A-Za-z_$][\w$]*)=(\d+),([A-Za-z_$][\w$]*)=(\d+),([A-Za-z_$][\w$]*)=(\d+),/, 160);
+const megaKangaskhan = Number(megaNurseCfg?.[2]);
+const megaNurse = Number(megaNurseCfg?.[4]);
+const megaNurseEggs = Number(megaNurseCfg?.[6]);
+// 定点 mega 掉落率 / 冷却：`const N=.01,d=15,…`（新）或 `const D=.01,h=15,…`（旧）
+const megaSpotCfg = matchNear('{gem:"gengarite",at:"kanto:Tour Pokémon"', /const [A-Za-z_$][\w$]*=([.\d]+),[A-Za-z_$][\w$]*=(\d+),/);
+const megaSpotRate = Number(megaSpotCfg?.[1]);
+const megaSpotGap = Number(megaSpotCfg?.[2]);
+// 首次异色概率：`xe=.1,I=[{gem:"venusaurite"`（新）或 `C=.1,O=[{gem:"venusaurite"`（旧）
+const megaShinyFirst = Number(matchNear('{gem:"venusaurite",fam:[1,2,3]', /([A-Za-z_$][\w$]*)=([.\d]+),[A-Za-z_$][\w$]*=\[\{gem:"venusaurite",fam:\[1,2,3\]/)?.[2]);
 if (!megaLabDefault.length || !megaLabStarter4.length || !megaLabStarter7.length) {
   throw new Error("mega lab gift items not found");
 }
@@ -466,10 +481,13 @@ const casinoMultCoef = evaluateLiteral(extractLiteralFromPattern(/=\{1:1,5:1\.5,
 const casinoJackpot = evaluateLiteral(extractLiteralFromPattern(/=\{1:5,5:25,10:50,50:250,100:500\}/, "{", "}"));
 const casinoMystery = evaluateLiteral(extractLiteralFromPattern(/=\[\[\["exp-candy-s"/, "[", "]"));
 const casinoMilestones = evaluateLiteral(extractLiteralFromPattern(/=\[\{at:25e3,id:137\}/, "[", "]"));
-const casinoTwoBerry = Number(bundle.match(/,A=(\d+),me=(\d+),re=\[/)?.[1]);
-const casinoTwoKoki = Number(bundle.match(/,A=(\d+),me=(\d+),re=\[/)?.[2]);
+// 线头两个树莓果 / 两个 Kokiyas 的额外赔付：新包 `O=2,fe=1,J=["seven berry…`，旧包 `A=2,me=1,re=["seven berry…`
+const casinoTwoCfg = matchNear('=["seven berry psy koki pika bar magneti berry', /([A-Za-z_$][\w$]*)=(\d+),([A-Za-z_$][\w$]*)=(\d+),([A-Za-z_$][\w$]*)=\["seven berry psy koki pika bar magneti berry/, 400);
+const casinoTwoBerry = Number(casinoTwoCfg?.[2]);
+const casinoTwoKoki = Number(casinoTwoCfg?.[4]);
 const casinoBet = Number(bundle.match(/\?\.bet\|\|(\d+)/)?.[1]);
-const casinoSpinMs = Number(bundle.match(/,he=re\[0\]\.length,ne=(\d+),/)?.[1]);
+// 每局转动时长：新包 `de=J[0].length,z=120,`，旧包 `he=re[0].length,ne=120,`
+const casinoSpinMs = Number(bundle.match(/\.map\([A-Za-z_$][\w$]*=>[A-Za-z_$][\w$]*\.split\(" "\)\),[A-Za-z_$][\w$]*=[A-Za-z_$][\w$]*\[0\]\.length,[A-Za-z_$][\w$]*=(\d+),/)?.[1]);
 const casinos = evaluateLiteral(extractLiteral("CASINOS:[", "[", "]"));
 const pusherDef = evaluateLiteral(extractLiteralFromPattern(/=\{W:\d+,D:\d+,R:\d+,PMIN:\d+,PMAX:\d+/, "{", "}"));
 if (!casinoSymbols.seven || !casinoReels.length || !casinoLines.length || !casinoMults.length

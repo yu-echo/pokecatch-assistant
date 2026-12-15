@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261213.3
+// @version      261216.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261213.3";
+  const VERSION = "261216.1";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -48,7 +48,14 @@
   // 与旧包逐字段比对 DATA：species 906 / chapters 102 / moves 663 / specialZones 56 /
   // encounters 74 / habitats 265 / battle 参数全部相同，0 章有差异，新物种 0 个。
   // 旧包留在列表里，免得 CDN 还发着旧文件时被误判成「未验证」。
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]);
+  // 2026-12-16：线上换包（95e43dca13 → 784c82c0ab）。数据不再是「只换哈希」：
+  //   · 新增阿尔宙斯妖精形态 #49317（species 906 → 907，rank 同步多一条）；
+  //   · 好友狩猎区（Safari des Amis）的出没表从 day/night/rain 改成 storm（+ 少数 5.0 权重）。
+  //   · 章节 102 / moves / specialZones / mega / casino 全部相同 —— 只修了这几处数据。
+  //   · 玩法侧改动（v0.6.24~.249）：卡洛斯联盟后糖果工厂每天可跑 2 趟、宝可方块每天 2 次攻击；
+  //     糖果取消每日 Super Bonbon 上限（SB_DAY=1e9）；零点后当日计划由云端下发，加载中状态是 "day"。
+  // 旧包留在列表里，免得 CDN 还发着旧文件时被误判成「未验证」。
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313", "95e43dca13"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
@@ -152,6 +159,7 @@
       autoBlocNote: "有首领时用游戏自带的「优化」直接配队，再点游戏自己的「攻击」；没有首领时不动手。",
       autoSkipCandy: "今天已经跑过了", autoSkipBloc: "今天已经打过，或没有首领",
       blocLocked: "还没解锁（要先打通合众）",
+      candyLocked: "还没解锁（要先打通丰缘）",
       autoTower: "对战塔", autoTowerOn: "每周自动开跑一趟",
       autoTowerNote: "塔不用选队：游戏自己从 PC 里按种族值从强到弱上，每物种只上一次、中途不回复，差 10 级以上的自动休息。助手只点游戏自己的「开始 / 继续」，绝不点「放弃」。一周一趟 —— 本周已经有成绩就不再開（重爬第 1 层不发任何奖励）。",
       autoSkipTower: "本周已经跑过了",
@@ -174,6 +182,7 @@
       dailyUgOk: "次数用完、槽位也空了", dailyUgLeft: "还能派 {n} 趟", dailyPensionLeft: "还有 {n} 颗蛋到点",
       dailyOff: "未开启", dailyUgLocked: "还没解锁", dailyCandyTodo: "今天还没跑", dailyBlocTodo: "今天还没打",
       dailyCandyRunning: "进行中，会接着点继续挑战", dailyCandySkipped: "连续没认出状态，今天跳过",
+      dailyCandyOneLeft: "第 1 趟跑完了，还能再跑 1 趟（卡洛斯）",
       dailyCandyWaitingBusy: "等推图 / 收集停下来就跑",
       dailyCandyWaitingRaid: "等今天的团体战打完",
       dailyRaidWaitingCandy: "等糖果挑战跑完",
@@ -415,6 +424,7 @@
       autoBlocNote: "With a boss up it uses the game's own Optimise, then taps the game's own Attack. Does nothing when no boss is up.",
       autoSkipCandy: "Already ran today", autoSkipBloc: "Already attacked, or no boss today",
       blocLocked: "locked (clear the Unova league first)",
+      candyLocked: "locked (clear the Hoenn league first)",
       autoTower: "Battle Tower", autoTowerOn: "Start one run every week",
       autoTowerNote: "The tower needs no team picking: the game itself sends your PC from strongest to weakest, one per species, with no healing, and benches anything more than 10 levels under the floor. The assistant only taps the game's own Start / Resume and never taps Abandon. One run a week — it stops once the week already has a result, because climbing again from floor 1 pays nothing.",
       autoSkipTower: "already ran this week",
@@ -437,6 +447,7 @@
       dailyUgOk: "no runs left, no bays busy", dailyUgLeft: "{n} runs left", dailyPensionLeft: "{n} eggs ready",
       dailyOff: "off", dailyUgLocked: "locked", dailyCandyTodo: "not run yet", dailyBlocTodo: "not fought yet",
       dailyCandyRunning: "in progress, will keep resuming", dailyCandySkipped: "unrecognised, skipped today",
+      dailyCandyOneLeft: "first run done, one more left (Kalos)",
       dailyCandyWaitingBusy: "runs once push/collect stops",
       dailyCandyWaitingRaid: "waits for today's raid to finish",
       dailyRaidWaitingCandy: "waits for the candy run to finish",
@@ -722,6 +733,8 @@
     candyPlayedDay: "",
     // 连续几次认不出页面状态时记在这里，当天不再碰这个页面。
     candySkipDay: "",
+    // 糖果工厂还没解锁（要先打通丰缘联盟）：当天不再往团体战页跑。
+    candyLockedDay: "",
     blocSkipDay: "",
     ugSkipDay: "",
     autoBloc: false,
@@ -1879,7 +1892,8 @@
       //   只认 gym 会跳过它们直接蹦到下一个道馆（真机 2026-12-08：实际 22，脚本算成 32）。
       && (everyCap || (item.steps || []).some((step) => step.kind === "gym"))
       // 冠军徽章已经拿到手的联盟章跳过，跟游戏里 nextGymOf 的判定一致。
-      && !(item.steps || []).some((step) => step.kind === "champion" && badges.includes(step.badge))
+      // 冠军步骤的 kind 是 "gym"（额外带 champion:true），不是 "champion" —— 261216 修。
+      && !(item.steps || []).some((step) => step.kind === "gym" && step.champion && badges.includes(step.badge))
     )) || null;
   }
 
@@ -1893,14 +1907,25 @@
     return Math.min(maxLevel, Number(next?.levelCap) || Number(DATA.battle?.leagueDoneCap) || maxLevel);
   }
 
-  // 这个地区的联盟冠军徽章拿到手没有。判据和游戏一致：章节里 champion 步骤的 badge 进了 adv.badges。
-  // 传说超级团体战（每周二）就卡在卡洛斯这一关。
+  // 这个地区通关了没有。判据跟游戏 STORY.regionDone 一致：
+  //   冠军步骤（kind:"gym" + champion:true）的 badge 进了 adv.badges；
+  //   或 adv.unlocked 已经越过本地区最后一个联盟章（游戏也认这个）。
+  // 传说超级团体战（每周二）就卡在卡洛斯这一关；卡洛斯通关后糖果工厂 / 宝可方块每天多一趟也看它。
+  // 261216 修：以前写的是 step.kind === "champion"，可生成数据里根本没有这种 kind ——
+  // 冠军步骤的 kind 是 "gym"，只多带一个 champion:true。于是这里恒为 false：
+  // 卡洛斯通关后传说超级团体战还显示锁定，每日多一趟也永远判不出来。
   function regionChampionDone(save, region) {
     const badges = Array.isArray(save?.adv?.badges) ? save.adv.badges : [];
-    return DATA.chapters.some((item) => (
-      item.region === region
-      && (item.steps || []).some((step) => step.kind === "champion" && badges.includes(step.badge))
-    ));
+    const unlocked = Number(save?.adv?.unlocked || 0);
+    const chapters = DATA.chapters.filter((item) => item.region === region);
+    const league = chapters.filter((item) => item.league);
+    const pool = league.length ? league : chapters;
+    if (!pool.length) return false;
+    const lastIndexes = pool.map((item) => Number(item.index)).filter(Number.isFinite);
+    if (lastIndexes.length && unlocked > Math.max(...lastIndexes)) return true;
+    return pool.some((item) => (item.steps || []).some((step) => (
+      step.kind === "gym" && step.champion && badges.includes(step.badge)
+    )));
   }
 
   function currentRegion(save) {
@@ -8924,31 +8949,43 @@
       t("dailyPensionOk"), t("dailyPensionLeft").replace("{n}", readyEggs),
       settings.autoPension || settings.penAutoHatch);
 
-    // 糖果：一天一趟，中途停下要接着点「继续挑战」。
-    // 完成判据看存档（`candy.played` = 开跑那天、`run` 为空），不再依赖"我们有没有去看过页面"。
+    // 糖果：一天一趟（卡洛斯联盟通关后每天两趟），中途停下要接着点「继续挑战」。
+    // 完成判据看存档（`candy.played` = 开跑那天、`run` 为空、`runs` 跑满当天趟数），
+    // 不再依赖"我们有没有去看过页面"。页面确认过的记账（candyPlayedDay）只是补一笔。
     // 推图 / 收集在跑、又不是"每日优先"挡着的时候，糖果是让路的 ——
     // 真机 2026-12-05：用户问「为啥糖果没跑」，面板却只写「今天还没跑」，谁也不解释原因。
     // 261208.2 起脚本一启动就先做每日（见 dailyHoldTick），那种情况下这一行改说「每日优先」。
-    const candyDone = candyDoneToday(save) || settings.candyPlayedDay === day || settings.candySkipDay === day;
+    const candyDone = candyFinishedToday(save) || settings.candySkipDay === day;
     const candyBusy = runtime.mode !== "idle" && !runtime.dailyHold;
     // 今日团体战没打完时糖果在排队等它 —— 这一行要说等什么，不然看着像没在干活。
     const candyWaitingRaid = Boolean(save?.adv?.event?.raid) && !candyDone;
+    // 新包卡洛斯通关后每天两趟：第 1 趟跑完别写「今天还没跑」，如实说还剩一趟。
+    const candyRuns = Number(save?.candy?.runs) >= 1 ? Number(save.candy.runs) : 1;
+    const candyNeedMore = !candyDone
+      && !save?.candy?.run
+      && String(save?.candy?.played || "") === day
+      && candyRuns >= 1
+      && candyRuns < dailyRunsPerDay(save);
     add("candy", t("dailyCandy"), "autoCandy", candyDone,
       t("dailyCandyOk"),
       settings.candySkipDay === day
         ? t("dailyCandySkipped")
-        : (save?.candy?.run
-          ? t("dailyCandyRunning")
-          : (candyWaitingRaid
-            ? t("dailyCandyWaitingRaid")
-            : (candyBusy ? t("dailyCandyWaitingBusy") : (runtime.dailyHold ? t("dailyHoldQueued") : t("dailyCandyTodo"))))));
+        : (settings.candyLockedDay === day
+          ? t("candyLocked")
+          : (save?.candy?.run
+            ? t("dailyCandyRunning")
+            : (candyNeedMore
+              ? t("dailyCandyOneLeft")
+              : (candyWaitingRaid
+                ? t("dailyCandyWaitingRaid")
+                : (candyBusy ? t("dailyCandyWaitingBusy") : (runtime.dailyHold ? t("dailyHoldQueued") : t("dailyCandyTodo"))))))));
 
     // 方块要打通合众才会出现在团体战首页；解锁前那条线整天不出现，清单里如实标「未解锁」。
-    add("bloc", t("dailyBloc"), "autoBloc", settings.blocRunDay === day,
+    add("bloc", t("dailyBloc"), "autoBloc", blocFinishedToday(save),
       t("dailyBlocOk"),
       settings.blocLockedDay === day
         ? t("blocLocked")
-        : (runtime.dailyHold && settings.blocRunDay !== day ? t("dailyHoldQueued") : t("dailyBlocTodo")));
+        : (runtime.dailyHold && !blocFinishedToday(save) ? t("dailyHoldQueued") : t("dailyBlocTodo")));
 
     let ugDone = false;
     let ugUnlocked = false;
@@ -9015,63 +9052,130 @@
   }
 
   // 糖果工厂的页面状态靠**按钮组合**认，不看文案（中/法/英三套都会变）：
-  //   played   只有倒计时 [data-cr-timer] —— 今天的 run 已经打完
+  //   played   没有 [data-cr-go]，那块禁用的 .mp-go 按钮本身就是倒计时（里面有 [data-cr-timer]）
   //   watching [data-cr-follow]「观看挑战」—— run 正在冒险页里跑，本页没得点
   //   resume   [data-cr-go] + [data-cr-stop] —— 中途停下，可以「继续挑战」
-  //   start    只有 [data-cr-go] —— 还没开跑
+  //   start    只有 [data-cr-go]（可点）—— 还没开跑
+  //   team     [data-cr-go] 禁用 + 有队伍面板 / 今日属性：今天还没配队
+  //   day      [data-cr-go] 禁用 + 没有今日属性：云端日计划还没到（或加载失败）
+  //   locked   [data-cr-go] 禁用 + 没有队伍面板：丰缘联盟没通关
   // 0.22.12 及以前只认「开始挑战」，点完就把 candyRunDay 记成今天已完成，于是
   // 「继续挑战」再也没人点 —— 队伍停在第 58 层不动，用户看到的就是"卡住了"。
+  // 261216 修：新包把「Nouveau run dans …」也挂到了标题栏（非 played 状态也有 [data-cr-timer]），
+  // 只看整个 root 会把禁用按钮的 team / day / locked 全认成 played —— 于是「没打却显示今天跑完了」。
   function candyPageState(root = document.querySelector(CANDY.root)) {
     if (!root) return "missing";
     const go = root.querySelector(CANDY.go);
     if (go && !go.disabled) return root.querySelector("[data-cr-stop]") ? "resume" : "start";
     if (root.querySelector("[data-cr-follow]")) return "watching";
-    if (root.querySelector("[data-cr-timer]")) return "played";
-    if (go) return "busy"; // 按钮在但禁用、又没有倒计时：渲染了一半
+    if (root.querySelector(".mp-go [data-cr-timer]")) return "played";
+    if (go) {
+      if (!root.querySelector(".cr-team")) return "locked";
+      return root.querySelector(".cr-type") ? "team" : "day";
+    }
     return "unknown";
+  }
+
+  // 每天能跑几趟：新包（构建 784c82c0ab）起 CONFIG.CANDY_RUN.MORE = ["kalos"]、
+  // CONFIG.BLOC_BOSS.MORE = ["kalos"]，卡洛斯联盟通关后每天各多一趟。
+  function dailyRunsPerDay(save) {
+    return 1 + (regionChampionDone(save, "kalos") ? 1 : 0);
   }
 
   // 「今天打完了没」存档里就有答案，不用去看页面。
   // 游戏 `E()` 把 `played` 记成**开跑那天**的日期键（`Intl` Europe/Paris，和 ugParisDay 同一套），
-  // `run` 为空 = 这趟已经结束（`finish()` 里 `E().run = null`）。所以
-  // `played === 今天 && !run` 就是"今天的挑战已完成"。
-  // 为什么不能靠看页面：推图期间糖果是让路的（0.22.8），我们根本不会去糖果页，
+  // `run` 为空 = 这趟已经结束（`finish()` 里 `E().run = null`），`runs` = 今天已开了几趟
+  // （`newRun()` 里 `runs = played === 今天 ? (runs ?? 1) + 1 : 1`）。
+  // 所以 `played === 今天 && !run && runs >= 当天趟数` 才是"今天的挑战已完成"。
+  // 旧包存档没有 runs 字段，按 1 趟算。
+  // 为什么不能只靠看页面：推图期间糖果是让路的（0.22.8），我们根本不会去糖果页，
   // 于是 `candyPlayedDay` 永远记不上，清单就一直撒谎说"进行中，会接着点继续挑战"
   // （真机 2026-12-04 12:56：游戏上写着"今天的挑战已完成 20/25"，面板还说进行中）。
   function candyDoneToday(save) {
     const candy = save?.candy;
     if (!candy || candy.run) return false;
-    return String(candy.played || "") === ugParisDay();
+    if (String(candy.played || "") !== ugParisDay()) return false;
+    const runs = Number(candy.runs) >= 1 ? Number(candy.runs) : 1;
+    return runs >= dailyRunsPerDay(save);
   }
 
-  // 糖果工厂：一天一趟，中途可以「继续挑战」。开跑、接着跑、跑完、认不出 —— 四件事分开办。
+  // 今天算不算收工（清单 / 调度共用）：存档说跑满，或页面上确认过（candyPlayedDay = 今天）。
+  // 旧版（≤261213.3）会把「第 1 趟跑完、卡洛斯后还能再跑」误记成已完成 ——
+  // 存档明说今天只跑了 1 趟、还能再跑时，那笔旧账不认，回去跑第 2 趟。
+  function candyFinishedToday(save) {
+    if (candyDoneToday(save)) return true;
+    if (settings.candyPlayedDay !== ugParisDay()) return false;
+    const candy = save?.candy;
+    const runs = Number(candy?.runs);
+    if (candy && !candy.run && String(candy.played || "") === ugParisDay()
+      && runs >= 1 && runs < dailyRunsPerDay(save)) return false;
+    return true;
+  }
+
+  // 方块 boss 同样有 runs（每次攻击 +1）和 MORE:["kalos"]，判据与糖果一样。
+  // 旧版只记 `blocRunDay`（点完攻击就写），卡洛斯后第 1 次攻击完就会被当成今天打完了。
+  function blocDoneToday(save) {
+    const bloc = save?.bloc;
+    if (!bloc) return false;
+    if (String(bloc.played || "") !== ugParisDay()) return false;
+    const runs = Number(bloc.runs) >= 1 ? Number(bloc.runs) : 1;
+    return runs >= dailyRunsPerDay(save);
+  }
+
+  function blocFinishedToday(save) {
+    if (blocDoneToday(save)) return true;
+    if (settings.blocRunDay !== ugParisDay()) return false;
+    const bloc = save?.bloc;
+    const runs = Number(bloc?.runs);
+    if (bloc && String(bloc.played || "") === ugParisDay()
+      && runs >= 1 && runs < dailyRunsPerDay(save)) return false;
+    return true;
+  }
+
+  // 糖果工厂：一天一趟（卡洛斯后两趟），中途可以「继续挑战」。开跑、接着跑、跑完、认不出 —— 分开办。
   async function candyAutoTick() {
     if (!settings.autoCandy) return false;
     const save = readSave();
     if (save?.adv?.battle || save?.adv?.pending) return false;
 
     const day = ugParisDay();
-    // 存档说今天已经打完：连页面都不用去，顺手把记账补上。
-    if (candyDoneToday(save)) {
-      if (settings.candyPlayedDay !== day) {
-        settings.candyPlayedDay = day;
+    // 今天已经放弃：不碰这个页面。
+    if (settings.candySkipDay === day) return autoSkip(t("autoSkipCandy"));
+    // 今天已经确认过（页面看到过「今天打完了」倒计时）：不碰这个页面。
+    // 只有旧版误记的 candyPlayedDay 会被 candyFinishedToday 否掉 —— 那种情况清掉旧账，接着去跑。
+    if (settings.candyPlayedDay === day && candyFinishedToday(save)) {
+      if (candyDoneToday(save) && settings.candyRunDay !== day) {
         settings.candyRunDay = day;
         saveSettings();
-        autoNote("candy", "今日挑战已完成");
       }
       return autoSkip(t("autoSkipCandy"));
     }
-    // 确认打完（看到过倒计时）或今天已经放弃：不碰这个页面。
-    if (settings.candyPlayedDay === day || settings.candySkipDay === day) return autoSkip(t("autoSkipCandy"));
+    if (settings.candyPlayedDay === day) {
+      settings.candyPlayedDay = "";
+      saveSettings();
+    }
 
+    // 存档说今天跑满也要开一次页面确认：新包云端可能把当天的糖果重掷（day 带 reset），
+    // 重掷后 played 还是今天、页面却已经允许再跑一趟。以前凭存档直接跳过，
+    // 结果就是「没打却显示今天跑完了」。
     await gotoRaidPage(CANDY.tab, CANDY.root, "糖果工厂页");
     await sleep(400);
 
-    // 等一个"能认出来"的状态；认不出就交给上层计失败（连续三次当天跳过）。
-    const state = await waitFor(() => {
+    // 等一个"能认出来"的状态；day = 云端日计划还没到（加载中），也先等；
+    // 认不出就交给上层计失败（连续三次当天跳过）。
+    let state = await waitFor(() => {
       const value = candyPageState();
-      return value === "missing" || value === "unknown" ? null : value;
-    }, { label: "糖果工厂按钮", timeout: 8_000 }).catch(() => "unknown");
+      return value === "missing" || value === "unknown" || value === "day" ? null : value;
+    }, { label: "糖果工厂按钮", timeout: 10_000 }).catch(() => "");
+    if (!state) {
+      const last = candyPageState();
+      if (last === "day") {
+        // 云端日计划还没到 / 暂时拿不到：不是失败，下一轮再看。
+        autoNote("candy", "今日糖果日计划还没到，稍后再看");
+        return false;
+      }
+      state = last;
+    }
 
     if (state === "played") {
       settings.candyPlayedDay = day;
@@ -9079,6 +9183,12 @@
       saveSettings();
       autoNote("candy", "今日挑战已完成");
       return autoSkip(t("autoSkipCandy"));
+    }
+    if (state === "locked") {
+      // 丰缘联盟还没通关：糖果工厂入口都不开，当天不再往团体战页跑。
+      settings.candyLockedDay = day;
+      saveSettings();
+      return autoSkip(t("candyLocked"));
     }
     if (state === "watching") {
       // 正在冒险页里打：本页什么都不用点，等这一趟自己结束。
@@ -9106,7 +9216,8 @@
       return true;
     }
 
-    // state === "start"：还没开跑，走原来的配队流程。
+    // state === "start"（配过队、按钮可点）或 "team"（今天还没配队、按钮禁用）：
+    // 都先走配队流程，配完了按钮就会变可点。
     // 起点层：号数越大越省时间，游戏只开放已经爬到的档位。
     const deepest = Number(readSave()?.candy?.best) || 0;
     const fromButtons = [...document.querySelectorAll(`${CANDY.root} ${CANDY.from}:not([disabled])`)];
@@ -9151,10 +9262,26 @@
   // 宝可方块：有首领时游戏自己的「优化」按钮就在面板里，直接用它。
   async function blocAutoTick() {
     if (!settings.autoBloc) return false;
-    if (readSave()?.adv?.battle || readSave()?.adv?.pending) return false;
-    if (settings.blocRunDay === ugParisDay()) return autoSkip(t("autoSkipBloc"));
+    const save = readSave();
+    if (save?.adv?.battle || save?.adv?.pending) return false;
+    const day = ugParisDay();
     // 连续认不出状态之后当天不再来（由 autoRun 的 giveUpDay 记账）。
-    if (settings.blocSkipDay === ugParisDay()) return autoSkip(t("autoSkipBloc"));
+    if (settings.blocSkipDay === day) return autoSkip(t("autoSkipBloc"));
+    // 今天已经打满（存档 runs 够数，或页面确认过「明天再来」）：不碰这个页面。
+    // 卡洛斯联盟通关后每天两次攻击（MORE:["kalos"]）—— 第 1 次打完 runs=1 < 2，
+    // blocFinishedToday 会否掉「已打完」，于是下一轮接着打第 2 次。
+    if (settings.blocRunDay === day || blocDoneToday(save)) {
+      if (blocFinishedToday(save)) {
+        if (blocDoneToday(save) && settings.blocRunDay !== day) {
+          settings.blocRunDay = day;
+          saveSettings();
+        }
+        return autoSkip(t("autoSkipBloc"));
+      }
+      // 旧版只认 blocRunDay（点完一次攻击就记今天做完）：卡洛斯后第 1 次就被误记，清掉重来。
+      settings.blocRunDay = "";
+      saveSettings();
+    }
 
     const blocRoot = await gotoRaidPage(BLOC.tab, BLOC.root, "宝可方块页", { optional: true });
     if (!blocRoot) {
@@ -10090,10 +10217,10 @@
   function dailyTodoToday(save) {
     const day = ugParisDay();
     const left = [];
-    if (settings.autoCandy && !candyDoneToday(save) && settings.candyPlayedDay !== day && settings.candySkipDay !== day) left.push("candy");
+    if (settings.autoCandy && !candyFinishedToday(save) && settings.candySkipDay !== day && settings.candyLockedDay !== day) left.push("candy");
     // 团体战入口不可用时会进五分钟退避（deferDailyRaidCheck）—— 退避期间别挡，先推图。
     if (settings.prioritizeDailyRaid && settings.raidDoneDay !== day && !(Number(runtime.dailyRaidRetryAt) > Date.now())) left.push("raid");
-    if (settings.autoBloc && settings.blocRunDay !== day && settings.blocSkipDay !== day && settings.blocLockedDay !== day) left.push("bloc");
+    if (settings.autoBloc && !blocFinishedToday(save) && settings.blocSkipDay !== day && settings.blocLockedDay !== day) left.push("bloc");
     // 对战塔是**每周**的，但挡路的机制和每日一样（它一开跑就占住冒险屏），
     // 所以挂在同一个闸门上。默认关着（autoTower=false），不影响原来的每日优先。
     if (settings.autoTower && towerTodoThisWeek(save)) left.push("tower");
@@ -10302,7 +10429,7 @@
       runtime.dailyRaidScreenGiven = false;
     }
     // 这几件都要占整块冒险屏，只能等战斗空档；`battleLive` 时直接跳过它们。
-    if (candyOn && !battleLive && now >= autoReadyAt("candy")) {
+    if (candyOn && !battleLive && settings.candyLockedDay !== ugParisDay() && now >= autoReadyAt("candy")) {
       const done = await autoRun("candy", t("autoCandy"), () => candyAutoTick(), { ok: 120_000, giveUpDay: "candySkipDay" });
       if (done) return true;
     }

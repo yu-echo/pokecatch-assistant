@@ -1,5 +1,54 @@
 # Changelog
 
+## 261216.1 — 2026-12-16
+
+### 适配新包：构建 784c82c0ab（lang b47274157a）
+
+- 新包数据差异：`species` 906 → 907，多了 **49317 阿尔宙斯 (妖精)**（`fairy`，图鉴号 493-Q）；
+  好友狩猎区（Safari des Amis）出没键从 `day/night/rain` 改成 `storm`，个别权重改 5 / 0.2。
+  章节 102 / 特殊区域 56 / 招式 / mega / 游戏城全部照旧。
+- `COMPATIBLE_APP_BUILDS` 加入新包并保留旧包 `95e43dca13`（旧包仍可识别）。
+- `scripts/build.mjs` 里 5 处依赖混淆变量名的正则改成锚点匹配（`matchNear`），新包压缩名换了也能解析。
+- 新包玩法变化：糖果工厂 / 宝可方块新增 `CONFIG.*.MORE = ["kalos"]` —— **卡洛斯联盟通关后每天各多一趟**
+  （`runs` 字段记录今天已跑趟数）；游戏城再见转盘新增 `SB_SLOW` 档；糖果每日 Super Bonbon 上限 `SB_DAY = 1/0`（不设上限）。
+
+### 修：糖果工厂没打却显示「今天的 run 跑完了」
+
+两处原因，一起修：
+
+1. **状态认错了**。新包把「Nouveau run dans …」倒计时也挂到了标题栏 —— 所有非 played 状态的页面都有
+   `[data-cr-timer]`。旧 `candyPageState` 只要整个 root 里见到 `[data-cr-timer]` 就判 `played`，
+   于是「还没配队（team）」「日计划没到（day）」「丰缘没通关（locked）」这些**禁用按钮**的状态
+   全被当成「今天打完了」，直接把 `candyPlayedDay` 记成今天并写进今日清单。
+   现在只认**禁用 `.mp-go` 按钮里面**的 `[data-cr-timer]`；禁用按钮再按页面结构分成 `team` / `day` / `locked`：
+   - `team` → 走配队流程开跑；
+   - `day`（云端日计划还没到）→ 多等一会儿，仍没到就返回、不记失败、不记跳过；
+   - `locked`（丰缘没通关）→ 记 `candyLockedDay`，清单显示「还没解锁（要先打通丰缘）」。
+2. **完成判据漏了 `runs`**。新包 `playedToday` = `played === 今天 && runs >= 当天趟数`
+   （卡洛斯通关后每天 2 趟，第 1 趟跑完 `runs=1` 页面仍可再跑）。旧 `candyDoneToday` 只看
+   `played === 今天 && !run`，第 1 趟跑完就报「今天跑完了」。
+   现在 `candyDoneToday` 要 `runs >= 每天趟数`（旧包存档没 `runs` 按 1 趟算），
+   并新增 `candyFinishedToday` 统一清单 / 调度的判定；旧版误记的 `candyPlayedDay` 在存档明说
+   「今天只跑了 1 趟、还能再跑」时自动作废，清掉重跑。
+   另外存档说跑满也要开一次页面确认（云端可重掷当天糖果，`day` 带 `reset`；重掷后 `played` 仍是今天但页面允许再跑），
+   页面确认过倒计时后才写 `candyPlayedDay` 当天不再碰。
+3. 清单在「第 1 趟跑完、还剩 1 趟」时显示「第 1 趟跑完了，还能再跑 1 趟（卡洛斯）」。
+
+### 修：宝可方块同样按 `runs` 判完成
+
+- 新包每次攻击写 `bloc.runs`，卡洛斯通关后每天可攻击 2 次。以前 `blocRunDay = 今天` 点完第 1 次攻击就写，
+  当天第 2 次不会再打。现在 `blocDoneToday` / `blocFinishedToday` 同糖果一样按 `runs >= 每天次数` 判，
+  `blocRunDay` 只当页面确认过的标记。
+
+### 修：`regionChampionDone` 恒为 false（卡洛斯通关也认不出来）
+
+- 判据写的是 `step.kind === "champion"`，但生成数据里冠军步骤的 `kind` 是 `"gym"`，只多带 `champion: true`
+  （例如 `Maître Kalos`）。于是这个函数**永远返回 false**：卡洛斯通关后「传说超级团体战」仍显示锁定、
+  `weeklyRows` 的 `kalosOpen` 恒为 false、每日多一趟的趟数也判不出来。
+- 改按游戏 `STORY.regionDone` 的判据：`step.kind === "gym" && step.champion && badges.includes(step.badge)`，
+  并且 `adv.unlocked` 越过该地区最后一个联盟章也算通关。
+- `nextCapChapter` 里同款冠军步骤判定一并修正（之前那一条也永远匹配不到，不过程序仍靠 `gym` 分支跳过）。
+
 ## 261213.3 — 2026-12-13
 
 ### 修：战斗一直在跑时，培育屋 / 地下通道被整条饿死

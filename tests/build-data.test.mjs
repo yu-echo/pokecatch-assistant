@@ -57,17 +57,19 @@ function sourceFunctions(names, context = {}) {
 }
 
 test("generated data matches the inspected game build", () => {
-  // 95e43dca13 是 2026-12-12 换的包（4a1547283b → 95e43dca13）：**又一次只换哈希**。
-  // 用新包重建后与 4a1547283b 逐字段比对：species 906 / chapters 102 / specialZones 56 /
-  // encounters 74 / habitats 265 / battle 参数 / 进化表全部相同，0 章有差异，新物种 0 个。
+  // 784c82c0ab 是 2026-12-15 线上换的新包（95e43dca13 → 784c82c0ab）：
+  //   species 906 → 907：多了 49317「阿尔宙斯 (妖精)」（fairy，d=493-Q）；
+  //   好友狩猎区（Safari des Amis）的出没键从 day/night/rain 改成 storm，少数权重改成 5 / 0.2。
+  //   其余 chapters 102 / specialZones 56 / moves / mega / casino / battle 参数全部照旧。
+  // 95e43dca13（12-12）是只换哈希的包：与 4a1547283b 逐字段比对 0 处数据差异。
   // 4a1547283b（12-10）本身也是只换哈希：与 04653a29e3 比同样 0 处数据差异，
   // 「活动界面变了」是 v0.6.0 的新布局，不是数据变动。
   // 04653a29e3 是 2026-12-09 19:30 游戏自己弹「有新版本」那次换的包：同样**只换了哈希**。
   // d013573e60（12-08 23:01）是上一版：章节没变，只有朋友狩猎区从 197 个物种缩到 94。
   // bd2af65dff（12-08 中午）带进来的卡洛斯（dex 650–721、章节 84–101）全部保留。
-  assert.equal(data.appBuild, "95e43dca13");
-  assert.equal(data.langBuild, "f8a09da287");
-  assert.equal(Object.keys(data.species).length, 906);
+  assert.equal(data.appBuild, "784c82c0ab");
+  assert.equal(data.langBuild, "b47274157a");
+  assert.equal(Object.keys(data.species).length, 907);
   assert.equal(data.chapters.length, 102);
   assert.equal(data.species[4].n, "小火龙");
   assert.deepEqual(data.species[4].t, ["fire"]);
@@ -138,7 +140,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   };
   const { validateCompatibility } = sourceFunctions(["gameBuild", "validateCompatibility"], {
     DATA: data,
-    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "04653a29e3", "fa3dcbd8be", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313"]),
+    COMPATIBLE_APP_BUILDS: new Set([data.appBuild, "04653a29e3", "fa3dcbd8be", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313", "95e43dca13"]),
     document,
   });
   assert.deepEqual(
@@ -153,7 +155,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "95e43dca13, 04653a29e3, fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313");
+  assert.equal(unknown.expected, "784c82c0ab, 04653a29e3, fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313, 95e43dca13");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);
@@ -661,13 +663,17 @@ test("special legendary zones include locations and unlock conditions", () => {
 });
 
 test("alternate forms use the game's visible Pokedex numbers", () => {
-  assert.equal(Object.keys(data.species).length, 906);
+  assert.equal(Object.keys(data.species).length, 907);
   assert.equal(data.species[201].d, "201-A");
   assert.equal(data.species[20107].d, "201-H");
   assert.equal(data.species[20107].n, "未知图腾 H");
   assert.equal(data.species[49301].d, "493-A");
   assert.deepEqual(data.species[49301].t, ["fire"]);
   assert.equal(data.species[49316].d, "493-P");
+  // 新包 784c82c0ab 多带的妖精阿尔宙斯形态
+  assert.equal(data.species[49317].d, "493-Q");
+  assert.equal(data.species[49317].n, "阿尔宙斯 (妖精)");
+  assert.deepEqual(data.species[49317].t, ["fairy"]);
   assert.equal(data.species[48701].d, "487-A");
   assert.equal(data.species[49201].d, "492-A");
   assert.equal(data.species[20100], undefined);

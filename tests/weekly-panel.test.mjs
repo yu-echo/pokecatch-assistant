@@ -23,8 +23,9 @@ function block(startMarker, endMarker) {
 // 它不点任何东西，状态全靠 towerSnapshot 推出来。
 const CHAPTERS = [
   { index: 87, region: "kalos", steps: [{ kind: "gym", badge: "岩壁徽章" }] },
-  { index: 91, region: "kalos", steps: [{ kind: "champion", badge: "卡洛斯冠军" }] },
-  { index: 36, region: "unova", steps: [{ kind: "champion", badge: "合众冠军" }] },
+  // 游戏数据里冠军步骤的 kind 是 "gym"，靠 champion:true 区分（不是 kind:"champion"）。
+  { index: 91, region: "kalos", league: true, champion: true, steps: [{ kind: "gym", champion: true, badge: "卡洛斯冠军" }] },
+  { index: 36, region: "unova", league: true, champion: true, steps: [{ kind: "gym", champion: true, badge: "合众冠军" }] },
 ];
 
 // 2026-12-14 是周一（UTC），用它当"本周"基准。
@@ -156,6 +157,12 @@ test("only a champion step badge counts as finishing that league", () => {
   assert.equal(api.regionChampionDone({ adv: {} }, "kalos"), false);
   assert.equal(api.regionChampionDone(null, "kalos"), false, "存档还没读到也不能炸");
   assert.equal(api.regionChampionDone({ adv: { badges: ["合众冠军"] } }, "unova"), true);
+  // 游戏真实的冠军步骤是 kind:"gym" + champion:true，不是 kind:"champion"（261216 修掉恒 false 的坑）。
+  assert.ok(CHAPTERS[1].steps.some((step) => step.kind === "gym" && step.champion),
+    "the fixture must mirror the shipped champion step shape");
+  // adv.unlocked 越过该地区最后一个联盟章，游戏 regionDone 同样算通关。
+  assert.equal(api.regionChampionDone({ adv: { unlocked: 92 } }, "kalos"), true, "unlocked past the league counts too");
+  assert.equal(api.regionChampionDone({ adv: { unlocked: 91 } }, "kalos"), false, "still sitting on the league chapter");
 });
 
 test("the events tab really renders the weekly card, and re-renders it", () => {

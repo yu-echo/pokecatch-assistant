@@ -462,11 +462,13 @@ test("the events screen leans on the game's own judgement wherever it exists", (
   const candyAt = idlePath.indexOf('autoReadyAt("candy")');
   const ugAt = idlePath.indexOf('autoReadyAt("underground")');
   assert.ok(candyAt > 0 && ugAt > candyAt, "one-shot dailies must run before the repeating underground loop");
-  // 一天只做一次：靠本地日期标记，而不是反复读按钮文字。
-  // 糖果要看"真打完"（candyPlayedDay / candySkipDay）—— candyRunDay 只是"开过跑"，
+  // 一天只做一次：靠本地日期标记 + 存档里的 runs，而不是反复读按钮文字。
+  // 糖果要看"真打完"（candyFinishedToday / candySkipDay）—— candyRunDay 只是"开过跑"，
   // 中途停下还会出现「继续挑战」，拿它当完成会整天不再进页面（真机卡住就是这么来的）。
-  assert.ok(template.includes("settings.candyPlayedDay === day"));
-  assert.ok(template.includes("settings.blocRunDay === ugParisDay()"));
+  // 261216：新包每天多趟后，完成判据还得看 candy/bloc 存档里的 runs（见 candyDoneToday / blocDoneToday）。
+  assert.ok(template.includes("settings.candyPlayedDay === day && candyFinishedToday(save)"));
+  assert.ok(template.includes("candyDoneToday(save)") && template.includes("blocDoneToday(save)"));
+  assert.ok(template.includes("dailyRunsPerDay(save)"), "卡洛斯后每天多一趟的趟数要从地区通关算出来");
 });
 
 // 两个活动页的「今天做过了」和「按钮还没渲染」在 DOM 上长得很像，都表现为「等不到按钮」。
@@ -478,9 +480,10 @@ test("a missing button is only read as done when the game itself says so", () =>
     template.indexOf("  async function candyAutoTick("),
   );
   // 糖果：今天跑完后游戏渲染的是不带 data-cr-go 的禁用按钮，里面带 data-cr-timer 倒计时。
+  // 261216：新包把倒计时也挂到了标题栏，必须限定在 .mp-go 按钮里的那个才算打完。
   assert.ok(
-    candy.includes('root.querySelector("[data-cr-timer]")'),
-    "candy must use the countdown element to tell 'done' apart from 'not rendered yet'",
+    candy.includes('root.querySelector(".mp-go [data-cr-timer]")'),
+    "candy must only read the countdown inside the disabled .mp-go button as 'done'",
   );
   assert.ok(
     !candy.includes("const go = document.querySelector(CANDY.go);"),
@@ -732,7 +735,7 @@ test("the buddy cap follows the region the player is actually in", () => {
   assert.ok(capBlock.includes('(everyCap || (item.steps || []).some((step) => step.kind === "gym"))'),
     "everyCap regions must count non-gym chapters too");
   assert.ok(capBlock.includes("DATA.regionEveryCaps"), "everyCap must come from the generated game data");
-  assert.ok(capBlock.includes('step.kind === "champion"'), "must skip league chapters whose champion badge is owned");
+  assert.ok(capBlock.includes("step.kind === \"gym\" && step.champion && badges.includes(step.badge)"), "must skip league chapters whose champion badge is owned");
   assert.ok(capBlock.includes("item.region === region"), "must stay inside the current region");
   assert.ok(capBlock.includes("levelCap"), "must read the cap off the chapter data, not guess");
   // 两个入口都得走同一条判定，不能有一条还在按 gym 硬筛。
