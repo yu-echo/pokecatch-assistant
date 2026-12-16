@@ -1,5 +1,58 @@
 # Changelog
 
+## 261216.3 — 2026-12-16
+
+### 新：收集超级石（第五种自动任务）
+
+「超级进化」页签顶部新增「开始收集超级石」（`startMode("mega")` / `runtime.mode === "mega"`）。
+自动去刷还没拿到的超级石，**拿到一颗自动换下一颗**；每日任务照旧先做（`manageDailyAuto` / `prioritizeDailyRaid` / `hold` 都不改）。
+
+- `megaCollectAction(save, item, now)`：只看三类可刷来源 —— 野外掉落（`drop` 的 `at` 地点 + `when` 天气/昼夜，`megaStepWeatherSet` 照游戏 `ma(node)` 取昼夜+天气+季节）、
+  章节首领（`chapterIndex <= unlocked` + `megaBossSlotOpen` 每小时窗口 + 该路线天气等于 `when`）、定点判定（章节含该地点、`pending` 直接去、冷却、天气、队伍缺员）。
+  其余原因：`kalos` / `geode` / `locked` / `team` / `other`。
+- `megaCollectPlan`：`pending` 优先、其次 `left` 升序、再按名字；`megaCollectBlockedNote` 把阻断按原因计数写进日志。
+- `megaCollectTick`：没通关卡洛斯只记一次；全刷完（只剩晶洞）→ 通知 + `stopMode("超级石已集齐")`；有目标 → 写 `runtime.target = "mega:<key>"` 与 `targetPlan`（面板「目标」列显示石头名 + 地点），
+  不在目标章就走 `switchChapter`；定点缺队伍成员 → 从盒子里挑**等级最高**的补进第五队（保留现有成员，最多 6 只，`configurePreset(4, uids)`）；
+  到章后按存档签名（`key, mega.q, mega.qb, battles, team`）重开本章一次把定点判定掷出去；冷却中 → 去那一章攒战斗数，节点走完就重开；没东西可刷只记一条，不空转。
+- `megaChapterExhausted`：按章节节点类型判「后面只剩 `item / heal / gift / unlock` 这类游戏自己过的节点」，四类战斗节点 `wild / trainer / gym / static` 只要还在就不算走完。
+- 接线：`SESSION_MODES` 加 `"mega"`、`startMode` / `stopMode` / `resumeLastSession` / `offerResume` / `modeLabelOf` / `renderStatus` 标签与字段重置、`window.__pokeCatchAssistant.startMega`。
+
+### 新：超级石面板补齐黑猫那三件（筛选 / 地点条件标注 / 自检指纹）+ 剧情赠礼提示
+
+- **筛选**：地区（含地下晶洞）/ 来源 / 远近（≤20 · 21–80 · >80）/ 成色（下一颗普通 / 异色）+ 名称搜索；选中 chip 高亮，计数「共 N 项 · 很近 M 项（未集齐 K 项）」。
+  筛选存在 `settings.megaFilter`，搜索框重绘后恢复焦点与光标（否则每敲一个字就丢焦点）。
+- **地点 / 条件标注**：每行写出中文地点（`megaPlaceLabel`，补了 `Tour Maîtrise / Cave Connecterre / Route Victoire / Palais Chaydeuvre`）、
+  还没打到的章节打 `.locked` 并写「（还没打到）」、「未限定专属地图」、限天气/昼夜、定点队伍要求、未通关卡洛斯前置、待领取提示。
+- **剧情赠礼提示**：列出实验室赠礼与卡洛斯剧情直接给的 3 颗（`story`：`gem-lucario` / `gem-mawile` / `gem-tyranitar`），状态分「已领 / 可领 / 还没打到 / 条件未满足」，位置写到章节 + 地点。
+- **自检指纹**：比对页面游戏脚本名（`gameBuild()` 得到的 `app.<build>.js`）与 `DATA.appBuild` / `COMPATIBLE_APP_BUILDS`，存档 `trainer.since/id`、`mega.n/r/q/g/s`、`stats.battles`、`under.opened[4]` 是否齐全，
+  预测引擎是否产出有效数字；折叠展示，pass / warn / fail 三档。只读，不联网。
+- `build.mjs` 新增剧情赠礼抽取：遍历章节步骤的 `gift` / `reward`，收集含 `gem-*` 的条目写成 `kind: "story"`（带 `chapterIndex / chapter / region / place / gift / once?`），
+  3 条都抽不到直接抛错。DATA：42 颗石头 / 11 类来源 / 49 条记录。
+
+### 删：每日整体规划页签
+
+按用户「这个规划没啥用删掉，按活动顺序做就行」：删掉 `data-tabpanel="plan"`、`ENGINE_SOURCES` 沙盒引擎与全部 `plan*` / 规划 i18n / 默认设置、
+`vendor/engine/`、`tests/engine-plan.test.mjs`、`docs/每日整体规划.md` 以及 `build.mjs` 的引擎源码内嵌。每日任务仍按现有活动顺序调度。
+
+### 移：阵容三张卡并入推图页签
+
+`guideTeam` / `reteam` / `dup-on/off/cancel` 与 `data-guide-hint="team"` 从原「阵容」页签挪到「推图」页签；删掉 `team` 页签与 `data-tabpanel="team"`。`allowed` 现为 10 个页签。
+
+### 修
+
+- 预测项的 `kind`（`wild`）和 DATA 来源的 `kind`（`drop`）不是一套字：加 `MEGA_SOURCE_KIND` 映射，否则野外石头全部落进 `other`（测试抓到）。
+- 章节走完判定只认 `wild|item|static` 会漏掉 `trainer / gym` 节点：改成「后面没有四类战斗节点」。
+
+### 数据与测试
+
+- `tests/mega-panel.test.mjs` 37 项（+6）：来源 11 类 / 3 颗剧情赠礼、筛选与计数、筛选高亮与搜索、
+  地点条件标注与 locked、赠礼卡与 `story` 状态、自检指纹各档、面板接线与事件字符串。
+- 新增 `tests/mega-collect.test.mjs` 18 项：来源映射、卡洛斯 / 晶洞门槛、野外天气、不限地图、未解锁、章节窗口 + 天气、定点 pending / 冷却 / 缺员 / 盒里没有、待天气定点、计划排序与阻断备注、
+  节点走完判定、tick 六条路径（未通关、刷完停止、下一目标 + 进章 + 重开一次、换队伍、到手切换、冷却与消耗节点、野外原地等 / 重开、不可动只记一次）。
+- `scripts/check-mega-data.mjs` 期望来源 11 类并断言 3 条 story（班基拉斯带 `once`、路卡利欧无 `once`）。
+- 全量 `node --test "tests/*.test.mjs"`：564 项全绿；`grep -c '\.click()' dist/…` = 1。
+- 同步 `README.md`、`docs/功能与模式.md`、`docs/超级进化石与宝石优先度.md`。
+
 ## 261216.2 — 2026-12-16
 
 ### 修：精灵觉醒配队卡死「等待电脑中的喷火龙 (Méga Y) 超时」

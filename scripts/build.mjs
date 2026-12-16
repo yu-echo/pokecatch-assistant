@@ -709,6 +709,35 @@ const langItems = lang.items || {};
 const megaFormById = new Map(forms.filter((form) => form.mega).map((form) => [form.id, form]));
 // `at` 的匹配规则照抄游戏里的 `se`：`Be === 地点 || Be === "地区:地点" || Be === "地区:*"`，
 // 所以 `"Parc Safari"`（不带地区）等于「任何地区的狩猎地带」。这里原样保留，面板自己判。
+// 剧情赠礼：卡洛斯篇里直接给超级石的剧情节点 —— `gift` 步（`gem-lucario`）和静态战 `reward`
+// （`gem-mawile` / `gem-tyranitar`）。领没领过记在 `adv.gifts[gift.key]`。
+// 布拉塔诺博士那一组（`gem-kanto-kalos` + byStarter）已经由 MegaLab 建模成 `lab`，这里不重复。
+const megaGemKeys = new Set(megaGems.map((gem) => gem.key));
+const megaStoryGifts = new Map();
+chapters.forEach((chapterItem, index) => {
+  for (const step of chapterItem.steps || []) {
+    const pack = step.kind === "gift" ? step.gift : step.kind === "static" ? step.reward : null;
+    if (!pack || !Array.isArray(pack.items) || pack.key === megaLab.gift) continue;
+    const keys = pack.items.filter((key) => megaGemKeys.has(key));
+    if (!keys.length) continue;
+    for (const key of keys) {
+      if (!megaStoryGifts.has(key)) megaStoryGifts.set(key, []);
+      megaStoryGifts.get(key).push({
+        kind: "story",
+        chapter: translate(chapterItem.name),
+        sourceChapter: chapterItem.name,
+        chapterIndex: index,
+        region: chapterItem.reg || chapterRegions[index],
+        place: translate(step.name),
+        sourcePlace: step.name,
+        gift: pack.key,
+        ...(step.once ? { once: step.once } : {}),
+        ...(pack.items.length > 1 ? { choice: pack.items.slice() } : {}),
+      });
+    }
+  }
+});
+if (megaStoryGifts.size < 3) throw new Error("story gem gifts not found");
 const megaSources = megaGems.map((gem) => {
   const form = megaFormById.get(gem.mega);
   const drop = megaDrops.find((entry) => [].concat(entry.gem).includes(gem.key));
@@ -776,6 +805,7 @@ const megaSources = megaGems.map((gem) => {
       ...(megaLab.byStarter[4].includes(gem.key) ? { group: megaLab.byStarter[4], cap: megaLab.charizardCap } : {}),
     });
   }
+  for (const story of megaStoryGifts.get(gem.key) || []) sources.push(story);
   return { key: gem.key, name: langItems[gem.key] || gem.key, mega: gem.mega, base: form?.base ?? null, sources };
 });
 // 这些是「有 mega 形态但游戏里根本没有对应石头」的传说 mega —— 面板要单独标出来，别让人去白找。
@@ -1207,25 +1237,10 @@ const gameData = {
 };
 
 if (!template.includes("/*__GAME_DATA__*/")) throw new Error("template placeholder missing");
-if (!template.includes("/*__ENGINE_SOURCES__*/")) throw new Error("engine placeholder missing");
-
-// vendored 沙盒引擎（vendor/engine/，来源见那里的 README.md）：原样内嵌成字符串，
-// 运行时由引擎客户端塞进一个 sandbox iframe。这里只在构建期做两件事：
-//   1. 确认它们都在、而且没被改坏（引擎自己 require 得起来）；
-//   2. 挡住 `.click()` —— 全文件只允许 pacedAction 里那一处，vendored 代码也不例外。
-const ENGINE_FILES = ["engine-core.js", "engine.js"];
-const engineSources = ENGINE_FILES.map((name) => {
-  const file = path.join(root, "vendor/engine", name);
-  if (!fs.existsSync(file)) throw new Error(`缺少 vendored 引擎文件：${file}`);
-  const text = fs.readFileSync(file, "utf8");
-  if (/\.click\(\)/.test(text)) throw new Error(`vendored 引擎 ${name} 里出现了 .click()，违反单点不变式`);
-  return text;
-});
 
 // 用函数式替换：JSON 里只要出现 $& / $' / $` 这类序列，字符串替换就会把它当成替换模式。
 const output = template
-  .replace("/*__GAME_DATA__*/", () => JSON.stringify(gameData))
-  .replace("/*__ENGINE_SOURCES__*/", () => JSON.stringify(engineSources));
+  .replace("/*__GAME_DATA__*/", () => JSON.stringify(gameData));
 // 上报写盘后的真实字节数（output.length 是字符数，中文会被少算三倍）
 const outPath = path.join(root, "dist/pokecatch-assistant.user.js");
 fs.writeFileSync(outPath, output);

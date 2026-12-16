@@ -97,9 +97,7 @@ test('generated data preserves native roaming groups and Sinnoh location gates',
   assert.equal(find(491).moon, 'new');
   assert.deepEqual(Array.from(find(386).forms), [386, 38601, 38602, 38603]);
   const normalized = source
-    .replace(/(  const DATA = )[\s\S]*?(;\r?\n  const SAVE_KEY)/, '$1/*__GAME_DATA__*/$2')
-    // vendored 沙盒引擎是构建期塞进去的一整行 JSON（不会带换行），比对前同样抹回占位符。
-    .replace(/(  const ENGINE_SOURCES = )[^\n]*;/, '$1/*__ENGINE_SOURCES__*/;');
+    .replace(/(  const DATA = )[\s\S]*?(;\r?\n  const SAVE_KEY)/, '$1/*__GAME_DATA__*/$2');
   assert.equal(normalized.replaceAll('\r\n', '\n'), template.replaceAll('\r\n', '\n'));
 });
 

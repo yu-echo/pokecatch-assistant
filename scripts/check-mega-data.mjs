@@ -24,8 +24,8 @@ const GUIDE = [
   ["烈咬陆鲨", 445], ["路卡利欧", 448], ["暴雪王", 460], ["艾路雷朵", 475], ["差不多娃娃", 531],
 ];
 
-// 来源分类必须齐这十种（build.mjs 漏抽任何一类都会在这里炸出来）
-const EXPECTED_KINDS = ["drop", "chapter", "spot", "geode", "rank", "tower", "lab", "pension-egg", "nurse", "pusher"];
+// 来源分类必须齐这十一种（build.mjs 漏抽任何一类都会在这里炸出来）
+const EXPECTED_KINDS = ["drop", "chapter", "spot", "geode", "rank", "tower", "lab", "pension-egg", "nurse", "pusher", "story"];
 
 const bundle = read("dist/pokecatch-assistant.user.js");
 const start = bundle.indexOf("const DATA = ") + "const DATA = ".length;
@@ -63,6 +63,14 @@ const chapterSources = gems.flatMap((gem) => gem.sources.filter((source) => sour
 check(chapterSources.length > 0 && chapterSources.every((source) => Number.isInteger(source.chapterIndex) && source.chapterIndex >= 0),
   `章节来源 ${chapterSources.length} 条都能定位到章节索引`);
 check(chapterSources.every((source) => source.rate > 0 && source.rate <= 1), "章节来源掉率在 (0,1]");
+
+// 剧情赠礼（story）：3 颗，各自要能定位章节（卡洛斯篇）与赠礼 key（gem-lucario / gem-mawile / gem-tyranitar）
+const storySources = gems.flatMap((gem) => gem.sources.filter((source) => source.kind === "story").map((source) => ({ gem, source })));
+check(storySources.length === 3, `剧情赠礼来源 ${storySources.length} 条（期望 3）`);
+check(storySources.every(({ source }) => source.region === "kalos" && Number.isInteger(source.chapterIndex) && source.chapterIndex >= 0
+  && source.gift && /^gem-/.test(source.gift) && source.place && source.chapter), "剧情赠礼都能定位章节、地点与 gift key");
+check(storySources.some(({ source }) => source.gift === "gem-tyranitar" && source.once === "mega-tyranitar"), "班基拉斯赠礼带一次性 key");
+check(storySources.some(({ source }) => source.gift === "gem-lucario" && source.once == null), "路卡利欧赠礼没有 once（固定异色 100%）");
 
 console.log("── 攻略表对照 ──");
 const byName = new Map(Object.entries(DATA.species || {}).map(([id, value]) => [value.n, Number(id)]));

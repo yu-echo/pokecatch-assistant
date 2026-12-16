@@ -886,7 +886,7 @@ test("userscript never writes the game save key", () => {
 });
 
 test("control panel separates features into dedicated tabs", () => {
-  for (const tab of ["push", "collect", "team", "berries", "diagnostics"]) {
+  for (const tab of ["push", "collect", "training", "berries", "pension", "underground", "mega", "casino", "raid", "diagnostics"]) {
     assert.ok(source.includes(`data-tabpanel="${tab}"`), `missing ${tab} tab panel`);
   }
   assert.ok(source.includes('role="tablist"'));
@@ -1216,7 +1216,8 @@ test("automatic Buddy training follows badge caps, scope, and combined stats", (
   assert.ok(source.includes('buddyScope: "all"'));
   assert.ok(source.includes('["all", "team", "box"].includes(loaded.buddyScope)'));
   assert.ok(source.indexOf('data-tabpanel="training"') < source.indexOf('data-setting="autoBuddy"'));
-  assert.ok(source.indexOf('data-setting="autoBuddy"') < source.indexOf('data-tabpanel="team"'));
+  const pushPanel = source.slice(source.indexOf('data-tabpanel="push"'), source.indexOf('data-tabpanel="collect"'));
+  assert.ok(pushPanel.includes('data-setting="guideTeam"') && pushPanel.includes('data-act="reteam"') && pushPanel.includes('data-act="dup-on"'), "team cards live on the push tab now");
   assert.ok(source.includes('detail.querySelector(".dc-buddy")'));
   assert.ok(source.includes("save?.adv?.battle || save?.adv?.event"));
   assert.ok(source.includes("String(readSave().buddy?.uid) === String(mon.uid)"));

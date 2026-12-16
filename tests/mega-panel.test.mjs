@@ -40,6 +40,8 @@ function loadMega(save, world = {}) {
       megaSourceStatus, megaGemReport, megaPanelHtml, megaWhenLabel, megaPlaceLabel,
       megaDropPredictions, megaRaidRotation, megaDropModel, megaHash, megaRoll, megaWeatherChance,
       megaBossSlotOpen, megaPredictSpot, megaPredictChapter,
+      megaDropFacts, megaFilterOf, megaFilterMatch, megaDistBucket, megaDropCardHtml,
+      megaGiftCardHtml, megaFingerprintReport, megaFingerprintHtml, megaBi, megaRegionName,
     };
   `;
   const factory = new Function("DATA_ARG", "SAVE_ARG", source);
@@ -62,12 +64,23 @@ test("the extracted data covers all 42 gems and every one has a source", () => {
     assert.ok(gem.name && gem.name !== gem.key, `${gem.key} has no translated name`);
     assert.ok(Number.isInteger(gem.base), `${gem.key} has no base species`);
   }
-  // 9 类来源都应该在
+  // 10 类来源都应该在（story = 剧情赠礼：巴尔法姆香殿 / 冠军之路 / 精练之塔）
   const kinds = new Set(DATA.mega.gems.flatMap((gem) => gem.sources.map((source) => source.kind)));
+  const sortedKinds = [...kinds].sort();
   assert.deepEqual(
-    [...kinds].sort(),
-    ["chapter", "drop", "geode", "lab", "nurse", "pension-egg", "pusher", "rank", "spot", "tower"],
+    sortedKinds,
+    ["chapter", "drop", "geode", "lab", "nurse", "pension-egg", "pusher", "rank", "spot", "story", "tower"],
   );
+  // 剧情赠礼三颗：路卡利欧 / 大嘴娃 / 班基拉斯
+  const story = DATA.mega.gems.filter((gem) => gem.sources.some((source) => source.kind === "story"));
+  assert.deepEqual(story.map((gem) => gem.key).sort(), ["lucarionite", "mawilite", "tyranitarite"]);
+  for (const gem of story) {
+    const gift = gem.sources.find((source) => source.kind === "story");
+    assert.ok(Number.isInteger(gift.chapterIndex) && gift.chapterIndex > 0, `${gem.key} story chapter`);
+    assert.ok(gift.chapter && gift.place && gift.gift, `${gem.key} story fields`);
+    assert.equal(DATA.chapters[gift.chapterIndex].name, gift.chapter, `${gem.key} story chapterIndex matches`);
+    assert.equal(DATA.chapters[gift.chapterIndex].region, "kalos");
+  }
   // 8 个传说 mega 没有石头
   assert.equal(DATA.mega.legendForms.length, 8);
   assert.equal(DATA.mega.shinyFirst, 0.1);
@@ -383,7 +396,7 @@ test("the mega module never writes, clicks, or calls the game's Mega API", () =>
 test("the mega tab is wired into the panel and both languages have its labels", () => {
   assert.ok(template.includes('["mega",t("megaTab")]'));
   assert.ok(template.includes('data-tabpanel="mega"'));
-  assert.ok(template.includes('const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "plan", "mega", "casino", "raid", "diagnostics"])'));
+  assert.ok(template.includes('const allowed = new Set(["push", "collect", "training", "berries", "pension", "underground", "mega", "casino", "raid", "diagnostics"])'));
   assert.ok(template.includes('if (tab === "mega") renderMegaPanel();'));
   assert.ok(template.includes('if (settings.activeTab === "mega") renderMegaPanel();'));
   assert.ok(template.includes('megaTab: "超级进化"'));
@@ -637,4 +650,180 @@ test("the mega panel renders both new read-only cards", () => {
   // 预测卡片里每个未集齐的石头都有一条
   assert.ok(html.includes("megaDropKindWild"));
   assert.ok(html.includes("megaDropKindChapter"));
+});
+
+// ── 面板补齐：筛选 / 地点条件标注 / 剧情赠礼 / 自检指纹 ─────────────────────
+const ALL_FILTER = { region: "all", kind: "all", dist: "all", variant: "all", q: "" };
+const countIn = (html) => {
+  const match = /共 (\d+) 项/.exec(html);
+  return match ? Number(match[1]) : NaN;
+};
+const visibleWith = (api, save, filter) => api.megaDropPredictions(save)
+  .filter((item) => item.status !== "done")
+  .filter((item) => api.megaFilterMatch(item, filter, api.megaDropFacts(save, item)));
+
+test("drop cards carry filter chips, a name search and an accurate count", () => {
+  const save = dropSave();
+  const api = loadMega(save);
+  const all = api.megaDropPredictions(save).filter((item) => item.status !== "done");
+  const html = api.megaDropCardHtml(save, ALL_FILTER);
+  assert.ok(html.includes('class="pca-mega-filters"'));
+  for (const group of ["region", "kind", "dist", "variant"]) {
+    assert.ok(html.includes(`data-mega-filter="${group}"`), `missing ${group} chips`);
+  }
+  assert.ok(html.includes('id="pca-mega-search"'));
+  assert.equal(countIn(html), all.length, "all-filter count matches the uncollected list");
+
+  // 按地区：卡洛斯那批 + 不限地图的野外掉落
+  const kalos = { ...ALL_FILTER, region: "kalos" };
+  const kalosHtml = api.megaDropCardHtml(save, kalos);
+  const expectedKalos = visibleWith(api, save, kalos);
+  assert.equal(countIn(kalosHtml), expectedKalos.length);
+  assert.ok(expectedKalos.length > 0);
+  assert.ok(expectedKalos.every((item) => item.kind === "chapter" || item.gem.sources.some((s) => s.kind === "chapter" && s.region === "kalos") || !item.gem.sources.some((s) => s.kind === "drop" && s.at?.length)));
+  assert.ok(kalosHtml.includes('class="pca-chip on" data-mega-filter="region" data-value="kalos"'), "selected chip is highlighted");
+  assert.ok(!kalosHtml.includes('class="pca-chip on" data-mega-filter="region" data-value="all"'));
+
+  // 地下晶洞：只有 3 颗 geode
+  const underHtml = api.megaDropCardHtml(save, { ...ALL_FILTER, region: "under" });
+  assert.equal(countIn(underHtml), 3);
+  assert.equal((underHtml.match(/megaDropKindGeode/g) || []).length >= 3, true);
+
+  // 来源 + 远近 + 成色 各筛一次，数目都得跟纯函数对上
+  for (const filter of [
+    { ...ALL_FILTER, kind: "spot" },
+    { ...ALL_FILTER, kind: "wild" },
+    { ...ALL_FILTER, dist: "near" },
+    { ...ALL_FILTER, dist: "mid" },
+    { ...ALL_FILTER, dist: "far" },
+    { ...ALL_FILTER, variant: "shiny" },
+    { ...ALL_FILTER, variant: "normal" },
+    { ...ALL_FILTER, region: "kalos", kind: "spot" },
+  ]) {
+    const expected = visibleWith(api, save, filter);
+    assert.equal(countIn(api.megaDropCardHtml(save, filter)), expected.length, JSON.stringify(filter));
+  }
+
+  // 名称搜索：耿鬼 → 只剩耿鬼进化石；搜不到就明说
+  const search = api.megaDropCardHtml(save, { ...ALL_FILTER, q: "耿鬼" });
+  assert.equal(countIn(search), 1);
+  assert.ok(search.includes("耿鬼进化石"));
+  assert.ok(!search.includes("妙蛙花进化石"));
+  assert.equal(countIn(api.megaDropCardHtml(save, { ...ALL_FILTER, q: "zzz" })), 0);
+  assert.ok(api.megaDropCardHtml(save, { ...ALL_FILTER, q: "zzz" }).includes("没有符合条件的石头"));
+});
+
+test("every drop row says where, when and what condition is still missing", () => {
+  // 只解锁第 0 章：卡洛斯和大多数地点都还没打到
+  const save = dropSave({ adv: { unlocked: 0, badges: ["kalos-champion"] } });
+  const api = loadMega(save);
+  const html = api.megaDropCardHtml(save, ALL_FILTER);
+  assert.ok(html.includes("pca-mega-loc"), "location tags rendered");
+  assert.match(html, /pca-mega-loc locked/, "unreached chapters are marked locked");
+  assert.ok(html.includes("（还没打到）"));
+  // 条件：夜晚限定、定点要求队伍、未限定专属地图
+  assert.ok(html.includes("限夜晚"));
+  assert.ok(html.includes("队伍要有 耿鬼"));
+  assert.ok(html.includes("限雾天") || html.includes("限夜里") || html.includes("限"), "weather conditions are spelled out");
+  assert.ok(html.includes("未限定专属地图"));
+  // 地点名走中文标注
+  assert.ok(html.includes("常青森林"));
+  assert.ok(html.includes("3号道路"));
+
+  // 没通关卡洛斯联盟：卡片点明解锁条件，每条（非晶洞）再挂一句前置
+  const lockedSave = dropSave({ adv: { unlocked: 101, badges: [] } });
+  const lockedHtml = loadMega(lockedSave).megaDropCardHtml(lockedSave, ALL_FILTER);
+  assert.ok(lockedHtml.includes("要先通关卡洛斯联盟"));
+  assert.ok(lockedHtml.includes("还没通关"));
+  const clearedHtml = api.megaDropCardHtml(save, ALL_FILTER);
+  assert.ok(clearedHtml.includes("已通关"));
+  assert.ok(!clearedHtml.includes("要先通关卡洛斯联盟"));
+});
+
+test("gift card lists story and lab stones with claim state", () => {
+  const locked = dropSave({ adv: { unlocked: 0, badges: [] } });
+  let html = loadMega(locked).megaGiftCardHtml(locked);
+  assert.ok(html.includes("剧情赠礼提示"));
+  assert.ok(html.includes("还没打到"));
+  assert.ok(html.includes("精练之塔") && html.includes("串连地洞") && html.includes("冠军之路"));
+
+  const open = dropSave({ adv: { unlocked: 101, badges: ["kalos-champion"] } });
+  const api = loadMega(open);
+  html = api.megaGiftCardHtml(open);
+  assert.ok(html.includes("可领"));
+  assert.ok(html.includes("布拉塔诺博士的实验室"));
+  // 剧情三颗：领过前是可领，领过之后是已领
+  for (const [gem, gift] of [["lucarionite", "gem-lucario"], ["mawilite", "gem-mawile"], ["tyranitarite", "gem-tyranitar"]]) {
+    const source = gemOf(gem).sources.find((entry) => entry.kind === "story");
+    assert.equal(api.megaSourceStatus(open, gemOf(gem), source).ready, true, `${gem} ready before claiming`);
+    const claimed = dropSave({ adv: { unlocked: 101, badges: ["kalos-champion"], gifts: { [gift]: true } } });
+    const status = loadMega(claimed).megaSourceStatus(claimed, gemOf(gem), source);
+    assert.equal(status.ready, false, `${gem} claimed → not claimable again`);
+    assert.match(status.text, /已经领过了/);
+    assert.equal(loadMega(locked).megaSourceStatus(locked, gemOf(gem), source).ready, false, `${gem} unreached`);
+    assert.match(loadMega(locked).megaSourceStatus(locked, gemOf(gem), source).text, /还没打到/);
+  }
+  const claimedHtml = api.megaGiftCardHtml(dropSave({ adv: { unlocked: 101, badges: ["kalos-champion"], gifts: { "gem-lucario": true, "gem-kanto-kalos": true } } }));
+  assert.ok(claimedHtml.includes("已领"));
+  assert.ok(claimedHtml.includes("已经领过了"));
+});
+
+test("self-check fingerprint grades build, save fields and the prediction engine", () => {
+  const api = loadMega(dropSave());
+  const good = api.megaFingerprintReport(dropSave(), DATA.appBuild);
+  assert.equal(good.ok, true);
+  assert.ok(good.items.length >= 4);
+  assert.ok(good.items.every((item) => item.level === "pass"), JSON.stringify(good.items));
+  assert.ok(good.items.some((item) => /预测引擎/.test(item.title)));
+
+  const unknown = api.megaFingerprintReport(dropSave(), "unknown");
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.items[0].level, "warn");
+  const strange = api.megaFingerprintReport(dropSave(), "deadbeef");
+  assert.equal(strange.items[0].level, "warn");
+  assert.match(strange.items[0].detail, /deadbeef/);
+
+  const bare = api.megaFingerprintReport({}, DATA.appBuild);
+  assert.equal(bare.ok, false);
+  assert.ok(bare.items.some((item) => item.level === "warn" && /没写入|缺失/.test(item.title)), JSON.stringify(bare.items));
+  const noSave = api.megaFingerprintReport(null, DATA.appBuild);
+  assert.ok(noSave.items.some((item) => item.level === "fail" && /没读到存档/.test(item.title)), JSON.stringify(noSave.items));
+
+  const html = api.megaFingerprintHtml(dropSave(), DATA.appBuild);
+  assert.ok(html.includes("pca-mega-fp"));
+  assert.ok(html.includes("pca-fp-item pass"));
+  const warnHtml = api.megaFingerprintHtml(dropSave(), "deadbeef");
+  assert.ok(warnHtml.includes("pca-fp-item warn"));
+});
+
+test("the mega panel wires the start button, filters, gift card and self-check", () => {
+  const save = dropSave();
+  const html = loadMega(save).megaPanelHtml(save, ALL_FILTER, DATA.appBuild);
+  assert.ok(html.includes('data-act="start-mega"'));
+  assert.ok(html.includes('data-act="pause"') && html.includes('data-act="stop"'));
+  assert.ok(html.includes("pca-mega-filters"));
+  assert.ok(html.includes("剧情赠礼提示"));
+  assert.ok(html.includes("pca-mega-fp"));
+  assert.ok(html.includes("pca-card pca-mega-run"));
+  // 没存档也先给控制按钮，再提示没读到存档
+  const noSave = loadMega(null).megaPanelHtml(null, ALL_FILTER, DATA.appBuild);
+  assert.ok(noSave.includes('data-act="start-mega"'));
+  assert.ok(noSave.includes("megaNoSave"));
+  // 筛选偏好持久化字段有默认值，坏值会被夹回 all
+  assert.ok(template.includes('megaFilter: { region: "all", kind: "all", dist: "all", variant: "all", q: "" }'));
+  const api = loadMega(save);
+  assert.deepEqual(api.megaFilterOf(), { region: "all", kind: "all", dist: "all", variant: "all", q: "" });
+});
+
+test("the panel wiring hooks chip clicks, search input and the start-mega action", () => {
+  assert.ok(template.includes('event.target.closest("[data-mega-filter]")'));
+  assert.ok(template.includes('settings.megaFilter = { ...megaFilterOf(), [chip.dataset.megaFilter]: chip.dataset.value };'));
+  assert.ok(template.includes('event.target.id === "pca-mega-search"'));
+  assert.ok(template.includes('settings.megaFilter = { ...megaFilterOf(), q: event.target.value };'));
+  assert.ok(template.includes('else if (action === "start-mega") startMode("mega");'));
+  assert.ok(template.includes('const typing = active?.id === "pca-mega-search";'));
+  assert.ok(template.includes('input.setSelectionRange(caret, caret)'));
+  assert.ok(template.includes('else if (runtime.mode === "mega") await megaCollectTick(current);'));
+  assert.ok(template.includes('const SESSION_MODES = ["push", "collect", "roaming", "combined", "mega"];'));
+  assert.ok(template.includes('startMega: () => startMode("mega")'));
 });

@@ -7,7 +7,7 @@
 面向 [Poke'Catch](https://pokecatch-online.netlify.app/) 的中英双语 Tampermonkey 助手
 
 <p>
-  <a href="CHANGELOG.md"><img alt="Version 261216.2" src="https://img.shields.io/badge/version-261216.2-blue"></a>
+  <a href="CHANGELOG.md"><img alt="Version 261216.3" src="https://img.shields.io/badge/version-261216.3-blue"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Tampermonkey userscript" src="https://img.shields.io/badge/Tampermonkey-userscript-00485b?logo=tampermonkey">
   <img alt="Simplified Chinese and English" src="https://img.shields.io/badge/UI-简体中文%20%7C%20English-7c3aed">
@@ -46,9 +46,10 @@
 - 🗺️ **自动推图 / 📚 全图鉴 / 🐾 神兽** —— 从当前剧情前沿一路推下去，缺什么抓什么，徘徊神兽按地区追踪。
 - ⚔️ **智能配队** —— 按真实出场顺序连续模拟整章，模拟不通过绝不覆盖第五队。
 - 🤖 **每日自动** —— 地下通道、培育屋、糖果工厂、宝可方块；只用游戏自己的按钮，不写存档。
+- 🪨 **收集超级石** —— 自动去刷还没拿到的野外 / 章节首领 / 定点超级石，拿到一颗自动换下一颗；面板可筛选、标地点与条件、列剧情赠礼，并带版本自检。
 - 🩺 **诊断与日志存档** —— 日志带模式 / 拍号 / 版本号并落盘，刷新不丢，可一键复制或下载。
 
-另外 15 个辅助模块（培养候选池、自动伙伴练级、跨地区规划、蛋闪预测、地下情报……）与四种自动任务的差别，见 [`docs/功能与模式.md`](docs/功能与模式.md)。
+另外十余个辅助模块（培养候选池、自动伙伴练级、跨地区规划、蛋闪预测、超级石掉落预测、地下情报……）与五种自动任务（含「收集超级石」）的差别，见 [`docs/功能与模式.md`](docs/功能与模式.md)。
 
 ### 🚀 三步装上
 
@@ -79,7 +80,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [`docs/说明书.html`](docs/说明书.html) · [`.pdf`](docs/说明书.pdf) | 带截图的完整使用说明 |
-| [`docs/功能与模式.md`](docs/功能与模式.md) | 全部功能清单、四种自动任务、中英对照 |
+| [`docs/功能与模式.md`](docs/功能与模式.md) | 全部功能清单、五种自动任务、中英对照 |
 | [`docs/攻略阵容.md`](docs/攻略阵容.md) | 六地区 16 条路线 123 行推图阵容 |
 | [`docs/超级进化石与宝石优先度.md`](docs/超级进化石与宝石优先度.md) | 42 块超级进化石获取方式 + 宝石优先度 |
 | [`docs/开发与发版.md`](docs/开发与发版.md) | 发版流程、跟进游戏新版本、抓包与锚点核对、CI 顺序 |
@@ -107,9 +108,10 @@
 - 🗺️ **Story / 📚 Pokédex / 🐾 Legendaries** — pushes from the current story frontier, catches what is missing, tracks roamers per region.
 - ⚔️ **Deterministic team planning** — simulates the whole chapter in real turn order; a failing team never overwrites preset 5.
 - 🤖 **Daily automation** — Underground, Day Care, Candy Factory, Pokébloc; clicks the game's own buttons and never writes the save.
+- 🪨 **Mega Stone collection** — farms the wild / chapter-boss / fixed-spot stones you still lack and moves to the next one as soon as a stone drops; filters, place & condition notes, story gift hints and a version self-check.
 - 🩺 **Diagnostics and log archive** — every log line carries mode / tick / version and is persisted, so a reload loses nothing.
 
-Fifteen more modules and the four automation modes are documented in [`docs/功能与模式.md`](docs/功能与模式.md) (bilingual).
+A dozen more modules and the five automation modes (including Mega Stone collection) are documented in [`docs/功能与模式.md`](docs/功能与模式.md) (bilingual).
 
 ### 🚀 Install in three steps
 

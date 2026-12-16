@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261216.2
+// @version      261216.3
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261216.2";
+  const VERSION = "261216.3";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -412,34 +412,6 @@
       managedRoamer: "徘徊神兽，由下方优先级管理", caughtSkip: "已捕获，不会加入", noWildPlace: "当前范围没有可用野外地点", legendaryWild: "神兽/幻兽 · 可作为野外目标",
       kanto: "关都", johto: "城都", hoenn: "丰缘", sinnoh: "神奥", unova: "合众", kalos: "卡洛斯",
       waitingRoamers: "等待神兽出现或固定地点解锁", paused: "暂停", working: "操作中", cumulative: "累计", suggestion: "建议", game: "游戏", data: "数据",
-      // 每日整体规划（只读）
-      planTab: "规划", planTitle: "每日整体规划",
-      planIntro: "同一只宝可梦一天只能出发一次，逐趟「各挑最强」会互相抢人。这里把今天的趟当成一个整体：先算每个坑洞在每个趟次种子下的天花板，再按总收益排「坑洞→趟次」，然后按价值派人、给每趟穷举全部已解锁起点。",
-      planStarts: "已解锁起点：{list} 层。",
-      planLeft: "今日剩 {n} 趟", planFreeBays: "个空闲洞", planLocked: "未开放",
-      planBaysNote: "一个洞派出去后会立刻换一个新主题，所以一轮最多排「空闲洞数」趟。先照着打，打完再点一次「生成今天的方案」接着排，已出发的宝可梦会自动排除。",
-      planBayFree: "空闲", planBayAway: "探险中", planBaySkipped: "跳过",
-      planGoal: "今日目标",
-      planRuns: "规划趟数", planRunsAll: "全部（剩 {n} 趟）",
-      planSkip: "跳过远古 / 幽暗（只算水淹、火山、水晶、坑道）",
-      planLoot: "其余收益", planLootTie: "同分时优先（推荐）", planLootValue: "碎片金币也算收益", planLootOff: "完全只看晶洞",
-      planBudget: "计算量", planBudgetFast: "快速（120 次）", planBudgetStandard: "标准（240 次）", planBudgetFine: "精细（420 次）",
-      planBudgetNote: "推演在沙盒里用游戏真实引擎重放：120 次大约十几秒，420 次可能一分钟以上；算的时候可以随时停。",
-      planWeightsTitle: "自定义收益权重", planWeightsNote: "数字越大越优先；清空某一项即恢复默认值。",
-      planWeightPreset: "套用「{goal}」默认", planWeightReset: "全部恢复默认",
-      planRun: "生成今天的方案", planCancel: "停止", planClear: "清除结果",
-      planCopy: "复制方案", planCopied: "已复制", planCopyFailed: "复制失败，展开纯文本手动选中",
-      planPreparing: "准备引擎", planNoSave: "读不到存档。",
-      planNoEngine: "当前环境没有实战引擎，无法规划。",
-      planEngineDown: "实战引擎没有起来", planEngineGiveUp: "，自动重试用完了，再点一次「生成今天的方案」重试",
-      planEngineRetryIn: "，{s} 秒后自动再试", planEngineNoBundle: "还没找到游戏脚本，等游戏加载完再试",
-      planNoUsableBay: "现在没有可以派的坑洞（队伍都在洞里，或者几个洞都被「跳过远古 / 幽暗」排除了）。先收回一支，或关掉跳过开关。",
-      planNoResult: "没算出结果", planNoRuns: "没排出任何一趟：可用宝可梦不够，或预算太小。",
-      planResultTitle: "今天的方案", planTotal: "合计晶洞", planCandy: "神奇糖果", planShards: "碎片 / 金币",
-      planCompare: "对比「逐趟各挑最强」",
-      planResultNote: "方案只是建议：上阵和出发仍要你手动点。同时能派几支取决于已买的洞窟位。",
-      planOrderNote: "「第 N 趟」是建议派发顺序，「第 X 洞」是物理编号，二者可能不同：按趟次顺序进对应编号的洞即可。",
-      planPlainText: "纯文本方案",
     },
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", progress: "Progress",
@@ -702,34 +674,6 @@
       managedRoamer: "Roaming legendary; managed by the priority list below", caughtSkip: "Already caught; will not be added", noWildPlace: "No available wild location in the current scope", legendaryWild: "Legendary/Mythical · available as a wild target",
       kanto: "Kanto", johto: "Johto", hoenn: "Hoenn", sinnoh: "Sinnoh", unova: "Unova", kalos: "Kalos",
       waitingRoamers: "Waiting for active roamers or open Legendary locations", paused: "Paused", working: "Working", cumulative: "Cumulative", suggestion: "Suggestion", game: "Game", data: "Data",
-      // Whole-day plan (read-only)
-      planTab: "Plan", planTitle: "Whole-day underground plan",
-      planIntro: "A Pokémon can only leave once a day, so picking the strongest trio per run makes them fight over the same team. This plans the remaining runs as a whole: it works out each cave's ceiling under every run seed, orders cave-to-run assignments by total value, then hands out teams by value and brute-forces every unlocked start floor per run.",
-      planStarts: "Unlocked start floors: {list}.",
-      planLeft: "{n} runs left today", planFreeBays: "free caves", planLocked: "Not unlocked",
-      planBaysNote: "Sending a team gives that cave a brand-new theme immediately, so one round can only cover the free caves. Play it out, then plan again — Pokémon already sent are excluded automatically.",
-      planBayFree: "free", planBayAway: "exploring", planBaySkipped: "skipped",
-      planGoal: "Today's goal",
-      planRuns: "Runs to plan", planRunsAll: "All ({n} left)",
-      planSkip: "Skip Ancient / Dark (Flooded, Volcanic, Crystal, Galleries only)",
-      planLoot: "Other loot", planLootTie: "Tie-breaker only (recommended)", planLootValue: "Shards and coins count too", planLootOff: "Geodes only",
-      planBudget: "Effort", planBudgetFast: "Fast (120)", planBudgetStandard: "Standard (240)", planBudgetFine: "Thorough (420)",
-      planBudgetNote: "The plan replays the real game engine in a sandbox: 120 runs take roughly ten-odd seconds, 420 can take over a minute — you can stop it any time.",
-      planWeightsTitle: "Custom reward weights", planWeightsNote: "Bigger wins; clear a field to restore its default.",
-      planWeightPreset: "Apply \"{goal}\" defaults", planWeightReset: "Restore all defaults",
-      planRun: "Plan today", planCancel: "Stop", planClear: "Clear result",
-      planCopy: "Copy plan", planCopied: "Copied", planCopyFailed: "Copy failed — open the plain text and select it",
-      planPreparing: "Preparing the engine", planNoSave: "Save not readable.",
-      planNoEngine: "No battle engine in this environment, cannot plan.",
-      planEngineDown: "The battle engine did not start", planEngineGiveUp: " — automatic retries are used up, press \"Plan today\" to retry",
-      planEngineRetryIn: " — retrying in {s}s", planEngineNoBundle: "Game script not found yet, wait until the game finishes loading",
-      planNoUsableBay: "No cave can be sent right now (every cave is busy, or they are all excluded by \"Skip Ancient / Dark\"). Recall a team first, or turn the skip off.",
-      planNoResult: "No result", planNoRuns: "No run could be planned: not enough usable Pokémon, or the budget is too small.",
-      planResultTitle: "Today's plan", planTotal: "Total geodes", planCandy: "Rare Candy", planShards: "Shards / coins",
-      planCompare: "vs. \"strongest trio per run\"",
-      planResultNote: "The plan is advice only: you still pick the team and press go yourself. How many teams can run at once depends on the cave slots you bought.",
-      planOrderNote: "\"Run N\" is the suggested dispatch order and \"cave X\" is the physical cave — they may differ, so follow the run order into the matching cave.",
-      planPlainText: "Plain-text plan",
     },
   };
 
@@ -739,13 +683,6 @@
     // 升星缺口面板：默认目标 ★5、默认只看闪光和神兽（满图鉴时一屏几百只没意义）。
     rankTarget: 5,
     rankShowAll: false,
-    // 每日整体规划（只读面板，推演在 sandbox 引擎里跑）。
-    planGoal: "legend",
-    planRuns: 0,
-    planSkipAncient: true,
-    planLootMode: "tie",
-    planBudget: 120,
-    planWeights: null,
     // 挂机守护：崩溃页 / 失联超过一小时就重载（不做心跳巡检）。默认开。
     watchdog: true,
     watchdogReloads: [],
@@ -763,6 +700,8 @@
     gameBuild: "",
     language: "auto",
     activeTab: "push",
+    // 超级石掉落预测的筛选（地区 / 来源 / 远近 / 下一颗成色 / 名称搜索），只影响面板显示。
+    megaFilter: { region: "all", kind: "all", dist: "all", variant: "all", q: "" },
     lockTeam5: false,
     autoBuddy: false,
     buddyScope: "all",
@@ -6559,6 +6498,286 @@
     }
   }
 
+  // ── 收集超级石（自动模式）──────────────────────────────────────────────
+  // 「去刷还没有的超级石，拿到一颗自动换下一颗」。只做能靠推图拿到的三类来源：
+  //   · 野外掉落（drop）：到包含该地点的章节推进；天气/昼夜对上才掷点 —— 游戏 `Mega.drop`
+  //     只在野生战斗结算时调一次，没对上条件连掷点都不发生（`mega.n[tag]` 也不走）。
+  //   · 章节超级首领（chapter）：章节解锁 + 每小时轮换窗口 + 该地点此刻天气等于 `when`。
+  //   · 定点判定（spot）：章节里有那个地点、队伍里有要求的宝可梦、冷却 15 场战斗、指定天气；
+  //     判定命中后游戏会在节点表里插一个「领石头」节点，接着推进就能拿到。
+  // 至尊晶洞那 3 颗要自己去地下开，不算能刷的目标；拿到之后这里会自动跳到下一颗。
+  const MEGA_COLLECT_LABELS = {
+    kalos: "卡洛斯联盟还没通关",
+    weather: "天气/昼夜没对上",
+    slot: "首领战窗口没开",
+    cool: "定点冷却中（还要打几场）",
+    locked: "章节还没打到",
+    team: "盒子里没有要求的宝可梦",
+    geode: "至尊晶洞要自己去地下开",
+    other: "其他",
+  };
+
+  function megaMonBaseId(mon) {
+    const sp = species(mon?.id);
+    const base = Number(String(sp?.d || "").split("-")[0]);
+    return Number.isInteger(base) && base > 0 ? base : Number(mon?.id);
+  }
+
+  function megaAtOf(at) {
+    const text = String(at ?? "");
+    const cut = text.indexOf(":");
+    return cut > 0 ? { region: text.slice(0, cut), place: text.slice(cut + 1) } : { region: null, place: text };
+  }
+
+  // 这一章某一步此刻的「天气集合」——照游戏 `ma(node)`：昼夜（晨算白天）+ 当前天气 + 季节。
+  function megaStepWeatherSet(save, item, step, now) {
+    const set = new Set();
+    if (!step || step.indoor) return set;
+    const rawPhase = currentDaytimePhase(save, item.index);
+    set.add(rawPhase === "night" ? "night" : "day");
+    const route = (item.routes || []).find((r) => r.sourceName === step.sourceName);
+    if (route) {
+      const weather = currentWeatherForRoute(save, item, route, now, rawPhase);
+      if (weather) set.add(weather);
+    }
+    const season = currentSeason();
+    if (season) set.add(season);
+    return set;
+  }
+
+  // 某地点可用的章节（只算已解锁的）。
+  function megaCollectChapters(at, save, routeOnly) {
+    const parsed = megaAtOf(at);
+    const unlocked = Number(save?.adv?.unlocked ?? -1);
+    return (DATA.chapters || []).filter((item) => item.index <= unlocked
+      && (!parsed.region || item.region === parsed.region)
+      && (item.steps || []).some((step) => step.sourceName === parsed.place
+        && (!routeOnly || (step.kind === "route" && Number(step.wild || 0) > 0))));
+  }
+
+  function megaCollectStep(item, place, routeOnly) {
+    return (item.steps || []).find((step) => step.sourceName === place
+      && (!routeOnly || (step.kind === "route" && Number(step.wild || 0) > 0))) || null;
+  }
+
+  // 这颗石头现在能不能动手、去哪动手。
+  function megaCollectAction(save, item, now = Date.now()) {
+    const source = (item.gem?.sources || []).find((entry) => entry.kind === (MEGA_SOURCE_KIND[item.kind] || item.kind)) || null;
+    if (!source) return { ok: false, reason: "other" };
+    if (!regionChampionDone(save, "kalos")) return { ok: false, reason: "kalos" };
+    if (item.kind === "geode") return { ok: false, reason: "geode" };
+    const unlocked = Number(save?.adv?.unlocked ?? -1);
+
+    if (item.kind === "wild") {
+      const ats = source.at && source.at.length ? source.at : [null];
+      let sawChapter = false;
+      for (const at of ats) {
+        if (!at) {
+          // 没限定地图：任意一章有野生节点的都算（当前章优先）。
+          const candidates = (DATA.chapters || []).filter((c) => c.index <= unlocked
+            && (c.steps || []).some((s) => s.kind === "route" && Number(s.wild || 0) > 0));
+          if (candidates.length) sawChapter = true;
+          const ordered = candidates.slice().sort((a, b) => Number(b.index === Number(save.adv.chapter)) - Number(a.index === Number(save.adv.chapter)));
+          for (const c of ordered) {
+            const step = (c.steps || []).find((s) => s.kind === "route" && Number(s.wild || 0) > 0) || null;
+            if (!source.when || megaStepWeatherSet(save, c, step, now).has(source.when)) {
+              return { ok: true, kind: "wild", source, chapter: c.index, chapterName: c.name, place: step?.name || c.name, sourcePlace: step?.sourceName || "" };
+            }
+          }
+          continue;
+        }
+        const parsed = megaAtOf(at);
+        const chapters = megaCollectChapters(at, save, true);
+        if (chapters.length) sawChapter = true;
+        for (const c of chapters) {
+          const step = megaCollectStep(c, parsed.place, true);
+          if (!step) continue;
+          if (source.when && !megaStepWeatherSet(save, c, step, now).has(source.when)) continue;
+          return { ok: true, kind: "wild", source, chapter: c.index, chapterName: c.name, place: step.name, sourcePlace: parsed.place };
+        }
+      }
+      return { ok: false, reason: sawChapter ? "weather" : "locked" };
+    }
+
+    if (item.kind === "chapter") {
+      if (Number(source.chapterIndex) > unlocked) return { ok: false, reason: "locked" };
+      const c = chapter(Number(source.chapterIndex));
+      if (!c) return { ok: false, reason: "locked" };
+      const slotMs = Number(DATA.mega?.weatherSlotMs ?? 3_600_000);
+      const event = Number(DATA.mega?.chapter?.event ?? 0.075);
+      if (!megaBossSlotOpen(item.key, Math.floor(now / slotMs), event)) return { ok: false, reason: "slot" };
+      const names = [].concat(source.at || []);
+      const step = (c.steps || []).find((s) => names.includes(s.sourceName)) || null;
+      if (source.when) {
+        const route = step ? (c.routes || []).find((r) => r.sourceName === step.sourceName) : null;
+        const weather = route ? currentWeatherForRoute(save, c, route, now, daytimePhaseAt(now)) : null;
+        if (weather !== source.when) return { ok: false, reason: "weather" };
+      }
+      return { ok: true, kind: "chapter", source, chapter: c.index, chapterName: c.name, place: step?.name || c.name, sourcePlace: step?.sourceName || "" };
+    }
+
+    if (item.kind === "spot") {
+      const parsed = megaAtOf(source.at);
+      const c = megaCollectChapters(source.at, save, false)[0] || null;
+      if (!c) return { ok: false, reason: "locked" };
+      const step = megaCollectStep(c, parsed.place, false);
+      const base = { kind: "spot", source, chapter: c.index, chapterName: c.name, place: step?.name || parsed.place, sourcePlace: parsed.place };
+      // 已在游戏里掷出（等领取）：直接过去把节点走完。
+      if (item.status === "pending") return { ok: true, ...base, pending: true };
+      if (Number(item.cool) > 0) return { ok: false, reason: "cool", ...base };
+      if (source.when && !megaStepWeatherSet(save, c, step, now).has(source.when)) return { ok: false, reason: "weather", ...base };
+      const team = (save.team || []).map((uid) => (save.mons || []).find((mon) => String(mon.uid) === String(uid))).filter(Boolean);
+      const missing = (source.team || []).filter((id) => !team.some((mon) => megaMonBaseId(mon) === Number(id)));
+      const canFind = missing.every((id) => (save.mons || []).some((mon) => megaMonBaseId(mon) === Number(id)));
+      if (missing.length && !canFind) return { ok: false, reason: "team", ...base };
+      return { ok: true, ...base, missingTeam: missing };
+    }
+    return { ok: false, reason: "other" };
+  }
+
+  function megaCollectPlan(save, now = Date.now()) {
+    const entries = [];
+    for (const item of megaDropPredictions(save)) {
+      if (item.status === "done") continue;
+      entries.push({ item, action: megaCollectAction(save, item, now) });
+    }
+    const pendingRank = (entry) => (entry.item.status === "pending" ? 0 : 1);
+    const actionable = entries.filter((entry) => entry.action.ok)
+      .sort((a, b) => pendingRank(a) - pendingRank(b)
+        || (a.item.left ?? 1e9) - (b.item.left ?? 1e9)
+        || String(a.item.name).localeCompare(String(b.item.name), "zh"));
+    return { entries, actionable, blocked: entries.filter((entry) => !entry.action.ok) };
+  }
+
+  function megaCollectBlockedNote(blocked) {
+    const counts = new Map();
+    for (const { action } of blocked) {
+      const key = action?.reason || "other";
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return [...counts.entries()].map(([key, n]) => `${MEGA_COLLECT_LABELS[key] || key} ×${n}`).join(" · ");
+  }
+
+  // 章节节点里要打一场才算走完的只有这四类（wild / trainer / gym / static）——
+  // item / heal / gift / unlock 游戏自己过，不用出手（见游戏 Ha() 的节点生成）。
+  const MEGA_BATTLE_NODES = new Set(["wild", "trainer", "gym", "static"]);
+
+  function megaChapterExhausted(save) {
+    const adv = save?.adv || {};
+    const nodes = Array.isArray(adv.nodes) ? adv.nodes : [];
+    const current = Number.isInteger(adv.node) ? adv.node : -1;
+    if (current < 0) return false;
+    return !nodes.some((node, index) => index >= current && MEGA_BATTLE_NODES.has(node?.type));
+  }
+
+  async function megaCollectTick(save) {
+    const now = Date.now();
+    if (!regionChampionDone(save, "kalos")) {
+      if (runtime.megaNote !== "kalos") {
+        runtime.megaNote = "kalos";
+        log("超级石收集：还没通关卡洛斯联盟 —— 野外掉落 / 章节首领 / 定点判定都不会触发，先去通关卡洛斯", "error");
+      }
+      return;
+    }
+    const plan = megaCollectPlan(save, now);
+    const farmable = plan.entries.filter((entry) => entry.action.reason !== "geode");
+    if (runtime.megaTargetKey && !farmable.some((entry) => entry.item.key === runtime.megaTargetKey)) {
+      log(`超级石收集：${runtime.megaTargetName || runtime.megaTargetKey} 已到手，自动切换下一个目标`);
+      runtime.megaTargetKey = "";
+      runtime.megaTargetName = "";
+    }
+    if (!farmable.length) {
+      log("超级石收集完成：除了至尊晶洞那几颗，能刷的超级石（普通+异色）都集齐了");
+      notifyUser("超级石收集完成", "能刷的超级石都到手了，剩下的要靠至尊晶洞或剧情赠礼。");
+      stopMode("超级石已集齐");
+      return;
+    }
+    const adv = save.adv || {};
+    const best = plan.actionable[0];
+    if (!best) {
+      runtime.megaNote = "wait";
+      // 定点在冷却：要打满若干场才消。不干等 —— 去那一章接着打，节点走完就重开。
+      const cooling = plan.blocked.find((entry) => entry.action.reason === "cool");
+      if (cooling) {
+        const c = cooling.action;
+        runtime.megaWaitNote = `cool:${c.place}`;
+        runtime.targetPlan = { mega: true, key: cooling.item.key, name: cooling.item.name, kind: "spot", chapter: c.chapter, chapterName: c.chapterName, place: c.place };
+        if (Number(adv.chapter) !== c.chapter || adv.zone || adv.event || adv.league || adv.tower) {
+          await exclusive("前往定点冷却章节", () => switchChapter(c.chapter));
+          return;
+        }
+        if (megaChapterExhausted(save)) {
+          await exclusive("重玩超级石章节", () => switchChapter(c.chapter, { restart: true, settle: false }));
+        }
+        return;
+      }
+      const note = megaCollectBlockedNote(plan.blocked) || "暂时没有能动手的目标";
+      if (runtime.megaWaitNote !== note) {
+        runtime.megaWaitNote = note;
+        log(`超级石收集：暂时动不了（${note}），条件到了自动继续`);
+      }
+      return;
+    }
+    runtime.megaWaitNote = "";
+    runtime.megaNote = "";
+    const { item, action } = best;
+    const targetKey = `mega:${item.key}`;
+    if (runtime.target !== targetKey) {
+      runtime.target = targetKey;
+      runtime.megaTargetKey = item.key;
+      runtime.megaTargetName = item.name;
+      runtime.attempts = 0;
+      runtime.megaSpotSig = "";
+      log(`超级石收集：下一个目标 ${item.name}（${action.chapterName} · ${action.place}${action.pending ? " · 等领取" : ""}）`);
+    }
+    runtime.targetPlan = {
+      mega: true, key: item.key, name: item.name, kind: item.kind,
+      chapter: action.chapter, chapterName: action.chapterName, place: action.place,
+    };
+
+    // 定点要求队伍里有特定宝可梦：缺谁就从盒子里挑最高级的补上（其余位置不动）。
+    if (action.kind === "spot" && action.missingTeam?.length) {
+      const team = (save.team || []).map((uid) => (save.mons || []).find((mon) => String(mon.uid) === String(uid))).filter(Boolean);
+      const picks = [];
+      for (const id of action.missingTeam) {
+        const pool = (save.mons || []).filter((mon) => megaMonBaseId(mon) === Number(id));
+        pool.sort((a, b) => Number(b.level || 0) - Number(a.level || 0));
+        if (pool[0]) picks.push(pool[0]);
+      }
+      const uids = [...new Set([...picks.map((mon) => String(mon.uid)), ...team.map((mon) => String(mon.uid))])].slice(0, 6);
+      log(`超级石收集：定点要队伍里有 ${action.missingTeam.map((id) => species(id)?.n || id).join(" + ")}，先换上`);
+      await exclusive("配置定点超级石队伍", () => configurePreset(4, uids));
+      return;
+    }
+
+    // 不在目标章节（或在特殊页里）→ 先进目标章节；进章会重建节点表，定点判定也跟着触发。
+    if (Number(adv.chapter) !== action.chapter || adv.zone || adv.event || adv.league || adv.tower) {
+      await exclusive("前往超级石章节", async () => {
+        try {
+          await switchChapter(action.chapter);
+        } catch (error) {
+          noteChapterSwitchBlocked(action.chapter);
+          throw error;
+        }
+      });
+      return;
+    }
+
+    // 定点：人在本章但这一轮还没掷过（比如刚换完队伍）—— 重开一次把判定打出去；
+    // 同一个存档状态只打一次，冷却要等战斗数涨上来。
+    if (action.kind === "spot" && !action.pending) {
+      const sig = JSON.stringify([item.key, save.mega?.q?.[item.key], save.mega?.qb?.[item.key], save.stats?.battles, (save.team || []).slice()]);
+      if (runtime.megaSpotSig === sig) return;
+      runtime.megaSpotSig = sig;
+      await exclusive("定点判定重开本章", () => switchChapter(action.chapter, { restart: true, settle: false }));
+      return;
+    }
+    // 本章节点走完 → 重玩本章（重建节点、重新掷点）。
+    if (megaChapterExhausted(save)) {
+      await exclusive("重玩超级石章节", () => switchChapter(action.chapter, { restart: true, settle: false }));
+    }
+  }
+
   function berryUseCandidates(save, now = Number(save.lastTick) || Date.now()) {
     const choices = [];
     const enabled = Object.entries(settings.berries).filter(([, config]) => config.enabled);
@@ -6964,6 +7183,7 @@
       else if (runtime.mode === "collect") await collectTick(current, { trackRoamers: false, collectMissing: true });
       else if (runtime.mode === "roaming") await collectTick(current, { trackRoamers: true, collectMissing: false });
       else if (runtime.mode === "combined") await collectTick(current, { trackRoamers: true, collectMissing: true });
+      else if (runtime.mode === "mega") await megaCollectTick(current);
       renderStatus();
     } catch (error) {
       diagnostic("主循环", error);
@@ -7000,12 +7220,18 @@
     runtime.userTeamOverride = false;
     runtime.error = null;
     runtime.attempts = 0;
+    runtime.megaTargetKey = "";
+    runtime.megaTargetName = "";
+    runtime.megaNote = "";
+    runtime.megaWaitNote = "";
+    runtime.megaSpotSig = "";
     localStorage.setItem(SESSION_KEY, JSON.stringify({ mode, running: true, at: Date.now() }));
     const labels = {
       push: "推图模式",
       collect: "普通图鉴收集",
       roaming: "神兽收集",
       combined: "普通图鉴与神兽协同收集",
+      mega: "收集超级石",
     };
     log(`${labels[mode] || mode}已启动`);
     tick();
@@ -7023,7 +7249,7 @@
     // 跟「收集跑完了」在日志里分不出来（真机 2026-12-05 08:48 用户就是这么问的）。
     // reason：助手自己收工时写原因（「本地区已通关」），留空才是人点的「停止」。
     const stopped = {
-      push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集",
+      push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集", mega: "超级石收集",
     }[runtime.mode] || "";
     runtime.mode = "idle";
     runtime.specialFight = null;
@@ -7039,6 +7265,11 @@
     runtime.waitingPlan = null;
     runtime.expectedChapter = null;
     runtime.pushRegion = null;
+    runtime.megaTargetKey = "";
+    runtime.megaTargetName = "";
+    runtime.megaNote = "";
+    runtime.megaWaitNote = "";
+    runtime.megaSpotSig = "";
     localStorage.setItem(SESSION_KEY, JSON.stringify({ mode: "idle", running: false, at: Date.now() }));
     // 「点了「停止」」只该用在人来点的时候。助手自己收工（比如本地区通关）要把原因写在括号里，
     // 否则日志看起来就像有人偷偷按了按钮 —— 用户 2026-12-07 就是被这句问住的。
@@ -8956,7 +9187,7 @@
     if (runtime.mode === session.mode) return false;
     if (runtime.resumeTried) return false;
     runtime.resumeTried = true;
-    const labels = { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集" };
+    const labels = { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集", mega: "超级石收集" };
     log(`检测到上次未结束的${labels[session.mode]}任务，自动接着跑`);
     startMode(session.mode);
     return true;
@@ -10285,7 +10516,7 @@
   const DAILY_HOLD_RETRIES = 3;
 
   function modeLabelOf(mode) {
-    return { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集" }[mode] || "目标";
+    return { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集", mega: "超级石收集" }[mode] || "目标";
   }
 
   // ── 对战塔：按周记账的纯函数（面板和调度共用，不碰 DOM）──────────────
@@ -10932,6 +11163,22 @@
 .pca-mega-state.done{background:#eef1f6;border:1px solid #d9dee9;color:#8a93a6}
 .pca-mega-source{color:#59617a;font-size:11px;margin-top:3px;padding-left:8px;border-left:2px solid #e3e8f0}
 .pca-mega-source.pca-mega-locked{color:#9aa3b5;border-left-color:#ecd08a}
+.pca-mega-filters{margin:6px 0 4px}
+.pca-chip-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:4px 0}
+.pca-chip-lab{color:#7a8399;font-size:11px;min-width:30px}
+.pca-chip{border:1px solid #dfe4ee;background:#fff;color:#4a5468;border-radius:999px;padding:2px 8px;font-size:11px;cursor:pointer;line-height:1.5}
+.pca-chip:hover{background:#f2f6ff}
+.pca-chip.on{background:#3b6fe0;border-color:#2f5fd0;color:#fff}
+.pca-mega-search{font-size:12px;padding:5px 8px}
+.pca-mega-where{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:3px}
+.pca-mega-loc{font-size:11px;color:#4a5468;background:#f6f8fc;border:1px solid #e6eaf2;border-radius:5px;padding:0 5px}
+.pca-mega-loc.locked{color:#9a6b00;border-color:#ecd08a;background:#fff8e8}
+.pca-mega-cond{font-size:11px;color:#9a6b00}
+.pca-fp-item{display:flex;gap:6px;align-items:flex-start;font-size:12px;margin:5px 0;color:#2b3242}
+.pca-fp-ic{width:14px;text-align:center;font-weight:700}
+.pca-fp-item.pass .pca-fp-ic{color:#2f8f57}.pca-fp-item.warn .pca-fp-ic{color:#b07d00}.pca-fp-item.fail .pca-fp-ic{color:#d9483b}
+.pca-mega-fp summary{cursor:pointer;font-weight:600;font-size:13px;color:#4a5468}
+.pca-mega-fp[open] summary{margin-bottom:4px}
       .pca-daily-item b{font-weight:600;color:#1f2430}
       .pca-daily-item small{margin-left:auto;color:#7a8399;font-size:11px}
       .pca-daily-item .pca-daily-tick{width:16px;text-align:center;color:#c3cbd9}
@@ -10980,7 +11227,7 @@
       <div class="pca-update-bar" data-update-bar hidden><span data-update-text>${t("updateBanner").replace("{v}", "—").replace("{c}", VERSION)}</span><button class="pca-btn pca-mini" data-act="update-now">${t("updateNow")}</button><button class="pca-btn pca-mini" data-act="update-later">${t("updateLater")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
         <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
-          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["team",t("teamTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["plan",t("planTab")],["mega",t("megaTab")],["casino",t("casinoTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
+          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["mega",t("megaTab")],["casino",t("casinoTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "push" ? "active" : ""}" role="tabpanel" data-tabpanel="push">
           <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="push">${t("startPush")}</button><button class="pca-btn pca-grow" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
@@ -10998,6 +11245,24 @@
             <label class="pca-row"><input type="checkbox" data-setting="soundNotifications" ${settings.soundNotifications ? "checked" : ""}>${t("sound")}</label>
             <label class="pca-row"><input type="checkbox" data-setting="desktopNotifications" ${settings.desktopNotifications ? "checked" : ""}>${t("desktop")}</label>
           </div>
+        <div class="pca-card"><h4>${t("guideTeam")}</h4>
+        <label class="pca-row"><input type="checkbox" data-setting="guideTeam" ${settings.guideTeam ? "checked" : ""}>${t("guideTeam")}</label>
+        <div class="pca-row"><label>${t("guideRoute")}</label><select class="pca-select pca-grow" data-select-setting="guideRoute">${guideRouteOptions()}</select></div>
+        <div class="pca-note" data-guide-hint="team"></div>
+        <div class="pca-note">${t("guideHint")}</div>
+        </div>
+        <div class="pca-card"><h4>${t("teamCopy")}</h4>
+        <label class="pca-row"><input type="checkbox" data-setting="lockTeam5" ${settings.lockTeam5 ? "checked" : ""}>${t("lockTeam")}</label>
+        <div class="pca-row"><select class="pca-select pca-grow" id="pca-copy-from">${[0,1,2,3,4].map((i)=>`<option value="${i}">${t("team")} ${i+1}</option>`).join("")}</select><span>→</span><select class="pca-select pca-grow" id="pca-copy-to">${[0,1,2,3,4].map((i)=>`<option value="${i}" ${i===4?"selected":""}>${t("team")} ${i+1}</option>`).join("")}</select><button class="pca-btn" data-act="copy">${t("copy")}</button></div>
+        <button class="pca-btn" data-act="reteam">${t("regenerate")}</button>
+        </div>
+        <div class="pca-card"><h4>${t("duplicateKeepTitle")}</h4>
+        <div class="pca-note">${t("duplicateKeepRegions")}</div>
+        <div class="pca-row pca-note pca-region-list">${REGION_ORDER.map((key)=>[key,t(key)]).map(([key,label])=>`<label><input type="checkbox" data-duplicate-region="${key}" ${settings.duplicateKeepRegions.includes(key)?"checked":""}>${label}</label>`).join(" ")}</div>
+        <div class="pca-row pca-controls"><button class="pca-btn" data-act="dup-on">${t("enableDuplicateKeeps")}</button><button class="pca-btn" data-act="dup-off">${t("disableDuplicateKeeps")}</button><button class="pca-btn danger" data-act="dup-cancel">${t("cancelDuplicateKeeps")}</button></div>
+        <div id="pca-duplicate-keep-status" class="pca-note">${t("duplicateKeepIdle")}</div><div class="pca-note">${t("duplicateKeepNote")}</div>
+        </div>
+      </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "collect" ? "active" : ""}" role="tabpanel" data-tabpanel="collect">
           <div class="pca-card"><h4>${t("dexProgress")}</h4>
@@ -11044,25 +11309,6 @@
             <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="training-save">${t("trainingSave")}</button><button class="pca-btn" data-act="training-reset">${t("trainingReset")}</button></div>
           </div><div id="pca-training-active" class="pca-note"></div>
         </div>
-        <div class="pca-tabpanel ${settings.activeTab === "team" ? "active" : ""}" role="tabpanel" data-tabpanel="team">
-          <div class="pca-card"><h4>${t("guideTeam")}</h4>
-          <label class="pca-row"><input type="checkbox" data-setting="guideTeam" ${settings.guideTeam ? "checked" : ""}>${t("guideTeam")}</label>
-          <div class="pca-row"><label>${t("guideRoute")}</label><select class="pca-select pca-grow" data-select-setting="guideRoute">${guideRouteOptions()}</select></div>
-          <div class="pca-note" data-guide-hint="team"></div>
-          <div class="pca-note">${t("guideHint")}</div>
-          </div>
-          <div class="pca-card"><h4>${t("teamCopy")}</h4>
-          <label class="pca-row"><input type="checkbox" data-setting="lockTeam5" ${settings.lockTeam5 ? "checked" : ""}>${t("lockTeam")}</label>
-          <div class="pca-row"><select class="pca-select pca-grow" id="pca-copy-from">${[0,1,2,3,4].map((i)=>`<option value="${i}">${t("team")} ${i+1}</option>`).join("")}</select><span>→</span><select class="pca-select pca-grow" id="pca-copy-to">${[0,1,2,3,4].map((i)=>`<option value="${i}" ${i===4?"selected":""}>${t("team")} ${i+1}</option>`).join("")}</select><button class="pca-btn" data-act="copy">${t("copy")}</button></div>
-          <button class="pca-btn" data-act="reteam">${t("regenerate")}</button>
-          </div>
-          <div class="pca-card"><h4>${t("duplicateKeepTitle")}</h4>
-          <div class="pca-note">${t("duplicateKeepRegions")}</div>
-          <div class="pca-row pca-note pca-region-list">${REGION_ORDER.map((key)=>[key,t(key)]).map(([key,label])=>`<label><input type="checkbox" data-duplicate-region="${key}" ${settings.duplicateKeepRegions.includes(key)?"checked":""}>${label}</label>`).join(" ")}</div>
-          <div class="pca-row pca-controls"><button class="pca-btn" data-act="dup-on">${t("enableDuplicateKeeps")}</button><button class="pca-btn" data-act="dup-off">${t("disableDuplicateKeeps")}</button><button class="pca-btn danger" data-act="dup-cancel">${t("cancelDuplicateKeeps")}</button></div>
-          <div id="pca-duplicate-keep-status" class="pca-note">${t("duplicateKeepIdle")}</div><div class="pca-note">${t("duplicateKeepNote")}</div>
-          </div>
-        </div>
         <div class="pca-tabpanel ${settings.activeTab === "berries" ? "active" : ""}" role="tabpanel" data-tabpanel="berries">
           <div class="pca-card"><h4>${t("berryTitle")}</h4><div class="pca-berries">
           ${Object.entries(BERRIES).map(([key, info]) => `<label class="pca-berry"><input type="checkbox" data-berry="${key}" ${settings.berries[key]?.enabled ? "checked" : ""}><span>${berryLabel(info)}<small class="pca-note" style="display:block">${t("stock")} <b data-berry-stock="${key}">—</b></small></span></label><input type="number" min="0" title="${t("reserve")}" data-reserve="${key}" value="${settings.berries[key]?.reserve || 0}">`).join("")}
@@ -11093,9 +11339,6 @@
           </div>
           <div id="pca-underground-body"></div>
           <div id="pca-rank-body"></div>
-        </div>
-        <div class="pca-tabpanel ${settings.activeTab === "plan" ? "active" : ""}" role="tabpanel" data-tabpanel="plan">
-          <div id="pca-plan-body"></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "mega" ? "active" : ""}" role="tabpanel" data-tabpanel="mega">
           <div id="pca-mega-body"></div>
@@ -11170,7 +11413,14 @@
         if (tab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
         if (tab === "mega") renderMegaPanel();
         if (tab === "casino") renderCasinoPanel();
-        if (tab === "plan") renderPlanPanel();
+        return;
+      }
+      // 超级石筛选按钮：只改筛选设置然后重绘，不碰游戏。
+      const chip = event.target.closest("[data-mega-filter]");
+      if (chip) {
+        settings.megaFilter = { ...megaFilterOf(), [chip.dataset.megaFilter]: chip.dataset.value };
+        saveSettings();
+        renderMegaPanel();
         return;
       }
       const action = event.target.closest("[data-act]")?.dataset.act;
@@ -11185,6 +11435,7 @@
       else if (action === "collect") startMode("collect");
       else if (action === "roaming") startMode("roaming");
       else if (action === "combined") startMode("combined");
+      else if (action === "start-mega") startMode("mega");
       else if (action === "pause") pauseMode();
       else if (action === "stop") stopMode();
       else if (action === "copy") copyTeam();
@@ -11243,8 +11494,7 @@
         else navigator.clipboard.writeText(ids.map((id) => `#${id}`).join(","))
           .then(() => log(`${t("dexCopied")}（${ids.length}）`))
           .catch((error) => log(`复制缺失编号失败：${error.message}`, "error"));
-      } else if (action.startsWith("plan-")) planAction(action, event.target);
-      else if (action === "wb-open") {
+      } else if (action === "wb-open") {
         // 只负责带你过去，绝不点攻击 —— 世界首领每天只有 3 次，点错就少一次。
         // 目标正在跑（推图 / 收集 / 神兽）时不抢屏：切走地图会把那一轮打乱。
         if (runtime.mode !== "idle" && !runtime.paused) {
@@ -11264,6 +11514,12 @@
     });
 
     panel.addEventListener("input", (event) => {
+      if (event.target.id === "pca-mega-search") {
+        settings.megaFilter = { ...megaFilterOf(), q: event.target.value };
+        saveSettings();
+        renderMegaPanel();
+        return;
+      }
       if (event.target.id === "pca-manual-targets") renderManualTargetPreview(event.target.value);
       if (event.target.id === "pca-training-search") {
         getCandidatePoolDraft().query = event.target.value;
@@ -11276,7 +11532,6 @@
     });
 
     panel.addEventListener("change", (event) => {
-      if (event.target.dataset.plan) { planChange(event.target); return; }
       const numberSetting = event.target.dataset.numberSetting;
       if (numberSetting) {
         settings[numberSetting] = Math.max(0, Math.min(999, Math.trunc(Number(event.target.value) || 0)));
@@ -11473,7 +11728,7 @@
   }
 
   function selectPanelTab(panel, tab) {
-    const allowed = new Set(["push", "collect", "training", "team", "berries", "pension", "underground", "plan", "mega", "casino", "raid", "diagnostics"]);
+    const allowed = new Set(["push", "collect", "training", "berries", "pension", "underground", "mega", "casino", "raid", "diagnostics"]);
     if (!allowed.has(tab)) return;
     settings.activeTab = tab;
     saveSettings();
@@ -11674,6 +11929,24 @@
                   : `要卡洛斯那局初始宝可梦不是小火龙 / 杰尼龟`)),
         };
       }
+      case "story": {
+        // 卡洛斯篇剧情直接给的石头：`adv.gifts[source.gift]` 记领没领过（`gem-lucario` / `gem-mawile` / `gem-tyranitar`）。
+        const gifts = save?.adv?.gifts || {};
+        const claimed = Boolean(gifts[source.gift]);
+        const unlocked = Number(save?.adv?.unlocked ?? -1);
+        const reached = Number(source.chapterIndex) <= unlocked;
+        const where = language() === "en"
+          ? `${source.chapter} · ${source.place}`
+          : `${source.chapter} · ${megaPlaceLabel(source.sourcePlace || source.place)}`;
+        return {
+          ready: reached && !claimed,
+          text: claimed
+            ? (language() === "en" ? `Story gift · ${where} · already claimed` : `剧情赠礼 · ${where} · 已经领过了`)
+            : reached
+              ? (language() === "en" ? `Story gift ready · ${where}` : `剧情赠礼可领 · ${where}`)
+              : (language() === "en" ? `Story gift at ${where} (not reached yet)` : `剧情赠礼在 ${where}（还没打到）`),
+        };
+      }
       case "pusher":
         return {
           ready: true,
@@ -11707,7 +11980,8 @@
     "Route 209": "209号道路", "Route 12-13": "12-13号道路", "Lac Colère": "愤怒之湖",
     "Route 110": "110号道路", "Route 114": "114号道路", "Route 120": "120号道路",
     "Route 124": "124号道路", "Route 216": "216号道路", "Route 217": "217号道路",
-    "Tour Maîtrise": "大师塔",
+    "Tour Maîtrise": "精练之塔", "Cave Connecterre": "串连地洞", "Route Victoire": "冠军之路",
+    "Palais Chaydeuvre": "巴尔法姆香殿",
   };
 
   function megaPlaceLabel(place) {
@@ -12129,16 +12403,163 @@
     return list;
   }
 
-  function megaDropCardHtml(save) {
-    const drops = megaDropPredictions(save).filter((item) => item.status !== "done");
+  // ── 超级石面板的标注 / 筛选 / 剧情赠礼 / 自检（全只读）──────────────────
+  // 黑猫那三件在这里补齐：每颗石头标注「去哪打、什么条件、还差什么」，可筛选，
+  // 以及自检指纹（游戏包 + 存档关键字段 + 引擎健全性）。全部纯计算，事件挂在面板委托上。
+  // 预测项的 kind（wild/chapter/spot/geode）跟 DATA 来源里的 kind（drop/chapter/spot/geode）
+  // 不是一套字：野外掉落来源写作 `drop`，这里对一下名字。
+  const MEGA_SOURCE_KIND = { wild: "drop", chapter: "chapter", spot: "spot", geode: "geode" };
+  const MEGA_REGION_NAMES = {
+    kanto: ["关都", "Kanto"], johto: ["城都", "Johto"], hoenn: ["丰缘", "Hoenn"],
+    sinnoh: ["神奥", "Sinnoh"], unova: ["合众", "Unova"], kalos: ["卡洛斯", "Kalos"],
+    under: ["地下晶洞", "Underground geode"],
+  };
+
+  function megaBi(zh, en) {
+    return language() === "en" ? en : zh;
+  }
+
+  function megaRegionName(key) {
+    return MEGA_REGION_NAMES[key]?.[language() === "en" ? 1 : 0] || key;
+  }
+
+  // `at` 的写法照游戏 `h()`：`"地区:地点"` 限地区，`"地点"` / `"地区:*"` 不限。
+  function megaAtParts(at) {
+    const text = String(at ?? "");
+    const cut = text.indexOf(":");
+    if (cut <= 0) return { region: null, place: text };
+    return { region: text.slice(0, cut), place: text.slice(cut + 1) };
+  }
+
+  // 某个地点名出现在哪些章节里（`DATA.chapters[].steps[].sourceName` 是游戏里的法文原名）。
+  function megaPlaceChapters(at, routeOnly = false) {
+    const parsed = megaAtParts(at);
+    return (DATA.chapters || []).filter((item) => (!parsed.region || item.region === parsed.region)
+      && (item.steps || []).some((step) => step.sourceName === parsed.place
+        && (!routeOnly || (step.kind === "route" && Number(step.wild || 0) > 0))));
+  }
+
+  // 一行标注说清「在哪打、什么时候打、还差什么条件」。纯计算，不碰 DOM。
+  function megaDropFacts(save, item) {
+    const unlocked = Number(save?.adv?.unlocked ?? -1);
+    const kalosDone = typeof regionChampionDone === "function" ? Boolean(regionChampionDone(save, "kalos")) : false;
+    const sources = item.gem?.sources || [];
+    const source = sources.find((entry) => entry.kind === (MEGA_SOURCE_KIND[item.kind] || item.kind)) || null;
+    const facts = { kalosDone, regions: [], places: [], when: source?.when || "", anyMap: false, locked: false, team: [], pending: item.status === "pending" };
+    if (item.kind === "geode") {
+      facts.regions = ["under"];
+      facts.places.push({ text: megaBi("至尊晶洞开出（地下通道）", "From tier-5 geodes (underground)"), locked: false });
+      return facts;
+    }
+    if (!source) return facts;
+    if (item.kind === "wild" || item.kind === "spot") {
+      const ats = item.kind === "spot" ? [source.at] : (source.at && source.at.length ? source.at : []);
+      if (!ats.length) {
+        facts.anyMap = true;
+        facts.places.push({ text: megaBi("未限定专属地图（任意野外战斗都可能掉）", "Any map — not tied to one location"), locked: false });
+      }
+      for (const at of ats) {
+        const parsed = megaAtParts(at);
+        const chapters = megaPlaceChapters(at, item.kind === "wild");
+        const places = chapters.length ? chapters : [{ index: null, name: "", region: parsed.region }];
+        for (const chapterItem of places) {
+          const region = chapterItem.region || parsed.region;
+          if (region) facts.regions.push(region);
+          const locked = chapterItem.index != null && chapterItem.index > unlocked;
+          if (locked) facts.locked = true;
+          const head = [region ? megaRegionName(region) : "", chapterItem.name || "", megaPlaceLabel(parsed.place)].filter(Boolean).join(" · ");
+          facts.places.push({ text: head, locked, chapterIndex: chapterItem.index });
+        }
+      }
+      if (item.kind === "spot") {
+        facts.team = (source.team || []).map((id) => species(id)?.n || String(id));
+      }
+    } else if (item.kind === "chapter") {
+      if (source.region) facts.regions.push(source.region);
+      const locked = Number(source.chapterIndex) > unlocked;
+      facts.locked = locked;
+      const places = (source.at || []).map(megaPlaceLabel).join(" / ");
+      facts.places.push({
+        text: [megaRegionName(source.region), source.chapter, places].filter(Boolean).join(" · "),
+        locked,
+        chapterIndex: source.chapterIndex,
+      });
+    }
+    return facts;
+  }
+
+  const MEGA_FILTER_VALUES = {
+    region: ["all", "kanto", "johto", "hoenn", "sinnoh", "unova", "kalos", "under"],
+    kind: ["all", "wild", "chapter", "spot", "geode"],
+    dist: ["all", "near", "mid", "far"],
+    variant: ["all", "normal", "shiny"],
+  };
+
+  function megaFilterOf() {
+    const raw = (typeof settings === "object" && settings && settings.megaFilter) || {};
+    const out = { q: "" };
+    for (const [key, allowed] of Object.entries(MEGA_FILTER_VALUES)) {
+      out[key] = allowed.includes(raw[key]) ? raw[key] : "all";
+    }
+    out.q = String(raw.q || "").slice(0, 40);
+    return out;
+  }
+
+  function megaDistBucket(left) {
+    if (left == null) return "far";
+    if (left <= 20) return "near";
+    if (left <= 80) return "mid";
+    return "far";
+  }
+
+  function megaFilterMatch(item, filter, facts = null) {
+    if (!filter) return true;
+    if (filter.kind !== "all" && item.kind !== filter.kind) return false;
+    if (filter.region !== "all") {
+      if (filter.region === "under") {
+        if (item.kind !== "geode") return false;
+      } else {
+        const regions = facts?.regions || [];
+        // 没限定地图的野外掉落（不限 `at`）任何地区都能掉，不按地区过滤掉。
+        if (regions.length && !regions.includes(filter.region)) return false;
+      }
+    }
+    if (filter.dist !== "all" && megaDistBucket(item.left) !== filter.dist) return false;
+    if (filter.variant !== "all") {
+      if (filter.variant === "normal" && item.shiny !== false) return false;
+      if (filter.variant === "shiny" && item.shiny !== true) return false;
+    }
+    const query = String(filter.q || "").trim().toLowerCase();
+    if (query && !`${item.name || ""} ${item.key || ""}`.toLowerCase().includes(query)) return false;
+    return true;
+  }
+
+  function megaDropCardHtml(save, filter = megaFilterOf()) {
+    const all = megaDropPredictions(save).filter((item) => item.status !== "done");
     const order = { pending: 0, ready: 1, far: 2 };
-    drops.sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3)
+    all.sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3)
       || (a.left ?? 1e9) - (b.left ?? 1e9)
       || a.name.localeCompare(b.name, "zh"));
+    const enriched = all.map((item) => ({ item, facts: megaDropFacts(save, item) }));
+    const visible = enriched.filter(({ item, facts }) => megaFilterMatch(item, filter, facts));
+    const near = visible.filter(({ item }) => item.left != null && item.left <= 20).length;
     const units = language() === "en" ? MEGA_DROP_UNIT_EN : MEGA_DROP_UNITS;
     const kindKeys = { wild: "megaDropKindWild", chapter: "megaDropKindChapter", spot: "megaDropKindSpot", geode: "megaDropKindGeode" };
     const fill = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, value), t(key));
-    const rows = drops.map((item) => {
+    const chip = (group, value, label) => `<button type="button" class="pca-chip${filter[group] === value ? " on" : ""}" data-mega-filter="${group}" data-value="${value}">${escapeHtml(label)}</button>`;
+    const filtersHtml = `<div class="pca-mega-filters">
+        <div class="pca-chip-row"><span class="pca-chip-lab">${megaBi("地区", "Region")}</span>${MEGA_FILTER_VALUES.region.map((key) => chip("region", key, key === "all" ? megaBi("全部地区", "All regions") : megaRegionName(key))).join("")}</div>
+        <div class="pca-chip-row"><span class="pca-chip-lab">${megaBi("来源", "Source")}</span>${chip("kind", "all", megaBi("全部来源", "All sources"))}${chip("kind", "wild", megaBi("野外", "Wild"))}${chip("kind", "chapter", megaBi("章节首领", "Chapter boss"))}${chip("kind", "spot", megaBi("定点", "Fixed spot"))}${chip("kind", "geode", megaBi("晶洞", "Geode"))}</div>
+        <div class="pca-chip-row"><span class="pca-chip-lab">${megaBi("远近", "Distance")}</span>${chip("dist", "all", megaBi("全部远近", "Any distance"))}${chip("dist", "near", megaBi("很近 ≤20", "Close ≤20"))}${chip("dist", "mid", megaBi("中等 21–80", "Mid 21–80"))}${chip("dist", "far", megaBi("较远 >80", "Far >80"))}</div>
+        <div class="pca-chip-row"><span class="pca-chip-lab">${megaBi("成色", "Variant")}</span>${chip("variant", "all", megaBi("普通+异色", "Normal + shiny"))}${chip("variant", "normal", megaBi("下一颗普通", "Next normal"))}${chip("variant", "shiny", megaBi("下一颗异色", "Next shiny"))}</div>
+        <div class="pca-row"><input type="search" id="pca-mega-search" class="pca-input pca-grow pca-mega-search" placeholder="${escapeHtml(megaBi("搜索石头名，如 喷火龙 / 耿鬼", "Search a stone name…"))}" value="${escapeHtml(filter.q)}"></div>
+        <div class="pca-note" data-mega-count="1">${escapeHtml(megaBi(`共 ${visible.length} 项 · 很近 ${near} 项（未集齐 ${all.length} 项）`, `${visible.length} shown · ${near} close (${all.length} uncollected)`))}</div>
+      </div>`;
+    const kalosNote = megaBi(
+      `解锁条件：通关卡洛斯联盟后，野外掉落 / 章节首领 / 定点判定才会触发（当前：${megaDropFacts(save, { kind: "geode", gem: {} }).kalosDone ? "已通关" : "还没通关"}）。`,
+      `Unlock: wild drops / chapter bosses / fixed spots only trigger after the Kalos League is cleared (now: ${megaDropFacts(save, { kind: "geode", gem: {} }).kalosDone ? "cleared" : "not yet"}).`,
+    );
+    const rows = visible.map(({ item, facts }) => {
       let badge = "";
       let line = "";
       if (item.status === "pending") {
@@ -12155,12 +12576,116 @@
       }
       if (item.cool > 0) line = line ? `${line} · ${fill("megaDropCool", { n: String(item.cool) })}` : fill("megaDropCool", { n: String(item.cool) });
       const where = item.kind === "chapter" && item.chapter ? ` · ${item.chapter}` : "";
-      return `<div class="pca-mega-item"><div class="pca-mega-head"><b>${escapeHtml(item.name)}</b><span class="pca-mega-gem">${escapeHtml(t(kindKeys[item.kind]))}${escapeHtml(where)}</span><span class="pca-mega-state gap">${escapeHtml(badge)}</span></div>${line ? `<div class="pca-mega-detail">${escapeHtml(line)}</div>` : ""}</div>`;
+      const tags = facts.places.slice(0, 3).map((place) => `<span class="pca-mega-loc${place.locked ? " locked" : ""}">${escapeHtml(place.text)}${place.locked ? escapeHtml(megaBi("（还没打到）", " (not reached)")) : ""}</span>`);
+      if (facts.places.length > 3) tags.push(`<span class="pca-mega-loc">+${facts.places.length - 3}</span>`);
+      const conds = [];
+      if (facts.when) conds.push(megaBi(`限${megaWhenLabel(facts.when)}`, `${megaWhenLabel(facts.when)} only`));
+      if (facts.team.length) conds.push(megaBi(`队伍要有 ${facts.team.join(" + ")}`, `Team needs ${facts.team.join(" + ")}`));
+      if (item.kind !== "geode" && !facts.kalosDone) conds.push(megaBi("要先通关卡洛斯联盟", "Clear the Kalos League first"));
+      if (facts.pending) conds.push(megaBi("已在游戏里触发，去那里领取", "Already triggered in-game — pick it up there"));
+      const factsHtml = `<div class="pca-mega-where">${tags.join("")}${conds.length ? `<span class="pca-mega-cond">${escapeHtml(conds.join(" · "))}</span>` : ""}</div>`;
+      return `<div class="pca-mega-item"><div class="pca-mega-head"><b>${escapeHtml(item.name)}</b><span class="pca-mega-gem">${escapeHtml(t(kindKeys[item.kind]))}${escapeHtml(where)}</span><span class="pca-mega-state gap">${escapeHtml(badge)}</span></div>${line ? `<div class="pca-mega-detail">${escapeHtml(line)}</div>` : ""}${factsHtml}</div>`;
     }).join("");
     return `<div class="pca-card"><h4>${t("megaDropTitle")}</h4>
       <div class="pca-note">${t("megaDropNote")}</div>
-      <div class="pca-mega-list">${rows || `<div class="pca-note">${t("megaDropEmpty")}</div>`}</div>
+      <div class="pca-note">${escapeHtml(kalosNote)}</div>
+      ${filtersHtml}
+      <div class="pca-mega-list">${rows || `<div class="pca-note">${escapeHtml(all.length ? megaBi("没有符合条件的石头", "No stones match these filters") : t("megaDropEmpty"))}</div>`}</div>
     </div>`;
+  }
+
+  // 剧情赠礼：卡洛斯篇剧情里直接给的超级石（不用刷）。`lab` 是布拉塔诺博士按初始宝可梦给的，
+  // `story` 是三颗剧情固定赠礼（`gem-lucario` / `gem-mawile` / `gem-tyranitar`）。
+  function megaGiftCardHtml(save) {
+    const unlocked = Number(save?.adv?.unlocked ?? -1);
+    const gifts = save?.adv?.gifts || {};
+    const rows = [];
+    for (const gem of DATA.mega?.gems || []) {
+      for (const source of gem.sources || []) {
+        if (source.kind !== "story" && source.kind !== "lab") continue;
+        const claimed = Boolean(gifts[source.gift]);
+        const locked = !claimed && source.kind === "story" && Number(source.chapterIndex) > unlocked;
+        const status = megaSourceStatus(save, gem, source);
+        const tag = claimed ? { cls: "done", text: megaBi("已领", "Claimed") }
+          : status.ready ? { cls: "ready", text: megaBi("可领", "Ready") }
+            : { cls: "warn", text: locked ? megaBi("还没打到", "Not reached") : megaBi("条件未满足", "Not yet") };
+        const where = source.kind === "story"
+          ? `${source.chapter} · ${megaPlaceLabel(source.sourcePlace || source.place)}`
+          : megaBi("密阿雷市 · 布拉塔诺博士的实验室", "Lumiose City · Prof. Sycamore's lab");
+        rows.push(`<div class="pca-mega-source${locked ? " pca-mega-locked" : ""}"><b>${escapeHtml(gem.name)}</b> <span class="pca-mega-state ${tag.cls}">${escapeHtml(tag.text)}</span> · ${escapeHtml(where)} · ${escapeHtml(status.text)}</div>`);
+      }
+    }
+    return `<div class="pca-card"><h4>${escapeHtml(megaBi("剧情赠礼提示", "Story gift hints"))}</h4>
+      <div class="pca-note">${escapeHtml(megaBi("卡洛斯篇剧情里直接给的超级石（不用刷）。领没领过看存档 adv.gifts；初始宝可梦决定实验室那几颗给什么。", "Mega stones handed out by the Kalos story itself. Claim state comes from adv.gifts; the starter decides what the lab gives."))}</div>
+      ${rows.join("") || `<div class="pca-note">—</div>`}
+    </div>`;
+  }
+
+  // 自检指纹：游戏脚本名 vs 数据包 + 存档关键字段 + 预测引擎能不能算出有效数字。
+  // 只能发现「包变了 / 字段没了 / 算不出来」，不能证明随机规则没改。
+  function megaFingerprintReport(save, build = "unknown") {
+    const items = [];
+    const expected = String(DATA.appBuild || "");
+    const got = String(build || "unknown");
+    const compatible = typeof COMPATIBLE_APP_BUILDS !== "undefined" && COMPATIBLE_APP_BUILDS.has
+      ? COMPATIBLE_APP_BUILDS.has(got)
+      : got === expected;
+    if (got === "unknown") {
+      items.push({ level: "warn", title: megaBi("没识别到游戏脚本文件名", "Game script name not detected"), detail: megaBi("可能不在游戏页，或游戏改了加载方式；没法做版本指纹比对。", "Not on the game page, or the loader changed; no fingerprint to compare.") });
+    } else if (got === expected) {
+      items.push({ level: "pass", title: megaBi("资源版本与数据一致", "Resource build matches the bundled data"), detail: `app.${got}.js · DATA.appBuild ${expected}` });
+    } else if (compatible) {
+      items.push({ level: "warn", title: megaBi("资源版本与数据不同（已知兼容包）", "Known compatible build, differs from bundled data"), detail: `app.${got}.js（数据基于 app.${expected}.js）` });
+    } else {
+      items.push({ level: "warn", title: megaBi("检测到没核对过的游戏版本", "Unverified game build"), detail: `app.${got}.js（数据基于 app.${expected}.js）；随机规则可能已变，预测要重新核对` });
+    }
+    if (!save) {
+      items.push({ level: "fail", title: megaBi("没读到存档", "No save read"), detail: megaBi("进游戏后再看，或刷新页面。", "Enter the game and refresh.") });
+    } else {
+      const trainer = save.trainer || {};
+      items.push(trainer.since == null || trainer.id == null
+        ? { level: "warn", title: megaBi("训练师标识缺失", "Trainer identity missing"), detail: "trainer.since / trainer.id" }
+        : { level: "pass", title: megaBi("训练师标识存在", "Trainer identity present"), detail: `since=${String(trainer.since).slice(0, 16)} id=${String(trainer.id).slice(0, 24)}` });
+      const m = save.mega || {};
+      const checks = [
+        ["mega.n", m.n], ["mega.r", m.r], ["mega.q", m.q], ["mega.g", m.g], ["mega.s", m.s],
+        ["stats.battles", save.stats?.battles], ["under.opened[4]", save.under?.opened?.[4]],
+      ];
+      const missing = checks.filter(([, value]) => value == null).map(([name]) => name);
+      items.push(missing.length
+        ? { level: "warn", title: megaBi("部分计数器还没写入", "Some counters not initialised yet"), detail: `${missing.join("、")}${megaBi("（游戏首次触发后才写，按 0 起算）", " (0 until first triggered)")}` }
+        : { level: "pass", title: megaBi("关键计数器字段齐全", "All key counters present"), detail: "mega.n / r / q / g / s · stats.battles · under.opened[4]" });
+    }
+    try {
+      const rows = megaDropPredictions(save);
+      const bad = rows.filter((row) => row.left != null && (typeof row.left !== "number" || Number.isNaN(row.left)));
+      if (!rows.length) {
+        items.push({ level: "fail", title: megaBi("没有生成预测项", "No predictions produced"), detail: "DATA.mega / 预测引擎异常" });
+      } else if (bad.length) {
+        items.push({ level: "fail", title: megaBi("部分结果不是有效数字", "Non-numeric prediction results"), detail: bad.slice(0, 4).map((row) => row.name || row.key).join("、") });
+      } else {
+        const pending = rows.filter((row) => row.status === "pending").length;
+        items.push({ level: "pass", title: megaBi("预测引擎可正常计算", "Prediction engine runs"), detail: megaBi(`共 ${rows.length} 项${pending ? `，其中 ${pending} 项等待结算` : ""}`, `${rows.length} entries${pending ? `, ${pending} pending` : ""}`) });
+      }
+    } catch (error) {
+      items.push({ level: "fail", title: megaBi("预测引擎报错", "Prediction engine threw"), detail: String(error?.message || error) });
+    }
+    return { ok: items.every((item) => item.level === "pass"), items };
+  }
+
+  function megaFingerprintHtml(save, build = "unknown") {
+    let report = null;
+    try {
+      report = megaFingerprintReport(save, build);
+    } catch (error) {
+      report = { ok: false, items: [{ level: "fail", title: megaBi("自检没跑起来", "Self-check failed to run"), detail: String(error?.message || error) }] };
+    }
+    const icon = { pass: "✓", warn: "!", fail: "×" };
+    const rows = report.items.map((item) => `<div class="pca-fp-item ${item.level}"><span class="pca-fp-ic">${icon[item.level] || "·"}</span><span><b>${escapeHtml(item.title)}</b>${item.detail ? ` <span class="pca-note">${escapeHtml(item.detail)}</span>` : ""}</span></div>`).join("");
+    return `<details class="pca-card pca-mega-fp"><summary>${escapeHtml(megaBi("版本与数据自检", "Version & data self-check"))}</summary>
+      <div class="pca-note">${escapeHtml(megaBi("只读本地存档与游戏脚本名，不联网。只能发现游戏包换了、字段缺失或算不出来；不能证明游戏内部随机规则没被改。", "Reads the local save and script name only. It can spot a changed build, missing fields or broken maths — not a changed RNG rule."))}</div>
+      ${rows}
+    </details>`;
   }
 
   function megaRaidCardHtml(save) {
@@ -12194,8 +12719,13 @@
     </div>`;
   }
 
-  function megaPanelHtml(save) {
-    if (!save) return `<div class="pca-note">${t("megaNoSave")}</div>`;
+  function megaPanelHtml(save, filter = megaFilterOf(), build = null) {
+    const scriptBuild = build != null ? build : (typeof gameBuild === "function" ? gameBuild() : "unknown");
+    const control = `<div class="pca-card pca-mega-run"><h4>${escapeHtml(megaBi("收集超级石（自动）", "Collect Mega Stones (auto)"))}</h4>
+      <div class="pca-row"><button type="button" class="pca-btn primary pca-grow" data-act="start-mega">${escapeHtml(megaBi("开始收集超级石", "Start collecting"))}</button><button type="button" class="pca-btn pca-grow" data-act="pause">${escapeHtml(t("pauseResume"))}</button><button type="button" class="pca-btn danger" data-act="stop">${escapeHtml(t("stop"))}</button></div>
+      <div class="pca-note">${escapeHtml(megaBi("自动去刷还没拿到的超级石（野外掉落 / 章节首领战 / 定点判定），拿到一颗就自动换下一颗；天气、昼夜、首领窗口没对上时原地等，不白打。每天的活动任务仍然先做。至尊晶洞那 3 颗要自己去地下开。", "Farms the Mega Stones you still lack (wild drops / chapter bosses / fixed spots) and moves on to the next one as soon as it drops. Waits out weather, daytime and boss windows instead of wasting battles. Daily tasks still come first. The three geode stones must be opened underground yourself."))}</div>
+    </div>`;
+    if (!save) return `${control}<div class="pca-note">${t("megaNoSave")}</div>`;
     const mons = megaOwnedMons(save);
     const reports = (DATA.mega?.gems || []).map((gem) => megaGemReport(save, gem, mons));
     const opal = Object.entries(save?.under?.gems || {})
@@ -12272,13 +12802,16 @@
       ? opal.map((item) => `<div class="pca-mega-source">${escapeHtml(item.type)} ×${item.count}</div>`).join("")
       : `<div class="pca-note">${t("megaNoOpal")}</div>`;
 
-    return `<div class="pca-card"><h4>${t("megaTitle")}</h4>
+    return `${control}
+    <div class="pca-card"><h4>${t("megaTitle")}</h4>
       <div class="pca-note">${t("megaNote")}</div>
       <div class="pca-note">${kalosDone ? t("megaKalosDone") : t("megaKalosLocked")}</div>
       <div class="pca-mega-list">${list}</div>
     </div>
-    ${megaDropCardHtml(save)}
+    ${megaDropCardHtml(save, filter)}
     ${megaRaidCardHtml(save)}
+    ${megaGiftCardHtml(save)}
+    ${megaFingerprintHtml(save, scriptBuild)}
     <div class="pca-card"><h4>${t("megaOpalTitle")}</h4>
       <div class="pca-note">${t("megaOpalNote").replace("{n}", String(opalTotal))}</div>
       ${opalHtml}
@@ -12294,10 +12827,23 @@
     if (!holder) return;
     let save = null;
     try { save = readSave(); } catch { /* ignore */ }
-    const html = megaPanelHtml(save);
+    // 搜索框每敲一个字都会重绘；记住焦点和光标位置，重绘后接回去，不然打不了第二个字。
+    const active = document.activeElement;
+    const typing = active?.id === "pca-mega-search";
+    const caret = typing ? active.selectionStart : null;
+    const html = megaPanelHtml(save, megaFilterOf());
     if (holder.dataset.signature === html) return;
     holder.dataset.signature = html;
     holder.innerHTML = html;
+    if (typing) {
+      const input = document.getElementById("pca-mega-search");
+      if (input) {
+        input.focus();
+        if (caret != null) {
+          try { input.setSelectionRange(caret, caret); } catch { /* search inputs may not support selection in old browsers */ }
+        }
+      }
+    }
   }
 
   // ── 升星宝石缺口（只读）────────────────────────────────────────────────
@@ -13428,694 +13974,6 @@
 
   // 值没变就别碰 DOM：textContent 赋同样的字符串也会触发 mutation 与重排，
   // 而面板每拍（900 ms）都要走一遍 renderStatus。
-  // ── 实战引擎（沙盒重放，只读）──────────────────────────────────────────
-  // 「每日整体规划」要的不是估算，是游戏自己的推演结果：同一只宝可梦一天只能出发一次，
-  // 逐趟「各挑最强」会互相抢人，只有把今天的趟当成一个整体来算才排得出最优派法。
-  //
-  // 做法：把 vendor/engine/ 里的沙盒引擎塞进一个 sandbox iframe，再把**页面正在跑的那份
-  // 游戏 bundle 原文**交给它 —— 它在独立进程里跑一份游戏副本，用真实的 Underground.simulate
-  // 和存档里的真实趟次序号推演，结果和游戏里点出发逐项一致（路线、战斗、掉落零误差）。
-  //
-  // 边界：那个 iframe 是 `sandbox="allow-scripts"` 的不透明源 —— 读不到页面 DOM、读不到
-  // localStorage、不能联网，只通过一条 MessagePort 通信；这边也只把存档**副本**发过去
-  // （postMessage 结构化克隆），游戏存档一个字节都不会被改。副本要占几十 MB，闲 8 分钟自毁。
-  const ENGINE_SOURCES = /*__ENGINE_SOURCES__*/;
-  const ENGINE_MIRRORS = ["https://pokecatch-online.app", "https://pokecatch-online.pages.dev", "https://pokecatch-online.netlify.app"];
-  const ENGINE_BUNDLE_RE = /\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
-  const ENGINE_LANG_RE = /\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
-  const ENGINE_BOOT_TIMEOUT = 45_000;
-  const ENGINE_FRAME_TIMEOUT = 15_000;
-  const ENGINE_FETCH_TIMEOUT = 15_000;
-  const ENGINE_CALL_TIMEOUT = 180_000;
-  const ENGINE_IDLE_MS = 8 * 60_000;
-  const ENGINE_RETRY_DELAYS = [15_000, 60_000, 180_000, 600_000];
-  // 游戏脚本里的固定标记（模块表的核心 getter），用来确认下载到的确实是游戏包而不是 CDN 吐的网页。
-  const ENGINE_BUNDLE_MARKS = [/\bget Adventure\(\)\{/, /\bget Game\(\)\{/];
-
-  const engineState = {
-    status: "idle", // idle | loading | ready | failed
-    error: "",
-    info: null,
-    tries: 0,
-    maxTries: 4,
-    retryAt: 0,
-    loadedRaw: null,
-    frame: null,
-    port: null,
-    seq: 0,
-    booting: null,
-    bootSeq: 0,
-    idleTimer: 0,
-    frameTimer: 0,
-    pending: new Map(),
-  };
-
-  const engineSupported = () => Array.isArray(ENGINE_SOURCES) && ENGINE_SOURCES.length > 0;
-
-  function engineToken() {
-    try {
-      const parts = new Uint32Array(4);
-      crypto.getRandomValues(parts);
-      return Array.from(parts, (value) => value.toString(16).padStart(8, "0")).join("");
-    } catch {
-      return Math.random().toString(36).slice(2) + Date.now().toString(36);
-    }
-  }
-
-  // 取最后一个匹配：游戏脚本第一次加载失败（CDN 返回了网页）时会带 ?r=… 再插一个，后面那个才是真正跑起来的。
-  function engineScriptUrl(pattern) {
-    let last = "";
-    for (const script of Array.from(document.scripts || [])) if (pattern.test(script.src || "")) last = script.src;
-    if (last) return last;
-    try {
-      const entries = performance.getEntriesByType("resource");
-      for (let index = entries.length - 1; index >= 0; index -= 1) if (pattern.test(entries[index].name)) return entries[index].name;
-    } catch { /* ignore */ }
-    return "";
-  }
-
-  const engineSameOrigin = (url) => {
-    try { return new URL(url, location.href).origin === location.origin; } catch { return false; }
-  };
-
-  function engineBust(url) {
-    try {
-      const parsed = new URL(url, location.href);
-      parsed.searchParams.set("pcc", String(Date.now()));
-      return parsed.href;
-    } catch {
-      return `${url}${url.includes("?") ? "&" : "?"}pcc=${Date.now()}`;
-    }
-  }
-
-  // 有的 CDN 边缘会把游戏包地址缓存成首页网页，或 `credentials: 'omit'` 丢了 Cookie 被过盾拦成网页：
-  // 同源请求保留 Cookie，失败时用动态时间戳 + no-store 绕过缓存，仍不行再回退另外两个官方镜像域名。
-  function engineCandidates(url) {
-    const list = [{ url, noStore: false }, { url: engineBust(url), noStore: true }];
-    try {
-      const parsed = new URL(url, location.href);
-      const others = ENGINE_MIRRORS.filter((origin) => origin !== parsed.origin);
-      if (others.includes(location.origin)) others.sort((a, b) => (a === location.origin ? -1 : b === location.origin ? 1 : 0));
-      for (const origin of others) list.push({ url: origin + parsed.pathname, noStore: true });
-    } catch { /* ignore */ }
-    return list;
-  }
-
-  async function engineFetchOne(url, noStore) {
-    const options = { credentials: engineSameOrigin(url) ? "same-origin" : "omit" };
-    if (noStore) options.cache = "no-store";
-    const controller = typeof AbortController === "function" ? new AbortController() : null;
-    if (controller) options.signal = controller.signal;
-    const timer = controller ? setTimeout(() => controller.abort(), ENGINE_FETCH_TIMEOUT) : 0;
-    try {
-      const response = await fetch(url, options);
-      if (!response.ok) throw new Error(`下载失败（HTTP ${response.status}）`);
-      const body = await response.text();
-      const type = response.headers?.get?.("content-type") || "";
-      if (/text\/html/i.test(type) || /^\s*<(!doctype|html)/i.test(body)) throw new Error("下载到的不是游戏脚本（CDN 返回了网页）");
-      return body;
-    } catch (error) {
-      if (error?.name === "AbortError") throw new Error(`下载超时（${url}）`);
-      throw error;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  }
-
-  async function engineFetch(url, validate) {
-    let lastError = null;
-    for (const candidate of engineCandidates(url)) {
-      try {
-        const body = await engineFetchOne(candidate.url, candidate.noStore);
-        if (validate && !validate(body)) throw new Error(`下载到的不是游戏脚本（${body.length} 字符）`);
-        return body;
-      } catch (error) {
-        lastError = error;
-      }
-    }
-    throw lastError || new Error(`下载失败（${url}）`);
-  }
-
-  function engineFrameHtml(token) {
-    const head = "<!doctype html><html><head><meta charset=\"utf-8\">"
-      + "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:\">"
-      + "<scr" + "ipt>self.__PCC_TOKEN=" + JSON.stringify(token) + ";</scr" + "ipt>";
-    const body = ENGINE_SOURCES
-      .map((source) => "<scr" + "ipt>" + String(source).replace(/<\/script/gi, "<\\/script") + "</scr" + "ipt>")
-      .join("");
-    return head + body + "</head><body></body></html>";
-  }
-
-  function engineCloseFrame() {
-    clearTimeout(engineState.idleTimer);
-    clearTimeout(engineState.frameTimer);
-    engineState.frameTimer = 0;
-    for (const entry of engineState.pending.values()) {
-      clearTimeout(entry.timer);
-      entry.reject(new Error("引擎已关闭"));
-    }
-    engineState.pending.clear();
-    if (engineState.port) { try { engineState.port.close(); } catch { /* ignore */ } }
-    engineState.port = null;
-    if (engineState.frame) engineState.frame.remove();
-    engineState.frame = null;
-  }
-
-  function engineOpenFrame() {
-    engineCloseFrame();
-    return new Promise((resolve, reject) => {
-      const token = engineToken();
-      const host = document.createElement("div");
-      host.id = "pca-engine";
-      host.style.cssText = "display:none!important";
-      const shadow = host.attachShadow({ mode: "closed" });
-      const iframe = document.createElement("iframe");
-      iframe.setAttribute("aria-hidden", "true");
-      iframe.tabIndex = -1;
-      // 独立的源、只能跑脚本：策略不许联网、不许加载任何外部资源。
-      iframe.setAttribute("sandbox", "allow-scripts");
-      iframe.srcdoc = engineFrameHtml(token);
-      engineState.frameTimer = setTimeout(() => {
-        engineState.frameTimer = 0;
-        reject(new Error("引擎沙盒没有响应"));
-      }, ENGINE_FRAME_TIMEOUT);
-      iframe.addEventListener("load", () => {
-        const channel = new MessageChannel();
-        channel.port1.onmessage = (event) => {
-          const msg = event.data || {};
-          if (msg.hello) {
-            clearTimeout(engineState.frameTimer);
-            engineState.frameTimer = 0;
-            engineState.port = channel.port1;
-            resolve();
-            return;
-          }
-          const entry = engineState.pending.get(msg.id);
-          if (!entry) return;
-          if ("progress" in msg) {
-            entry.arm();
-            if (entry.onProgress) { try { entry.onProgress(msg.progress); } catch { /* ignore */ } }
-            return;
-          }
-          clearTimeout(entry.timer);
-          engineState.pending.delete(msg.id);
-          if (msg.ok) entry.resolve(msg.result);
-          else entry.reject(new Error(msg.error || "引擎出错"));
-        };
-        try {
-          iframe.contentWindow.postMessage({ type: "pcc-port", token }, "*", [channel.port2]);
-        } catch (error) {
-          clearTimeout(engineState.frameTimer);
-          engineState.frameTimer = 0;
-          reject(error);
-        }
-      }, { once: true });
-      iframe.addEventListener("error", () => {
-        clearTimeout(engineState.frameTimer);
-        engineState.frameTimer = 0;
-        reject(new Error("引擎沙盒加载失败"));
-      }, { once: true });
-      shadow.appendChild(iframe);
-      document.documentElement.appendChild(host);
-      engineState.frame = host;
-    });
-  }
-
-  function engineCall(cmd, args, onProgress) {
-    return new Promise((resolve, reject) => {
-      const port = engineState.port;
-      if (!port) { reject(new Error("引擎已关闭")); return; }
-      const id = ++engineState.seq;
-      const entry = { resolve, reject, onProgress, timer: 0, arm: null };
-      entry.arm = () => {
-        clearTimeout(entry.timer);
-        if (cmd === "boot" || cmd === "cancel") return;
-        entry.timer = setTimeout(() => {
-          if (!engineState.pending.delete(id)) return;
-          if (engineState.port) {
-            try { engineState.port.postMessage({ id: ++engineState.seq, cmd: "cancel", args: { job: id } }); } catch { /* ignore */ }
-          }
-          reject(new Error(`引擎指令超时：${cmd}`));
-        }, ENGINE_CALL_TIMEOUT);
-      };
-      entry.arm();
-      engineState.pending.set(id, entry);
-      try {
-        port.postMessage({ id, cmd, args });
-      } catch (error) {
-        clearTimeout(entry.timer);
-        engineState.pending.delete(id);
-        reject(error);
-      }
-    });
-  }
-
-  function engineTouch() {
-    clearTimeout(engineState.idleTimer);
-    engineState.idleTimer = setTimeout(() => {
-      if (engineState.pending.size) engineTouch();
-      else engineDispose();
-    }, ENGINE_IDLE_MS);
-  }
-
-  function engineDispose() {
-    engineState.bootSeq += 1;
-    engineState.booting = null;
-    engineState.loadedRaw = null;
-    engineCloseFrame();
-    if (engineState.status !== "failed") engineState.status = "idle";
-    engineState.info = null;
-  }
-
-  function engineReset() {
-    engineState.tries = 0;
-    engineState.retryAt = 0;
-    if (engineState.status === "failed") engineState.status = "idle";
-  }
-
-  function engineRetry() {
-    if (engineState.status === "loading") engineDispose();
-    engineReset();
-    return engineEnsure().catch(() => null);
-  }
-
-  function engineEnsure() {
-    if (!engineSupported()) return Promise.reject(new Error(t("planNoEngine")));
-    if (engineState.status === "ready") { engineTouch(); return Promise.resolve(engineState.info); }
-    if (engineState.booting) return engineState.booting;
-    if (engineState.status === "failed" && (Date.now() < engineState.retryAt || engineState.tries >= engineState.maxTries)) {
-      const tail = engineState.tries >= engineState.maxTries
-        ? t("planEngineGiveUp")
-        : t("planEngineRetryIn").replace("{s}", String(Math.ceil((engineState.retryAt - Date.now()) / 1000)));
-      return Promise.reject(new Error(`${t("planEngineDown")}（${engineState.error}）${tail}`));
-    }
-    engineState.status = "loading";
-    engineState.error = "";
-    const myBoot = ++engineState.bootSeq;
-    const run = (async () => {
-      const appUrl = engineScriptUrl(ENGINE_BUNDLE_RE);
-      if (!appUrl) {
-        const notYet = new Error(t("planEngineNoBundle"));
-        notYet.notYet = true;
-        throw notYet;
-      }
-      let langUrl = engineScriptUrl(ENGINE_LANG_RE);
-      if (!langUrl) {
-        // 游戏当前不是简体中文界面：从启动脚本里查语言包地址。
-        try {
-          const boot = await engineFetch(new URL("../boot.js", appUrl).href);
-          const match = /"zh-Hans":\["(https:\/\/[^"]+)"\]/.exec(boot);
-          if (match) langUrl = match[1];
-        } catch { langUrl = ""; }
-      }
-      const [src, lang] = await Promise.all([
-        engineFetch(appUrl, (body) => ENGINE_BUNDLE_MARKS.every((mark) => mark.test(body))),
-        langUrl ? engineFetch(langUrl).catch(() => "") : "",
-      ]);
-      if (myBoot !== engineState.bootSeq) throw new Error("引擎已关闭");
-      await engineOpenFrame();
-      if (myBoot !== engineState.bootSeq) throw new Error("引擎已关闭");
-      let bootTimer = 0;
-      const info = await Promise.race([
-        engineCall("boot", { src, lang, bundle: ENGINE_BUNDLE_RE.exec(appUrl)?.[1] || "" }),
-        new Promise((_, reject) => { bootTimer = setTimeout(() => reject(new Error("引擎启动超时")), ENGINE_BOOT_TIMEOUT); }),
-      ]).finally(() => clearTimeout(bootTimer));
-      if (myBoot !== engineState.bootSeq) throw new Error("引擎已关闭");
-      engineState.info = info;
-      engineState.status = "ready";
-      engineState.tries = 0;
-      engineState.retryAt = 0;
-      engineTouch();
-      return info;
-    })().catch((error) => {
-      if (myBoot !== engineState.bootSeq) throw error;
-      engineState.status = "failed";
-      engineState.error = String(error?.message || error);
-      // 游戏脚本还没插进页面不算一次失败（页面还在加载），隔 5 秒再看。
-      const notYet = Boolean(error?.notYet);
-      if (!notYet) engineState.tries += 1;
-      engineState.retryAt = Date.now() + (notYet ? 5_000 : ENGINE_RETRY_DELAYS[Math.min(Math.max(engineState.tries - 1, 0), 3)]);
-      if (!notYet) log(`实战引擎没有起来（第 ${engineState.tries} 次）：${engineState.error}`, "error");
-      engineCloseFrame();
-      throw error;
-    }).finally(() => { if (engineState.booting === run) engineState.booting = null; });
-    engineState.booting = run;
-    return run;
-  }
-
-  // 把当前存档同步给沙盒。存档原文没变、引擎也没重启过就跳过。
-  async function engineSync() {
-    await engineEnsure();
-    let raw = null;
-    try { raw = localStorage.getItem(SAVE_KEY); } catch { raw = null; }
-    if (!raw) throw new Error("找不到游戏存档");
-    if (engineState.loadedRaw === raw && engineState.info) return null;
-    const info = engineState.info;
-    const result = await engineCall("load", { save: raw });
-    if (engineState.info === info) engineState.loadedRaw = raw;
-    return result;
-  }
-
-  function engineCancelAll() {
-    if (!engineState.port) return;
-    try { engineState.port.postMessage({ id: ++engineState.seq, cmd: "cancel", args: { all: true } }); } catch { /* ignore */ }
-  }
-
-  // ── 每日整体规划（只读）────────────────────────────────────────────────
-  // 面板本身不点游戏任何东西：它只负责把「今天的趟」交给引擎算一遍，再把方案画出来。
-  // 派队、上阵、出发仍然要玩家自己点。
-  const PLAN_GOALS = {
-    legend: { zh: "传说晶洞优先", en: "Legendary geodes first", hintZh: "1 个传说 ≈ 10 个稀有", hintEn: "1 legendary ≈ 10 rare" },
-    rare: { zh: "稀有晶洞优先", en: "Rare geodes first", hintZh: "1 个稀有 ≈ 5 个传说，传说仍计分用来打平", hintEn: "1 rare ≈ 5 legendary, legendaries still break ties" },
-    candy: { zh: "神奇糖果优先", en: "Rare Candy first", hintZh: "糖果权重拉高，晶洞仍计分用来打平", hintEn: "candy weight raised, geodes still break ties" },
-  };
-  // 自定义权重顺序：普通 / 少见 / 稀有 / 传说 / 神奇糖果 / 化石
-  const PLAN_WEIGHT_LABELS = [
-    ["普通晶洞", "Common geode"], ["少见晶洞", "Uncommon geode"], ["稀有晶洞", "Rare geode"],
-    ["传说晶洞", "Legendary geode"], ["神奇糖果", "Rare Candy"], ["化石", "Fossil"],
-  ];
-  const PLAN_PRESET_WEIGHTS = {
-    legend: [1, 6, 60, 600, 0, 0],
-    rare: [1, 10, 500, 100, 0, 0],
-    candy: [1, 6, 60, 600, 500, 0],
-  };
-  const PLAN_SKIP_KEYS = ["dark", "ancient"];
-  const PLAN_BUDGETS = [[120, "planBudgetFast"], [240, "planBudgetStandard"], [420, "planBudgetFine"]];
-
-  const planState = { running: false, gen: 0, out: null, error: "", used: 0, budget: 0, stage: "", copied: false };
-
-  function planGoalLabel(goal) {
-    const entry = PLAN_GOALS[goal] || PLAN_GOALS.legend;
-    return language() === "en" ? entry.en : entry.zh;
-  }
-
-  function planGoalHint(goal) {
-    const entry = PLAN_GOALS[goal] || PLAN_GOALS.legend;
-    return language() === "en" ? entry.hintEn : entry.hintZh;
-  }
-
-  function planWeights() {
-    const preset = PLAN_PRESET_WEIGHTS[settings.planGoal] || PLAN_PRESET_WEIGHTS.legend;
-    const saved = Array.isArray(settings.planWeights) ? settings.planWeights : [];
-    return preset.map((fallback, index) => {
-      const value = saved[index];
-      return value != null && value !== "" && Number.isFinite(+value) && +value >= 0 ? +value : fallback;
-    });
-  }
-
-  // 今天打开的坑洞：每个洞现在带着哪个主题、是不是还有队伍在里面。
-  // 规划只能从「看得见的洞」里挑 —— 派出去一个洞，游戏会立刻给它换一个新主题，
-  // 所以一轮最多排「空闲洞数」趟，洞里没有的主题绝不会出现在方案里。
-  function planBoard(save) {
-    const state = ugState(save);
-    if (!state) return [];
-    const slots = Array.isArray(state.slots) ? state.slots : [];
-    const cap = ugSlotCap(state);
-    const list = [];
-    for (let bay = 0; bay < cap; bay += 1) {
-      const theme = ugTheme(state.next?.[bay]);
-      if (!theme) continue;
-      const slot = slots.find((item) => Number(item?.bay) === bay) || null;
-      const away = slot ? !ugSlotProgress(slot).done : false;
-      list.push({ bay, theme: theme.key, away });
-    }
-    return list;
-  }
-
-  function planQuota(save) {
-    const state = ugState(save);
-    if (!state) return null;
-    const perDay = ugPerDay(state);
-    const sent = ugSentToday(state);
-    return {
-      perDay,
-      sent,
-      left: Math.max(0, perDay - sent),
-      best: Number(state.best) || 0,
-      starts: ugStartFloors(state.best).slice().sort((a, b) => a - b),
-    };
-  }
-
-  const planSkipped = (theme) => Boolean(settings.planSkipAncient) && PLAN_SKIP_KEYS.includes(theme);
-  const planUsable = (board) => board.filter((bay) => !bay.away && !planSkipped(bay.theme));
-
-  function planThemeLabel(key) {
-    return ugThemeLabel(ugTheme(key)) || key;
-  }
-
-  function planGeodeText(list) {
-    const tiers = [...UG.geodes, UG.geodeMega];
-    const out = [];
-    for (let tier = tiers.length - 1; tier >= 0; tier -= 1) {
-      const count = Number(list?.[tier]) || 0;
-      if (!count) continue;
-      const label = language() === "en" ? tiers[tier].shortEn : tiers[tier].shortZh;
-      out.push(`${label} ×${count}`);
-    }
-    return out.length ? out.join(" · ") : "—";
-  }
-
-  const planMonLabel = (mon) => `${species(mon.id)?.n || mon.id} Lv${mon.level}${mon.rank ? " ★" + Math.floor(mon.rank) : ""}`;
-
-  function planLineText(slot) {
-    const bay = slot.bay != null ? `${language() === "en" ? "cave" : "第" + (slot.bay + 1) + "洞"} ` : "";
-    const head = language() === "en"
-      ? `Run ${slot.idx + 1} ${bay}${planThemeLabel(slot.theme)} · start floor ${slot.from}: `
-      : `第${slot.idx + 1}趟 ${bay}${planThemeLabel(slot.theme)} · 第${slot.from}层出发：`;
-    const tail = language() === "en"
-      ? ` → reached floor ${slot.floors} (${planGeodeText(slot.geodes)}${slot.candy ? ` · candy ×${Math.round(slot.candy)}` : ""})`
-      : ` → 打到 ${slot.floors} 层（${planGeodeText(slot.geodes)}${slot.candy ? ` · 糖果 ×${Math.round(slot.candy)}` : ""}）`;
-    return head + (slot.team || []).map(planMonLabel).join(" / ") + tail;
-  }
-
-  function planText(out) {
-    if (!out || !out.ok) return "";
-    const total = out.total || {};
-    const head = language() === "en"
-      ? `Underground plan (${out.runs} runs, goal: ${planGoalLabel(out.goal)})\nTotal: ${planGeodeText(total.geodes)}${total.candy ? ` · candy ×${Math.round(total.candy)}` : ""}\n`
-      : `今日地下通道方案（${out.runs} 趟，目标：${planGoalLabel(out.goal)}）\n合计：${planGeodeText(total.geodes)}${total.candy ? ` · 糖果 ×${Math.round(total.candy)}` : ""}\n`;
-    return head + (out.slots || []).map(planLineText).join("\n");
-  }
-
-  function planResultHtml(out) {
-    if (!out.ok) return `<div class="pca-card"><div class="pca-note">${escapeHtml(out.why || t("planNoResult"))}</div></div>`;
-    const total = out.total || {};
-    const rows = (out.slots || []).map((slot) => {
-      const bay = slot.bay != null
-        ? (language() === "en" ? ` · cave ${slot.bay + 1}` : ` · 第 ${slot.bay + 1} 洞`)
-        : "";
-      const team = (slot.team || []).map((mon) => `<span class="pca-mega-source">${escapeHtml(planMonLabel(mon))}</span>`).join("");
-      return `<div class="pca-mega-item">
-        <div class="pca-mega-head"><b>${language() === "en" ? `Run ${slot.idx + 1}` : `第 ${slot.idx + 1} 趟`}${escapeHtml(bay)}</b><span>${escapeHtml(planThemeLabel(slot.theme))}</span></div>
-        <div class="pca-mega-detail">${language() === "en" ? `start floor ${slot.from} → reached ${slot.floors}` : `第 ${slot.from} 层出发 → 打到 ${slot.floors} 层`}</div>
-        <div class="pca-mega-detail">${escapeHtml(planGeodeText(slot.geodes))}${slot.candy ? ` · ${t("planCandy")} ×${Math.round(slot.candy)}` : ""}</div>
-        <div class="pca-mega-list">${team}</div>
-      </div>`;
-    }).join("");
-    const compare = out.base && out.base.score > 0
-      ? `<div class="pca-row"><span>${t("planCompare")}</span><span>${((out.total.score - out.base.score) / out.base.score * 100 >= 0 ? "+" : "")}${((out.total.score - out.base.score) / out.base.score * 100).toFixed(1)}%（${Math.round(out.base.score)} → ${Math.round(out.total.score)}）</span></div>`
-      : "";
-    return `<div class="pca-card">
-      <div class="pca-mega-head"><b>${t("planResultTitle")}</b><span>${out.runs} ${language() === "en" ? "runs" : "趟"} · ${out.used} ${language() === "en" ? "simulations" : "次推演"}</span></div>
-      <div class="pca-row"><span>${t("planTotal")}</span><span>${escapeHtml(planGeodeText(total.geodes))}</span></div>
-      ${total.candy ? `<div class="pca-row"><span>${t("planCandy")}</span><span>×${Math.round(total.candy)}</span></div>` : ""}
-      <div class="pca-row"><span>${t("planShards")}</span><span>${Math.round(total.shards || 0)} / ${Math.round(total.money || 0)}</span></div>
-      ${compare}
-      <div class="pca-note">${t("planResultNote")}</div>
-      <div class="pca-mega-list">${rows}</div>
-      <div class="pca-row"><button class="pca-btn pca-mini" type="button" data-act="plan-copy">${planState.copied ? t("planCopied") : t("planCopy")}</button></div>
-      <div class="pca-note">${t("planOrderNote")}</div>
-      <details><summary>${t("planPlainText")}</summary><div class="pca-note" style="white-space:pre-wrap">${escapeHtml(planText(out))}</div></details>
-    </div>`;
-  }
-
-  function planPanelHtml(save) {
-    if (!save) return `<div class="pca-note">${t("planNoSave")}</div>`;
-    const board = planBoard(save);
-    const quota = planQuota(save);
-    const left = quota ? quota.left : 0;
-    const starts = quota?.starts?.length ? quota.starts : [1];
-    const dis = planState.running ? " disabled" : "";
-    const free = planUsable(board).length;
-    const goalButtons = Object.keys(PLAN_GOALS).map((goal) => `<button class="pca-btn pca-mini${settings.planGoal === goal ? " primary" : ""}" type="button" data-act="plan-goal" data-goal="${goal}"${dis}>${escapeHtml(planGoalLabel(goal))}</button>`).join("");
-    const bays = board.length
-      ? `<div class="pca-mega-list">${board.map((bay) => {
-        const skip = planSkipped(bay.theme);
-        const state = skip ? t("planBaySkipped") : bay.away ? t("planBayAway") : t("planBayFree");
-        return `<span class="pca-mega-source"><b>${bay.bay + 1}</b> ${escapeHtml(planThemeLabel(bay.theme))} · ${escapeHtml(state)}</span>`;
-      }).join("")}</div>
-      <div class="pca-note">${t("planBaysNote")}</div>`
-      : "";
-    const weights = planWeights();
-    const weightInputs = PLAN_WEIGHT_LABELS.map(([zh, en], index) => `<label class="pca-row"><span>${escapeHtml(language() === "en" ? en : zh)}</span><input class="pca-input" type="number" min="0" step="1" data-plan="weight" data-i="${index}" value="${weights[index]}"${dis} style="width:80px"></label>`).join("");
-    const budgetOptions = PLAN_BUDGETS.map(([value, key]) => `<option value="${value}"${Number(settings.planBudget) === value ? " selected" : ""}>${t(key)}</option>`).join("");
-    const runOptions = [`<option value="0"${!Number(settings.planRuns) ? " selected" : ""}>${t("planRunsAll").replace("{n}", String(left))}</option>`]
-      .concat(Array.from({ length: 12 }, (_, index) => index + 1).map((value) => `<option value="${value}"${Number(settings.planRuns) === value ? " selected" : ""}>${value}</option>`))
-      .join("");
-    const engineNote = engineState.status === "failed" && engineState.error
-      ? `<div class="pca-note">${t("planEngineDown")}：${escapeHtml(engineState.error)}</div>`
-      : "";
-    return `<div class="pca-card">
-      <div class="pca-mega-head"><b>${t("planTitle")}</b><span>${quota ? `${t("planLeft").replace("{n}", String(left))}${board.length ? ` · ${free} ${t("planFreeBays")}` : ""}` : t("planLocked")}</span></div>
-      <div class="pca-note">${t("planIntro")}</div>
-      <div class="pca-note">${t("planStarts").replace("{list}", starts.join(" / "))}</div>
-      ${bays}
-      <div class="pca-row"><span>${t("planGoal")}</span><span>${goalButtons}</span></div>
-      <div class="pca-note">${escapeHtml(planGoalHint(settings.planGoal))}</div>
-      <div class="pca-row"><label for="pca-plan-runs">${t("planRuns")}</label><select class="pca-select" id="pca-plan-runs" data-plan="runs"${dis}>${runOptions}</select></div>
-      <label class="pca-row"><input type="checkbox" data-plan="skipAncient"${settings.planSkipAncient ? " checked" : ""}${dis}>${t("planSkip")}</label>
-      <div class="pca-row"><label for="pca-plan-loot">${t("planLoot")}</label><select class="pca-select" id="pca-plan-loot" data-plan="lootMode"${dis}>
-        <option value="tie"${settings.planLootMode === "tie" ? " selected" : ""}>${t("planLootTie")}</option>
-        <option value="value"${settings.planLootMode === "value" ? " selected" : ""}>${t("planLootValue")}</option>
-        <option value="off"${settings.planLootMode === "off" ? " selected" : ""}>${t("planLootOff")}</option>
-      </select></div>
-      <div class="pca-row"><label for="pca-plan-budget">${t("planBudget")}</label><select class="pca-select" id="pca-plan-budget" data-plan="budget"${dis}>${budgetOptions}</select></div>
-      <div class="pca-note">${t("planBudgetNote")}</div>
-      <details><summary>${t("planWeightsTitle")}</summary>
-        <div class="pca-note">${t("planWeightsNote")}</div>
-        ${weightInputs}
-        <div class="pca-row">${Object.keys(PLAN_GOALS).map((goal) => `<button class="pca-btn pca-mini" type="button" data-act="plan-weight-preset" data-goal="${goal}"${dis}>${escapeHtml(t("planWeightPreset").replace("{goal}", planGoalLabel(goal)))}</button>`).join("")}<button class="pca-btn pca-mini" type="button" data-act="plan-weight-reset"${dis}>${t("planWeightReset")}</button></div>
-      </details>
-      <div class="pca-row">
-        ${planState.running
-          ? `<button class="pca-btn pca-mini danger" type="button" data-act="plan-cancel">${t("planCancel")}</button>`
-          : `<button class="pca-btn primary" type="button" data-act="plan-run"${left ? "" : " disabled"}>${t("planRun")}</button>`}
-        ${planState.out ? `<button class="pca-btn pca-mini" type="button" data-act="plan-clear"${dis}>${t("planClear")}</button>` : ""}
-      </div>
-      ${planState.running ? `<div class="pca-note">${escapeHtml(planState.stage || t("planPreparing"))} · ${planState.used} / ${planState.budget}</div>` : ""}
-      ${engineNote}
-      ${planState.error ? `<div class="pca-note">${escapeHtml(planState.error)}</div>` : ""}
-    </div>${planState.out ? planResultHtml(planState.out) : ""}`;
-  }
-
-  function renderPlanPanel() {
-    const holder = document.getElementById("pca-plan-body");
-    if (!holder) return;
-    let save = null;
-    try { save = readSave(); } catch { /* ignore */ }
-    const html = planPanelHtml(save);
-    if (holder.dataset.signature === html) return;
-    holder.dataset.signature = html;
-    holder.innerHTML = html;
-  }
-
-  async function planRun() {
-    if (planState.running) return;
-    if (!engineSupported()) { planState.error = t("planNoEngine"); renderPlanPanel(); return; }
-    const gen = ++planState.gen;
-    planState.running = true;
-    planState.error = "";
-    planState.out = null;
-    planState.used = 0;
-    planState.copied = false;
-    planState.budget = Number(settings.planBudget) || 120;
-    planState.stage = t("planPreparing");
-    renderPlanPanel();
-    try {
-      await engineEnsure();
-      if (gen !== planState.gen) return;
-      await engineSync();
-      if (gen !== planState.gen) return;
-      const save = readSave();
-      const board = planBoard(save);
-      const usable = planUsable(board);
-      if (board.length && !usable.length) {
-        planState.error = t("planNoUsableBay");
-        return;
-      }
-      const out = await engineCall("underPlan", {
-        runs: Math.max(0, Math.min(12, Number(settings.planRuns) || 0)),
-        bays: usable.map((bay) => ({ bay: bay.bay, theme: bay.theme })),
-        goal: PLAN_GOALS[settings.planGoal] ? settings.planGoal : "legend",
-        skip: settings.planSkipAncient ? PLAN_SKIP_KEYS.slice() : [],
-        lootMode: settings.planLootMode === "value" || settings.planLootMode === "off" ? settings.planLootMode : "tie",
-        budget: planState.budget,
-        weights: planWeights(),
-        tag: "plan",
-      }, (progress) => {
-        if (gen !== planState.gen || !progress) return;
-        planState.used = Number(progress.used) || 0;
-        planState.stage = progress.stage || planState.stage;
-        if (progress.budget) planState.budget = Number(progress.budget) || planState.budget;
-        renderPlanPanel();
-      });
-      if (gen !== planState.gen) return;
-      planState.out = out;
-      if (!out || !out.ok) planState.error = (out && out.why) || t("planNoResult");
-      else if (!out.runs) planState.error = t("planNoRuns");
-    } catch (error) {
-      if (gen === planState.gen) planState.error = String(error?.message || error);
-    } finally {
-      if (gen === planState.gen) {
-        planState.running = false;
-        planState.stage = "";
-        renderPlanPanel();
-      }
-    }
-  }
-
-  function planAction(action, target) {
-    if (action === "plan-run") { planRun(); return; }
-    if (action === "plan-cancel") {
-      planState.gen += 1;
-      planState.running = false;
-      planState.stage = "";
-      try { Promise.resolve(engineCall("cancel", { tag: "plan" })).catch(() => {}); } catch { /* ignore */ }
-      renderPlanPanel();
-      return;
-    }
-    if (action === "plan-clear") { planState.out = null; planState.error = ""; planState.copied = false; renderPlanPanel(); return; }
-    if (action === "plan-goal") {
-      if (planState.running) return;
-      const goal = target?.dataset?.goal;
-      settings.planGoal = PLAN_GOALS[goal] ? goal : "legend";
-      saveSettings();
-      renderPlanPanel();
-      return;
-    }
-    if (action === "plan-weight-preset") {
-      if (planState.running) return;
-      const goal = target?.dataset?.goal;
-      settings.planWeights = (PLAN_PRESET_WEIGHTS[goal] || PLAN_PRESET_WEIGHTS.legend).slice();
-      saveSettings();
-      renderPlanPanel();
-      return;
-    }
-    if (action === "plan-weight-reset") {
-      if (planState.running) return;
-      settings.planWeights = null;
-      saveSettings();
-      renderPlanPanel();
-      return;
-    }
-    if (action === "plan-copy") {
-      const text = planText(planState.out);
-      if (!text) return;
-      const done = () => { planState.copied = true; renderPlanPanel(); };
-      try {
-        navigator.clipboard?.writeText(text).then(done, () => log(t("planCopyFailed"), "error"));
-      } catch { log(t("planCopyFailed"), "error"); }
-    }
-  }
-
-  function planChange(target) {
-    const key = target.dataset.plan;
-    if (key === "runs") settings.planRuns = Math.max(0, Math.min(12, Math.trunc(Number(target.value) || 0)));
-    else if (key === "budget") settings.planBudget = Math.max(60, Math.min(900, Math.trunc(Number(target.value) || 120)));
-    else if (key === "lootMode") settings.planLootMode = target.value === "value" || target.value === "off" ? target.value : "tie";
-    else if (key === "skipAncient") settings.planSkipAncient = Boolean(target.checked);
-    else if (key === "weight") {
-      const index = Number(target.dataset.i);
-      const list = Array.isArray(settings.planWeights) ? settings.planWeights.slice() : [];
-      // 补齐成定长数组：稀疏数组存进 localStorage 会变成一串 null，读回来还得再判一次。
-      while (list.length < PLAN_WEIGHT_LABELS.length) list.push(null);
-      list[index] = target.value === "" ? null : Math.max(0, Number(target.value) || 0);
-      settings.planWeights = list;
-    } else return;
-    saveSettings();
-    renderPlanPanel();
-  }
-
   function setText(node, value) {
     if (!node) return;
     const text = value == null ? "" : String(value);
@@ -14142,6 +14000,7 @@
       collect: t("dexCollection"),
       roaming: t("roamOnly"),
       combined: t("combined"),
+      mega: megaBi("收集超级石", "Mega Stone collection"),
       idle: t("idle"),
     }[runtime.mode] || t("idle");
     const modeText = `${modeLabel}${runtime.paused ? ` (${t("paused")})` : runtime.busy ? ` (${t("working")})` : ""}`;
@@ -14154,6 +14013,7 @@
       ? `${t("dailyRaid")}${raidEvent?.id ? ` · ${species(raidEvent.id)?.n || raidEvent.id}` : ""}`
       : runtime.target === "roam:waiting"
         ? t("waitingRoamers")
+        : runtime.targetPlan?.mega ? `${runtime.targetPlan.name}${runtime.targetPlan.place ? ` · ${runtime.targetPlan.place}` : ""}`
         : runtime.targetPlan?.independent ? runtime.targetPlan.label
         : runtime.targetPlan?.orbFarm ? orbFarmLabel(runtime.targetPlan)
         : runtime.targetPlan?.prerequisiteFor ? `${language() === "en" ? "Prerequisite" : "图鉴前置"} · ${species(runtime.targetPlan.speciesId)?.n || runtime.targetPlan.speciesId}`
@@ -14247,7 +14107,6 @@
     if (settings.activeTab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
     if (settings.activeTab === "mega") renderMegaPanel();
     if (settings.activeTab === "casino") renderCasinoPanel();
-    if (settings.activeTab === "plan") renderPlanPanel();
     // 版本号是异步拿到的，renderPanel 早就砌完了，所以每次刷状态都补一次徽章 / 横幅。
     // 有 dataset.sig 挡着，没变化时不碰 DOM。
     syncUpdateUi();
@@ -14270,7 +14129,7 @@
   // 「检测到上次未结束的推图任务，请手动点击对应入口恢复」——用户明明早打完了
   // （2026-12-03 真机反馈）。所以过期就顺手抹掉，并且一页只喊一次。
   const SESSION_STALE = 30 * 60_000;
-  const SESSION_MODES = ["push", "collect", "roaming", "combined"];
+  const SESSION_MODES = ["push", "collect", "roaming", "combined", "mega"];
 
   function readSession() {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; }
@@ -14293,7 +14152,7 @@
     // 开了自动回场就让自动那条路去接，别在这里再喊一次（两条路会重复）。
     if (settings.autoReloadUpdate && settings.autoResume) return;
     runtime.resumeOffered = true;
-    const labels = { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集" };
+    const labels = { push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集", mega: "超级石收集" };
     log(`检测到上次未结束的${labels[session.mode]}任务，请手动点击对应入口恢复`);
     notifyUser("发现未结束任务", "为安全起见没有自动恢复，请在面板中确认启动。");
   }
@@ -14373,6 +14232,7 @@
       startCollect: () => startMode("collect"),
       startRoaming: () => startMode("roaming"),
       startCombined: () => startMode("combined"),
+      startMega: () => startMode("mega"),
       pause: pauseMode,
       stop: stopMode,
       state: runtime,

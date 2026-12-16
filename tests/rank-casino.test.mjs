@@ -321,7 +321,7 @@ test("the casino tab is wired in and both languages have every label", () => {
   assert.ok(template.includes('data-tabpanel="casino"'));
   assert.ok(template.includes('id="pca-casino-body"'));
   assert.ok(template.includes('id="pca-rank-body"'));
-  assert.ok(template.includes('"underground", "plan", "mega", "casino", "raid", "diagnostics"'));
+  assert.ok(template.includes('"underground", "mega", "casino", "raid", "diagnostics"'));
   assert.ok(template.includes('if (tab === "casino") renderCasinoPanel();'));
   const keys = ["rankTitle", "rankNote", "rankLevelNote", "rankTarget", "rankShowAll", "rankStockTitle",
     "rankStockNote", "rankNoGems", "rankEmpty", "rankNoSave",

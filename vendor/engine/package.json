@@ -1,6 +1,0 @@
-{
-  "name": "pokecatch-assistant-vendor-engine",
-  "private": true,
-  "type": "commonjs",
-  "description": "vendored 沙盒引擎（CommonJS 入口，浏览器里以纯文本内嵌进 sandbox iframe）"
-}

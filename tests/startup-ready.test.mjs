@@ -194,7 +194,7 @@ test("berryMomentReady: in idle only eat when a real battle is on screen", () =>
 });
 
 test("berryMomentReady: a running auto goal (push / collect / training ...) may eat any time", () => {
-  for (const mode of ["push", "collect", "training", "team", "pension", "underground"]) {
+  for (const mode of ["push", "collect", "training", "mega", "pension", "underground"]) {
     assert.equal(berrySandbox(mode)({}), true, mode);
   }
 });
