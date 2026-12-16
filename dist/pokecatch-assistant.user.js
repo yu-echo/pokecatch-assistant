@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261216.5
+// @version      261217.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261216.5";
+  const VERSION = "261217.1";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -34,10 +34,18 @@
   // 自动更新：@updateURL 指本仓库 main 上的 dist 产物（仓库是公开的，raw 不需要令牌）。
   // 除了等 Tampermonkey 自己查，脚本每次启动也会自己去比对一次版本号（见 checkRemoteVersion）。
   const UPDATE_URL = "https://raw.githubusercontent.com/yu-echo/pokecatch-assistant/main/dist/pokecatch-assistant.user.js";
+  // 版本清单：构建时生成的小 JSON（version / note / history），只有几百字节。
+  // 参考 PokeCatch-Helper 的 version.json：一次请求就知道最新版本号、这一版更新了什么、最近几版记录；
+  // 拿不到（还没推 / 网络不通）再退回读脚本头部 1KB 的 @version，版本号不能漏。
+  const UPDATE_INFO_URL = "https://raw.githubusercontent.com/yu-echo/pokecatch-assistant/main/dist/version.json";
   const UPDATE_CACHE_KEY = "pca.update-check.v1";
   const UPDATE_GAP = 6 * 60 * 60_000; // 六小时最多查一次，别每开一页就发请求
+  const UPDATE_LIVE_GAP = 30 * 60_000; // 页面一直开着：可见时每半小时查一次，别等刷新
+  const UPDATE_RETRY_GAP = 10 * 60_000; // 查失败后十分钟重试，别等六小时
   // 「以后再说」按版本号记：忽略的是这一版，下一版出来照样提示。
   const UPDATE_DISMISS_KEY = "pca.update-dismissed.v1";
+  // 已经弹过桌面通知的版本号：每个版本只提醒一次（跨刷新记住）。
+  const UPDATE_NOTIFIED_KEY = "pca.update-notified.v1";
   // 2026-12-05 早：官方又打包了一次（d9070633e4 → 79501d32e8），同样只是换混淆种子 ——
   // 新旧包各构建一遍再 diff，全文件只有 appBuild / langBuild 两个字段不同。
   // 逐字比对过 —— 长度、30 个关键选择器/字段的出现次数全部相同，只有混淆器的
@@ -410,6 +418,20 @@
       updateAutoOpen: "发现新版本就自动打开安装页",
       updateAutoOpenNote: "刷新页面时自动查一次；打开的是安装页，由 Tampermonkey 装。不装也不影响——旧版本照常能用到你愿意更新为止。",
       autoCheckingUpdate: "刷新即检查更新…",
+      updateAutoCheck: "自动检查更新",
+      updateAutoCheckNote: "刷新页面时查一次；页面一直开着时每 30 分钟再查一次（只在标签页可见时）。发现新版本会写日志并弹一次桌面通知（每个版本只提醒一次）。关掉后仍可用上面的「查更新」手动查。",
+      updateNoneYet: "还没查过更新。",
+      updateCheckedStatus: "上次检查 {time}：{result}",
+      updateFailStatus: "上次检查 {time}：失败（{why}）",
+      updateLatestStatus: "已是最新 v{v}",
+      updateFoundStatus: "发现新版本 {v}",
+      updateProblemClosed: "更新源上还没有这一版（404 / 未推送）",
+      updateProblemBusy: "更新源忙或暂时挂了（429 / 5xx）",
+      updateProblemOffline: "连不上更新源（网络或超时）",
+      updateProblemOther: "未知错误",
+      updateHistoryNote: "最近几个版本（来自远端 version.json）：",
+      updateHistoryEmpty: "还没有更新记录：拿不到远端版本清单时只显示版本号。",
+      updateNewerTag: "可更新",
       statusTitle: "当前任务状态", task: "任务", target: "目标", place: "位置", attempts: "尝试", buffs: "增益", fifthTeam: "第五队", idle: "空闲", notGenerated: "未生成",
       notAppeared: "未出现", caught: "已捕获", appearing: "出现中", minutes: "分", moveUp: "上移", moveDown: "下移",
       targetPrompt: "输入编号或名称后，这里会显示对应的宝可梦。", unknownPokemon: "无对应宝可梦", available: "可加入",
@@ -672,6 +694,20 @@
       updateAutoOpen: "Open the install page when a new version appears",
       updateAutoOpenNote: "Checked once on every page load; the install page is opened in a tab and Tampermonkey takes it from there. Skipping it is fine — the old version keeps working.",
       autoCheckingUpdate: "Checking for updates on load…",
+      updateAutoCheck: "Check for updates automatically",
+      updateAutoCheckNote: "Checked once when the page loads, then every 30 minutes while the tab is visible. A new version writes a log line and sends one desktop notification per version. Turn it off and the Check updates button above still works.",
+      updateNoneYet: "Updates have not been checked yet.",
+      updateCheckedStatus: "Last check {time}: {result}",
+      updateFailStatus: "Last check {time}: failed ({why})",
+      updateLatestStatus: "up to date (v{v})",
+      updateFoundStatus: "version {v} is available",
+      updateProblemClosed: "nothing published at the update source yet (404)",
+      updateProblemBusy: "update source busy or down (429 / 5xx)",
+      updateProblemOffline: "cannot reach the update source (network or timeout)",
+      updateProblemOther: "unknown error",
+      updateHistoryNote: "Recent versions (from the remote version.json):",
+      updateHistoryEmpty: "No history yet: when the remote version list is unreachable only the version number is shown.",
+      updateNewerTag: "newer",
       statusTitle: "Current task", task: "Mode", target: "Target", place: "Location", attempts: "Attempts", buffs: "Buffs", fifthTeam: "Team 5", idle: "Idle", notGenerated: "Not generated",
       notAppeared: "Not active", caught: "Caught", appearing: "Active", minutes: "min", moveUp: "Move up", moveDown: "Move down",
       targetPrompt: "Enter a Pokédex number or name to preview the target.", unknownPokemon: "No matching Pokémon", available: "Available",
@@ -694,6 +730,8 @@
     // 默认只提示不主动开新标签：正在打的时候突然弹一个安装页很烦。
     // 想全自动的人自己勾上，勾了才会在发现新版时打开安装页（装不装还是 Tampermonkey 那一关）。
     autoOpenUpdate: false,
+    // 自动检查更新：刷新查一次 + 页面常开时半小时一次（可见时）。关掉只留「查更新」手动按钮。
+    autoCheckUpdate: true,
     autoResume: true,
     // 日志落盘：默认开 —— 刷新一次页面就把现场全丢了，找 bug 全靠截图。
     // 上限按条数算，500 条约 100 KB；写入是「标脏 + 四秒后合并写一次」，不是逐条写。
@@ -887,6 +925,15 @@
     selfCheck: "",
     // 远端最新版本号（拿不到就是 null）；比 VERSION 新才在头部挂提示。
     remoteVersion: null,
+    // 远端版本清单里的更新说明（version.json 的 note）和最近几版记录
+    remoteNote: "",
+    remoteHistory: [],
+    // 上次检查更新的时刻 / 失败原因（诊断页「查更新」里显示，参考 PokeCatch-Helper 的 Mises à jour）
+    updateCheckedAt: 0,
+    updateCheckError: "",
+    updateCheckProblem: "",
+    // 本次会话已发过提醒的版本（跨刷新靠 localStorage 的 UPDATE_NOTIFIED_KEY）
+    updateNotifiedFor: "",
     // 用户点过「以后再说」的版本号（按版本记，下一版照样提示）
     updateDismissed: "",
     // 已经自动打开过安装页的版本号，同一个版本只自动开一次
@@ -1559,45 +1606,151 @@
     });
   }
 
-  async function checkRemoteVersion({ force = false, quiet = true } = {}) {
+  function fetchUpdateInfo() {
+    return new Promise((resolve, reject) => {
+      if (typeof GM_xmlhttpRequest === "function") {
+        GM_xmlhttpRequest({
+          method: "GET",
+          url: UPDATE_INFO_URL,
+          timeout: 10_000,
+          onload: (response) => {
+            if (response.status >= 200 && response.status < 300) resolve(response.responseText || "");
+            else reject(new Error(`HTTP ${response.status}`));
+          },
+          onerror: () => reject(new Error("拿不到更新源")),
+          ontimeout: () => reject(new Error("更新源超时")),
+        });
+        return;
+      }
+      fetch(UPDATE_INFO_URL, { cache: "no-store" })
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.text();
+        })
+        .then((text) => resolve(text || ""))
+        .catch(reject);
+    });
+  }
+
+  function parseUpdateInfo(text) {
+    let data = null;
+    try { data = JSON.parse(text); } catch { return null; }
+    const latest = typeof data?.version === "string" && /^\d{6}\.\d+$/.test(data.version) ? data.version : null;
+    if (!latest) return null;
+    // 外面的文字只当纯文本，尖括号去掉，长度封顶 —— 不执行、不当 HTML。
+    const clean = (value) => String(value || "").replace(/[<>]/g, "").trim().slice(0, 200);
+    const history = Array.isArray(data.history)
+      ? data.history
+        .filter((entry) => entry && /^\d{6}\.\d+$/.test(String(entry.version)))
+        .slice(0, 8)
+        .map((entry) => ({ version: String(entry.version), date: clean(entry.date).slice(0, 20), note: clean(entry.note) }))
+      : [];
+    return { latest, note: clean(data.note), history };
+  }
+
+  // 失败原因说人话，照 PokeCatch-Helper 的分法：源上还没有 / 限流或站点挂了 / 断网 / 其它
+  function updateProblemOf(error) {
+    const text = String(error?.message || error || "");
+    const code = Number(/^HTTP (\d{3})/.exec(text)?.[1] || 0);
+    if ([401, 403, 404].includes(code)) return "closed";
+    if (code === 429 || code >= 500) return "busy";
+    if (!code && /fetch|network|time ?out|timed out|abort|超时|拿不到/i.test(text)) return "offline";
+    return "other";
+  }
+
+  function updateProblemText(problem) {
+    return t(problem === "closed" ? "updateProblemClosed"
+      : problem === "busy" ? "updateProblemBusy"
+        : problem === "offline" ? "updateProblemOffline" : "updateProblemOther");
+  }
+
+  function applyUpdateCache(cache) {
+    runtime.remoteVersion = cache?.latest || null;
+    runtime.remoteNote = typeof cache?.note === "string" ? cache.note : "";
+    runtime.remoteHistory = Array.isArray(cache?.history) ? cache.history : [];
+    runtime.updateCheckedAt = Number(cache?.at) || 0;
+    runtime.updateCheckError = typeof cache?.error === "string" ? cache.error : "";
+    runtime.updateCheckProblem = typeof cache?.problem === "string" ? cache.problem : "";
+  }
+
+  function saveUpdateCache(cache) {
+    try { localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify(cache)); } catch { /* 配额满了就算了，下次还会再查 */ }
+  }
+
+  function announceUpdate(info, previousLatest) {
+    const latest = info.latest;
+    if (!latest || !versionNewer(latest, VERSION)) return;
+    if (previousLatest !== latest) {
+      log(`发现新版本 ${latest}（当前 ${VERSION}）${info.note ? `：${info.note}` : ""}；面板顶部「↑ ${latest}」或顶部横幅的「更新」都能装；不装也照常用旧版`);
+    }
+    // 桌面通知每个版本只弹一次（跨刷新由 localStorage 记住），和 PokeCatch-Helper 一样。
+    if (runtime.updateNotifiedFor === latest) return;
+    runtime.updateNotifiedFor = latest;
+    let notified = "";
+    try { notified = localStorage.getItem(UPDATE_NOTIFIED_KEY) || ""; } catch { notified = ""; }
+    if (notified === latest) return;
+    try { localStorage.setItem(UPDATE_NOTIFIED_KEY, latest); } catch { /* 记不住就只提醒这一次 */ }
+    notifyUser(`发现新版本 ${latest}`, info.note || `当前 v${VERSION}：面板顶部「更新」可以打开安装页`);
+  }
+
+  // force：绕过节流（刷新页面 / 手动点「查更新」）；live：页面一直开着时的定时检查（半小时一次）。
+  // 先取 dist/version.json（版本号 + 更新说明 + 最近几版），拿不到再退回读脚本头部 1KB 的 @version。
+  // 全程只有一两个几百字节的 GET，不带任何存档或账号信息。
+  async function checkRemoteVersion({ force = false, live = false } = {}) {
     const now = Date.now();
     let cache = null;
     try { cache = JSON.parse(localStorage.getItem(UPDATE_CACHE_KEY) || "null"); } catch { cache = null; }
+    const cachedAt = Number(cache?.at);
+    const gap = typeof cache?.error === "string" && cache.error ? UPDATE_RETRY_GAP : live ? UPDATE_LIVE_GAP : UPDATE_GAP;
 
-    if (!force && cache && Number.isFinite(cache.at) && now - cache.at < UPDATE_GAP) {
-      runtime.remoteVersion = cache.latest || null;
+    if (!force && cache && Number.isFinite(cachedAt) && now - cachedAt < gap) {
+      applyUpdateCache(cache);
       return runtime.remoteVersion;
     }
 
     try {
-      const head = await fetchRemoteHead();
-      const latest = head.match(/^\/\/ @version\s+(\S+)\s*$/m)?.[1] || null;
-      runtime.remoteVersion = latest;
-      try {
-        localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ at: now, latest, current: VERSION }));
-      } catch { /* 配额满了就算了，下次还会再查 */ }
+      let info = null;
+      try { info = parseUpdateInfo(await fetchUpdateInfo()); } catch { info = null; }
+      if (!info) {
+        const head = await fetchRemoteHead();
+        const latest = head.match(/^\/\/ @version\s+(\S+)\s*$/m)?.[1] || null;
+        info = latest ? { latest, note: "", history: [] } : null;
+      }
+      if (!info) throw new Error("更新源里没找到版本号");
 
-      if (latest && versionNewer(latest, VERSION)) {
-        if (latest !== cache?.latest) {
-          log(`发现新版本 ${latest}（当前 ${VERSION}）：面板顶部「↑ ${latest}」或顶部横幅的「更新」都能装；不装也照常用旧版`);
-        }
+      const next = { at: now, latest: info.latest, note: info.note || "", history: info.history || [], current: VERSION, error: null, problem: null };
+      saveUpdateCache(next);
+      applyUpdateCache(next);
+
+      if (versionNewer(info.latest, VERSION)) {
+        announceUpdate(info, cache?.latest || null);
         // 开关打开、这一版也没被「以后再说」忽略过 —— 直接把安装页开出来。
         // 同一个版本只自动开一次，别每次刷新都弹。
-        if (settings.autoOpenUpdate && runtime.updateOpenedFor !== latest && runtime.updateDismissed !== latest) {
-          runtime.updateOpenedFor = latest;
+        if (settings.autoOpenUpdate && runtime.updateOpenedFor !== info.latest && runtime.updateDismissed !== info.latest) {
+          runtime.updateOpenedFor = info.latest;
           openUpdatePage({ auto: true });
         }
-      } else if (force && latest) {
-        log(`已是最新：${VERSION}`);
       } else if (force) {
-        log("更新源里没找到版本号", "error");
+        log(`已是最新：${VERSION}`);
       }
       syncUpdateUi();
       renderStatus();
-      return latest;
+      return info.latest;
     } catch (error) {
-      if (force) log(`检查更新失败：${error.message}`, "error");
-      runtime.remoteVersion = cache?.latest || null;
+      const problem = updateProblemOf(error);
+      const next = {
+        at: now,
+        latest: cache?.latest || runtime.remoteVersion || null,
+        note: cache?.note || "",
+        history: cache?.history || [],
+        current: VERSION,
+        error: String(error?.message || error),
+        problem,
+      };
+      saveUpdateCache(next);
+      applyUpdateCache(next);
+      if (force) log(`检查更新失败：${updateProblemText(problem)}（${next.error}）`, "error");
+      syncUpdateUi();
       return null;
     }
   }
@@ -1764,8 +1917,40 @@
   function updateBadgeHtml() {
     const latest = runtime.remoteVersion;
     if (!latest || !versionNewer(latest, VERSION)) return "";
+    const title = runtime.remoteNote ? `${t("updateAvailable")}：${runtime.remoteNote}` : t("updateAvailable");
     // 点它 = 打开公开仓的 raw，Tampermonkey 会直接弹安装页
-    return `<a class="pca-update" href="${UPDATE_URL}" target="_blank" rel="noopener noreferrer" title="${t("updateAvailable")}">↑ ${latest}</a>`;
+    return `<a class="pca-update" href="${UPDATE_URL}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(title)}">↑ ${escapeHtml(latest)}</a>`;
+  }
+
+  // 横幅这一行：版本号 + 这一版更新了什么（version.json 的 note）
+  function updateBannerText() {
+    const base = t("updateBanner").replace("{v}", runtime.remoteVersion || "—").replace("{c}", VERSION);
+    return runtime.remoteNote ? `${base} · ${runtime.remoteNote}` : base;
+  }
+
+  // 诊断页「查更新」里的状态行与最近版本记录（参考 PokeCatch-Helper 的 Mises à jour）
+  function updateStatusHtml() {
+    if (!runtime.updateCheckedAt) return `<div class="pca-note">${escapeHtml(t("updateNoneYet"))}</div>`;
+    const at = new Date(runtime.updateCheckedAt).toLocaleString();
+    if (runtime.updateCheckError) {
+      const why = updateProblemText(runtime.updateCheckProblem || "other");
+      return `<div class="pca-update-status-line pca-bad">${escapeHtml(t("updateFailStatus").replace("{time}", at).replace("{why}", why))}（${escapeHtml(runtime.updateCheckError)}）</div>`;
+    }
+    const latest = runtime.remoteVersion;
+    const newer = Boolean(latest && versionNewer(latest, VERSION));
+    const result = newer ? t("updateFoundStatus").replace("{v}", latest) : t("updateLatestStatus").replace("{v}", VERSION);
+    const tail = newer && runtime.remoteNote ? ` · ${runtime.remoteNote}` : "";
+    return `<div class="pca-update-status-line">${escapeHtml(t("updateCheckedStatus").replace("{time}", at).replace("{result}", result))}${escapeHtml(tail)}</div>`;
+  }
+
+  function updateHistoryHtml() {
+    const rows = runtime.remoteHistory || [];
+    if (!rows.length) return `<div class="pca-note">${escapeHtml(t("updateHistoryEmpty"))}</div>`;
+    const head = `<div class="pca-note">${escapeHtml(t("updateHistoryNote"))}</div>`;
+    return `${head}${rows.map((row) => {
+      const fresh = versionNewer(row.version, VERSION);
+      return `<div class="pca-update-row"><b>${escapeHtml(row.version)}</b>${row.date ? `<small>${escapeHtml(row.date)}</small>` : ""}${fresh ? `<em>${escapeHtml(t("updateNewerTag"))}</em>` : ""}<span>${escapeHtml(row.note || "")}</span></div>`;
+    }).join("")}`;
   }
 
   // 有新版本、而且用户没点过「以后再说」的才是「该提示」。
@@ -1830,19 +2015,41 @@
       if (native.textContent !== text) native.textContent = text;
     }
     const bar = panel.querySelector("[data-update-bar]");
-    if (!bar) return;
-    const show = updateBannerWanted();
-    bar.hidden = !show;
-    if (!show) return;
-    const text = t("updateBanner").replace("{v}", runtime.remoteVersion).replace("{c}", VERSION);
-    if (bar.dataset.text !== text) {
-      bar.dataset.text = text;
-      const label = bar.querySelector("[data-update-text]");
-      if (label) label.textContent = text;
-      const now = bar.querySelector('[data-act="update-now"]');
-      if (now) now.textContent = t("updateNow");
-      const later = bar.querySelector('[data-act="update-later"]');
-      if (later) later.textContent = t("updateLater");
+    if (bar) {
+      const show = updateBannerWanted();
+      bar.hidden = !show;
+      if (show) {
+        const text = updateBannerText();
+        if (bar.dataset.text !== text) {
+          bar.dataset.text = text;
+          const label = bar.querySelector("[data-update-text]");
+          if (label) {
+            label.textContent = text;
+            label.title = text;
+          }
+          const now = bar.querySelector('[data-act="update-now"]');
+          if (now) now.textContent = t("updateNow");
+          const later = bar.querySelector('[data-act="update-later"]');
+          if (later) later.textContent = t("updateLater");
+        }
+      }
+    }
+    // 诊断页「查更新」里的状态行和最近版本记录：只在内容变了才碰 DOM。
+    const status = panel.querySelector("[data-update-status]");
+    if (status) {
+      const html = updateStatusHtml();
+      if (status.dataset.sig !== html) {
+        status.dataset.sig = html;
+        status.innerHTML = html;
+      }
+    }
+    const history = panel.querySelector("[data-update-history]");
+    if (history) {
+      const html = updateHistoryHtml();
+      if (history.dataset.sig !== html) {
+        history.dataset.sig = html;
+        history.innerHTML = html;
+      }
     }
   }
 
@@ -11458,6 +11665,14 @@
 .pca-update-bar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pca-update-bar .pca-btn{flex:0 0 auto}
 .pca-update-slot{display:inline-flex;align-items:center;flex:0 0 auto}
+.pca-update-status-line{font-size:12px;color:#5b6474;margin:4px 0}
+.pca-update-status-line.pca-bad{color:#b54708}
+.pca-update-history{margin-top:6px}
+.pca-update-row{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;font-size:12px;padding:4px 0;border-top:1px dashed #e3e6ee;color:#3f4654}
+.pca-update-row b{font-weight:700}
+.pca-update-row small{color:#8a91a0}
+.pca-update-row em{font-style:normal;color:#b4630a;background:#fff3e0;border:1px solid #f0c08a;border-radius:4px;padding:0 4px;font-size:11px}
+.pca-update-row span{flex:1 1 100%;color:#5b6474;overflow-wrap:anywhere}
 /* 折叠栏上的更新标记：折叠时弹窗不显示，只有这一条窄栏能挂提示 */
 .pca-native-update{color:#b4630a;font-weight:700}
 .pca-native-update[hidden]{display:none}
@@ -11710,8 +11925,12 @@
             <pre id="pca-selfcheck" class="pca-selfcheck">${t("selfCheckEmpty")}</pre>
           </details>
           <details class="pca-diag-more"><summary>${t("checkUpdate")}</summary>
+            <label class="pca-row"><input type="checkbox" data-setting="autoCheckUpdate" ${settings.autoCheckUpdate !== false ? "checked" : ""}>${t("updateAutoCheck")}</label>
+            <div class="pca-note">${t("updateAutoCheckNote")}</div>
             <label class="pca-row"><input type="checkbox" data-setting="autoOpenUpdate" ${settings.autoOpenUpdate ? "checked" : ""}>${t("updateAutoOpen")}</label>
             <div class="pca-note">${t("updateAutoOpenNote")}</div>
+            <div class="pca-update-status" data-update-status>${updateStatusHtml()}</div>
+            <div class="pca-update-history" data-update-history>${updateHistoryHtml()}</div>
           </details>
           <div class="pca-diag-foot">${t("author")}: <a href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer">yu-echo/pokecatch-assistant</a></div>
         </div>
@@ -14509,6 +14728,8 @@
     window.addEventListener("pagehide", () => { flushLogs(); });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") flushLogs();
+      // 切回标签页顺手查一次（走的还是半小时节流，不会每切一次就发请求）。
+      else if (settings.autoCheckUpdate !== false) checkRemoteVersion({ live: true }).catch(() => {});
     });
     // 上次点过「以后再说」的版本号：按版本记，下一版照样提示。
     try { runtime.updateDismissed = localStorage.getItem(UPDATE_DISMISS_KEY) || ""; } catch { runtime.updateDismissed = ""; }
@@ -14518,7 +14739,13 @@
     // 每次刷新页面进来就先查一次版本（force：绕开六小时节流）。
     // 拖 1.2 秒只是让首屏和游戏自己的加载先走完，不是"等半分钟再说"——
     // 原来拖 20 秒，用户开游戏那一下就以为脚本不检查更新。
-    setTimeout(() => { checkRemoteVersion({ force: true }).catch(() => {}); }, 1_200);
+    if (settings.autoCheckUpdate !== false) {
+      setTimeout(() => { checkRemoteVersion({ force: true }).catch(() => {}); }, 1_200);
+      // 页面一直挂着（挂机跑图）也要能看到新版本：可见时每 30 分钟查一次（参考 PokeCatch-Helper 的 live check）。
+      runtime.updateTimer = setInterval(() => {
+        if (document.visibilityState === "visible") checkRemoteVersion({ live: true }).catch(() => {});
+      }, UPDATE_LIVE_GAP);
+    }
     const timeline = document.querySelector("#timeline");
     if (timeline) {
       let queued = false;

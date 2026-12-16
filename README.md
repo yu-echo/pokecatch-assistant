@@ -7,7 +7,7 @@
 面向 [Poke'Catch](https://pokecatch-online.netlify.app/) 的中英双语 Tampermonkey 助手
 
 <p>
-  <a href="CHANGELOG.md"><img alt="Version 261216.5" src="https://img.shields.io/badge/version-261216.5-blue"></a>
+  <a href="CHANGELOG.md"><img alt="Version 261217.1" src="https://img.shields.io/badge/version-261217.1-blue"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Tampermonkey userscript" src="https://img.shields.io/badge/Tampermonkey-userscript-00485b?logo=tampermonkey">
   <img alt="Simplified Chinese and English" src="https://img.shields.io/badge/UI-简体中文%20%7C%20English-7c3aed">
@@ -63,7 +63,7 @@
    国内直连不稳时换 jsDelivr 镜像：`https://cdn.jsdelivr.net/gh/yu-echo/pokecatch-assistant@main/dist/pokecatch-assistant.user.js`
 3. 刷新游戏页，面板出现在顶部。
 
-**自动更新**：脚本头部带 `@updateURL`，Tampermonkey 会定期检查；想立刻更新就点面板里的「检查更新」。
+**自动更新**：脚本头部带 `@updateURL`，Tampermonkey 会定期检查；助手自己也会在刷新页面时查一次、页面常开时每 30 分钟查一次（`dist/version.json`：版本号 + 更新说明 + 最近几版），发现新版在面板顶部挂提示、发一次桌面通知，诊断页「查更新」里能看到上次检查结果和最近版本记录；不想自动查可在那里关掉，只用「查更新」手动查。
 
 > 首次使用建议先保持所有果子开关关闭，用非关键存档确认推图、收集和团体战流程符合预期，再逐项启用。
 
@@ -125,7 +125,7 @@ A dozen more modules and the five automation modes (including Mega Stone collect
    jsDelivr mirror: `https://cdn.jsdelivr.net/gh/yu-echo/pokecatch-assistant@main/dist/pokecatch-assistant.user.js`
 3. Reload the game page — the panel appears in the top bar.
 
-Settings live in `pca.settings.v1`, so upgrading keeps your configuration. The script carries `@updateURL`; use **Check updates** in the panel to pull a new version immediately.
+Settings live in `pca.settings.v1`, so upgrading keeps your configuration. The script carries `@updateURL`; it also checks `dist/version.json` on page load and every 30 minutes while the tab is visible, flags a new version in the header, sends one desktop notification per version, and shows the last check result plus recent versions under **Check updates** in Diagnostics (where automatic checking can be turned off).
 
 ### 🛡️ Safety
 

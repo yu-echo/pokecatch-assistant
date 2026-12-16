@@ -26,8 +26,8 @@ const template = fs.readFileSync(path.join(root, "src/template.user.js"), "utf8"
 
 // 版本号是「YYMMDD.当日序号」，只认 package.json 一处。
 // 这里挡住三类漂移：文件头 @version、代码里的 VERSION 常量、package.json 互不相同。
+const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
 {
-  const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
   const headerVersion = template.match(/^\/\/ @version\s+(\S+)\s*$/m)?.[1];
   const constantVersion = template.match(/const VERSION = "([^"]+)"/)?.[1];
   if (!/^\d{6}\.\d+$/.test(pkgVersion)) {
@@ -1246,3 +1246,45 @@ const outPath = path.join(root, "dist/pokecatch-assistant.user.js");
 fs.writeFileSync(outPath, output);
 const outBytes = fs.statSync(outPath).size;
 console.log(`built dist/pokecatch-assistant.user.js (${outBytes.toLocaleString()} bytes)`);
+
+// ── dist/version.json：给脚本自己查更新用的轻量清单（参考 PokeCatch-Helper 的 version.json）──
+// 脚本每次查更新只取这几十行 JSON 就知道最新版本号、这一版更新了什么（CHANGELOG 的 ### 标题）
+// 和最近几版记录；拿不到时才退回读脚本头部 1KB 的 @version。
+function changelogHistory(limit = 6) {
+  let markdown = "";
+  try {
+    markdown = fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8");
+  } catch {
+    return [];
+  }
+  const entries = [];
+  for (const block of markdown.split(/\r?\n## /).slice(1)) {
+    const [header, ...rest] = block.split(/\r?\n/);
+    const match = /^(\d{6}\.\d+)\s*[—–-]\s*(\S+)/.exec(header.trim());
+    if (!match) continue;
+    const titles = rest
+      .map((line) => /^###\s+(.+)$/.exec(line.trim())?.[1])
+      .filter(Boolean)
+      .map((title) => title.replace(/[`*_]/g, "").trim())
+      .filter(Boolean);
+    entries.push({
+      version: match[1],
+      date: match[2],
+      note: titles.slice(0, 2).join("；").slice(0, 160),
+    });
+    if (entries.length >= limit) break;
+  }
+  return entries;
+}
+const history = changelogHistory();
+const current = history.find((entry) => entry.version === pkgVersion) || { version: pkgVersion, date: "", note: "" };
+const versionInfo = {
+  version: pkgVersion,
+  date: current.date,
+  note: current.note,
+  size: outBytes,
+  history,
+};
+const infoPath = path.join(root, "dist/version.json");
+fs.writeFileSync(infoPath, `${JSON.stringify(versionInfo, null, 2)}\n`);
+console.log(`wrote dist/version.json (${versionInfo.version}${versionInfo.note ? ` — ${versionInfo.note}` : ""}; ${history.length} history)`);

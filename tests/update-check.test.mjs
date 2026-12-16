@@ -39,14 +39,91 @@ test("更新检查走自己的公开仓，且只取头部、有节流", () => {
   assert.ok(source.includes(`const UPDATE_URL = "${updateUrl}"`), "常量里的地址必须和 @updateURL 一致");
   assert.ok(source.includes("// @homepageURL  https://github.com/yu-echo/pokecatch-assistant"), "主页图标指向本仓库");
   assert.ok(source.includes("// @grant        GM_xmlhttpRequest"), "跨域取头部需要 GM_xmlhttpRequest");
-  // 只取前 1KB，别为了看一眼版本号把 1.2MB 拉下来
+  // 只取前 1KB，别为了看一眼版本号把 1.6MB 的脚本正文拉下来
   assert.ok(source.includes('Range: "bytes=0-1024"'), "必须用 Range 只取头部");
-  assert.ok(source.includes("UPDATE_GAP = 6 * 60 * 60_000"), "六小时最多查一次");
-  assert.ok(source.includes("if (!force && cache && Number.isFinite(cache.at) && now - cache.at < UPDATE_GAP)"), "节流要真的挡住非强制调用");
+  assert.ok(source.includes("UPDATE_GAP = 6 * 60 * 60_000"), "普通打开六小时最多查一次");
+  assert.ok(source.includes("UPDATE_LIVE_GAP = 30 * 60_000"), "页面常开时半小时查一次");
+  assert.ok(source.includes("UPDATE_RETRY_GAP = 10 * 60_000"), "查失败十分钟后就重试");
+  assert.ok(
+    source.includes("if (!force && cache && Number.isFinite(cachedAt) && now - cachedAt < gap)"),
+    "节流要真的挡住非强制调用",
+  );
+  assert.ok(source.includes("const gap = typeof cache?.error === \"string\" && cache.error ? UPDATE_RETRY_GAP : live ? UPDATE_LIVE_GAP : UPDATE_GAP;"),
+    "节流间隔按 失败 / live / 普通 三个场景取");
   // 失败不能影响主流程
   const checker = source.slice(source.indexOf("async function checkRemoteVersion"), source.indexOf("function updateBadgeHtml"));
   assert.ok(checker.includes("catch"), "网络失败要吞掉，不能把推图中断");
   assert.equal(checker.includes("diagnostic("), false, "版本查不到不是故障，别触发安全暂停");
+});
+
+// 参考 PokeCatch-Helper：查更新先取小清单 version.json（版本号 + 更新说明 + 最近几版），
+// 拿不到才退回读脚本头部的 @version；解析出来的文字只当纯文本。
+test("dist/version.json 和 package.json 同版本，带着这一版更新说明与最近记录", () => {
+  const packageJson = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const info = JSON.parse(fs.readFileSync(new URL("../dist/version.json", import.meta.url), "utf8"));
+  const distSize = fs.statSync(new URL("../dist/pokecatch-assistant.user.js", import.meta.url)).size;
+  assert.equal(info.version, packageJson.version, "version.json 必须和 package.json 同版本");
+  assert.equal(info.size, distSize, "size 要等于实际产物字节数");
+  assert.match(info.note, /\S/, "这一版要有更新说明");
+  assert.ok(Array.isArray(info.history) && info.history.length >= 2, "至少带最近两版");
+  assert.equal(info.history[0].version, packageJson.version, "第一条是最新版");
+  for (const entry of info.history) {
+    assert.match(entry.version, /^\d{6}\.\d+$/);
+    assert.match(entry.date, /^\d{4}-\d{2}-\d{2}$/);
+  }
+});
+
+test("version.json 解析：版本号严格校验、说明只当纯文本、坏记录过滤掉", () => {
+  const code = [
+    sliceFn("parseUpdateInfo", "// 失败原因说人话"),
+    sliceFn("updateProblemOf", "function updateProblemText"),
+  ].join("\n");
+  const context = {};
+  vm.runInNewContext(`${code}\nthis.parseUpdateInfo = parseUpdateInfo; this.updateProblemOf = updateProblemOf;`, context);
+  const { parseUpdateInfo, updateProblemOf } = context;
+
+  const ok = parseUpdateInfo(JSON.stringify({
+    version: "261217.1",
+    note: "<b>修好了</b>" + "x".repeat(300),
+    history: [
+      { version: "261217.1", date: "2026-12-17", note: "新版" },
+      { version: "bad", date: "x", note: "nope" },
+      null,
+      { version: "261216.5", date: "2026-12-16", note: "<script>alert(1)</script>" },
+    ],
+  }));
+  assert.equal(ok.latest, "261217.1");
+  assert.ok(ok.note.length <= 201, "说明长度封顶");
+  assert.equal(ok.note.includes("<"), false, "尖括号被去掉，不当 HTML");
+  assert.equal(ok.history.length, 2, "非法版本号被过滤");
+  assert.equal(ok.history[1].note.includes("<"), false);
+
+  assert.equal(parseUpdateInfo("not json"), null);
+  assert.equal(parseUpdateInfo(JSON.stringify({ version: "261217" })), null, "YYMMDD.N 之外的版本号不认");
+  assert.equal(parseUpdateInfo(JSON.stringify({ version: "261217.1;alert(1)" })), null);
+
+  assert.equal(updateProblemOf(new Error("HTTP 404")), "closed");
+  assert.equal(updateProblemOf(new Error("HTTP 429")), "busy");
+  assert.equal(updateProblemOf(new Error("HTTP 503")), "busy");
+  assert.equal(updateProblemOf(new Error("拿不到更新源")), "offline");
+  assert.equal(updateProblemOf(new Error("更新源超时")), "offline");
+  assert.equal(updateProblemOf(new Error("更新源里没找到版本号")), "other");
+});
+
+test("页面常开也会查更新：可见时定时查、切回标签页再查、每个版本只弹一次通知", () => {
+  const init = source.slice(source.indexOf("function init() {"), source.indexOf("window.__pokeCatchAssistant = {"));
+  assert.ok(init.includes("runtime.updateTimer = setInterval("), "要有常驻定时检查");
+  assert.ok(init.includes("document.visibilityState === \"visible\""), "只在标签页可见时查");
+  assert.ok(init.includes("checkRemoteVersion({ live: true })"), "定时检查和切回标签页都走 live 节流");
+  assert.ok(init.includes("if (settings.autoCheckUpdate !== false)"), "自动检查可以关掉");
+  assert.ok(source.includes("autoCheckUpdate: true"), "默认开启自动检查");
+  assert.ok(source.includes('UPDATE_NOTIFIED_KEY = "pca.update-notified.v1"'), "通知按版本记住");
+  assert.ok(source.includes("function announceUpdate("), "发现新版本走 announceUpdate");
+  assert.ok(source.includes("notifyUser(`发现新版本 ${latest}`"), "发现新版弹一次桌面通知");
+  assert.ok(source.includes("data-update-status") && source.includes("data-update-history"), "诊断页要有检查状态和最近版本");
+  assert.ok(source.includes('data-setting="autoCheckUpdate"'), "诊断页要有自动检查开关");
+  assert.ok(source.includes("function updateStatusHtml()") && source.includes("function updateHistoryHtml()"));
+  assert.ok(source.includes("function updateBannerText()"), "横幅要带更新说明");
 });
 
 // 用户 2026-12-08：「这个更新没看到」—— 日志里明明发现了 261208.6，面板顶部却什么都没有。
