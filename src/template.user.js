@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261216.4
+// @version      261216.5
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261216.4";
+  const VERSION = "261216.5";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -2507,7 +2507,7 @@
     }));
     const slots = Math.max(1, Math.min(Number(encounter.slots) || 1, enemies.length, allies.length));
     let rounds = 0;
-    while (enemies.some((enemy) => enemy.hp > 0) && allies.some((ally) => ally.hp > 0) && rounds < 200) {
+    while (enemies.some((enemy) => enemy.hp > 0) && allies.some((ally) => ally.hp > 0) && rounds < (Number(encounter.roundLimit) || 200)) {
       rounds += 1;
       const activeEnemies = enemies.filter((enemy) => enemy.hp > 0).slice(0, slots);
       const activeAllies = pickBattleAllies(allies, activeEnemies, slots, encounter.damageMultiplier || 1);
@@ -4669,6 +4669,164 @@
     };
   }
 
+  // ── 固定神兽：模拟判定「打不过就换下一个」──────────────────────────────
+  // 借鉴 PokeCatch-Helper 的传说宝可梦流程：先在游戏公式里把最强阵容重放一遍，
+  // 明显打不过的不再反复换队硬撞 —— 记成「打不过」跳过，换下一个收集目标；
+  // 等 PC 变强（候选前 24 只的等级/个体变了）或 6 小时后自动再试。
+  const SPECIAL_HOPELESS_DAMAGE = 0.8;
+  const SPECIAL_SKIP_MS = 6 * 60 * 60 * 1000;
+  const SPECIAL_SKIP_KEY = "pokecatch-assistant:special-skips-v1";
+  const specialForecastCache = new Map();
+
+  function specialSkipStore() {
+    try {
+      if (typeof localStorage === "undefined") return {};
+      const raw = JSON.parse(localStorage.getItem(SPECIAL_SKIP_KEY) || "{}");
+      return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveSpecialSkipStore(all) {
+    try {
+      if (typeof localStorage === "undefined" || typeof localStorage.setItem !== "function") return;
+      localStorage.setItem(SPECIAL_SKIP_KEY, JSON.stringify(all));
+    } catch { /* 存不下就只在本次页面生效 */ }
+  }
+
+  function specialRosterSig(save, region) {
+    return fixedTeamCandidates(save, region)
+      .map((mon) => ({
+        key: `${mon.id}:${mon.level}:${mon.rank || 0}:${mon.shiny ? 1 : 0}`,
+        level: Number(mon.level) || 0,
+        id: Number(mon.id) || 0,
+      }))
+      .sort((a, b) => b.level - a.level || b.id - a.id)
+      .slice(0, 24)
+      .map((entry) => entry.key)
+      .sort()
+      .join("|");
+  }
+
+  function specialSkipBlocked(save, plan, now = Date.now()) {
+    if (!plan?.special) return false;
+    const all = specialSkipStore();
+    const key = String(plan.speciesId);
+    const row = all[key];
+    if (!row) return false;
+    if (Number(row.until) <= now || (row.sig && row.sig !== specialRosterSig(save, plan.region))) {
+      delete all[key];
+      saveSpecialSkipStore(all);
+      return false;
+    }
+    return true;
+  }
+
+  function markSpecialSkipped(save, plan, reason, now = Date.now()) {
+    const all = specialSkipStore();
+    all[String(plan.speciesId)] = {
+      until: now + SPECIAL_SKIP_MS,
+      at: now,
+      reason: String(reason || ""),
+      sig: specialRosterSig(save, plan.region),
+    };
+    saveSpecialSkipStore(all);
+  }
+
+  function specialSkipSignature(save) {
+    const all = specialSkipStore();
+    return Object.keys(all)
+      .filter((id) => {
+        const special = DATA.specialZones.find((item) => item.id === Number(id));
+        return special && specialSkipBlocked(save, { special: true, speciesId: Number(id), region: special.region });
+      })
+      .map((id) => `${id}:${all[id].until}`)
+      .sort()
+      .join(",");
+  }
+
+  function skippedSpecialNames(save) {
+    return Object.keys(specialSkipStore()).flatMap((id) => {
+      const special = DATA.specialZones.find((item) => item.id === Number(id));
+      if (!special || isSpecialComplete(save, Number(id))
+        || !specialSkipBlocked(save, { special: true, speciesId: Number(id), region: special.region })) return [];
+      return [species(Number(id))?.n || `#${id}`];
+    });
+  }
+
+  // 固定神兽一场战斗的遭遇参数 —— 照游戏 LegendZones / LEGEND_ZONE 配置：
+  //   · 基础倍率 = 1 + ENEMY_HP_PER_ALLY × (6-1)，再乘 LEGEND_ZONE.HP(3) × 队伍光环；
+  //   · 敌方伤害 = ENEMY_DAMAGE.static × LEGEND_ZONE.POWER(0.5) × 光环²；
+  //   · 光环取自队伍（Lt(teamMons)）：闪光记 1，其余按 min(等级,100)/100 × 1.15^升星 取平均。
+  // 不乘这些的话，传说地点 Boss 血量会被低估约 3 倍、伤害低估一半 —— 会误以为随便能赢。
+  const SPECIAL_ZONE_HP = 3;
+  const SPECIAL_ZONE_POWER = 0.5;
+  const SPECIAL_RANK_STAT = 1.15;
+
+  function specialTeamAura(mons) {
+    if (!mons.length) return 1;
+    const value = (mon) => (mon.shiny ? 1
+      : Math.max(1, Math.min(Number(mon.level) || 1, 100) / 100 * SPECIAL_RANK_STAT ** Number(mon.rank || 0)));
+    return mons.reduce((sum, mon) => sum + value(mon), 0) / mons.length;
+  }
+
+  function specialBattleEncounter(plan, foe, allies = []) {
+    const aura = specialTeamAura(allies);
+    return {
+      kind: "static",
+      name: species(foe)?.n || "",
+      enemies: [{ id: Number(foe), level: Math.max(1, Number(plan?.level) || 100) }],
+      boss: true,
+      slots: 1,
+      roundLimit: 60,
+      damageMultiplier: (DATA.battle?.enemyDamage?.static ?? 1) * SPECIAL_ZONE_POWER * aura ** 2,
+      hpMultiplier: (1 + (DATA.battle?.enemyHpPerAlly ?? 0.7) * 5) * SPECIAL_ZONE_HP * aura,
+    };
+  }
+
+  function simulateSpecialLineup(save, plan, foe, mons) {
+    if (!mons.length) return { win: false, damage: 0 };
+    const allies = mons.map((mon) => freshBattleUnit({ ...mon }));
+    const result = simulateDeterministicBattle(allies, specialBattleEncounter(plan, foe, mons));
+    const enemy = result.detail.enemies[0];
+    const remaining = enemy ? Math.max(0, enemy.remainingHp) / Math.max(1, enemy.maxHp) : 0;
+    return { win: result.win, damage: result.win ? 1 : Math.max(0, Math.min(1, 1 - remaining)) };
+  }
+
+  // 在启发式推荐给出的前几套阵容里，用真实战斗公式各跑一遍，挑最能打的那套：
+  // 赢了就停；赢不了就挑打掉血最多的。只跑 4 套模拟（每套约 10–15ms），不拖慢 tick。
+  function bestSpecialLineup(save, plan, foe, excluded = new Set(), popular = []) {
+    if (!fixedTeamCandidates(save, plan.region).length) return null;
+    const tried = new Set(excluded);
+    const candidates = [];
+    for (let index = 0; index < 4; index += 1) {
+      const team = recommendFixedTeam(save, plan, foe, tried, popular);
+      if (!team || tried.has(team.signature) || candidates.some((row) => row.signature === team.signature)) break;
+      tried.add(team.signature);
+      candidates.push(team);
+    }
+    if (!candidates.length) return null;
+    let best = null;
+    for (const team of candidates) {
+      const sim = simulateSpecialLineup(save, plan, foe, team.mons);
+      const row = { ...team, win: sim.win, damage: sim.damage };
+      if (!best || (Number(row.win) > Number(best.win))
+        || (Number(row.win) === Number(best.win) && row.damage > best.damage + 1e-9)) best = row;
+      if (best.win) break;
+    }
+    return best;
+  }
+
+  function specialForecast(save, plan, foe = plan.speciesId) {
+    const key = `${plan.speciesId}|${foe}|${plan.level || 100}|${specialRosterSig(save, plan.region)}`;
+    if (!specialForecastCache.has(key)) {
+      if (specialForecastCache.size > 64) specialForecastCache.clear();
+      specialForecastCache.set(key, bestSpecialLineup(save, plan, foe, new Set(), []) || { win: false, damage: 0, mons: [] });
+    }
+    return specialForecastCache.get(key);
+  }
+
   async function findFixedTeamCard(mon, search, grid) {
     const selector = `#evt-pick.open #evt-pc [data-uid="${CSS.escape(String(mon.uid))}"]`;
     const get = () => document.querySelector(selector);
@@ -4886,7 +5044,10 @@
       popular = readFixedPopularity();
     }
     if (!allowed() || nativeFixedEditor()) return { interrupted: true };
-    const team = recommendFixedTeam(readSave(), plan, foe, excluded, popular);
+    const current = readSave();
+    // 换队也按真实战斗公式挑最能打的一套（启发式只用来圈定候选池），换完后把模拟伤害写进日志。
+    const team = bestSpecialLineup(current, plan, foe, excluded, popular)
+      || recommendFixedTeam(current, plan, foe, excluded, popular);
     if (!team) return { exhausted: true };
     return await configureFixedTeam(plan, team, { allowed, mayEdit }) ? { team } : { interrupted: true };
   }
@@ -4958,6 +5119,10 @@
     if (!state.counted) {
       state.losses += 1;
       state.counted = true;
+      const zone = DATA.specialZones.find((item) => item.id === state.id);
+      const name = species(state.foe)?.n || zone?.zone || `#${state.foe}`;
+      // 用户要求：战斗失败也要写进日志，别让面板只挂一个「连败 1/3」看不出发生过什么。
+      log(`${name}${zone?.zone && zone.zone !== name ? `（${zone.zone}）` : ""}：战斗失败（本阵容连败 ${state.losses}/${SPECIAL_ROTATE_AFTER}）`);
     }
   }
 
@@ -4985,6 +5150,22 @@
   async function specialCollectionTick(save, plan) {
     if (runtime.manualFixedTeam || nativeFixedEditor()) return;
     const id = plan.speciesId;
+    const name = species(id)?.n || String(id);
+    // 被判定「打不过」跳过：如果人还在地点里，先出去，再让出目标换下一个。
+    if (plan.special && specialSkipBlocked(save, plan)) {
+      clearCollectionTarget();
+      runtime.collectionQueueSignature = "";
+      if (insideNormalSpecial(save, id)) {
+        await exclusive("离开打不过的神兽地点", async () => {
+          try {
+            await switchChapter(readSave().adv.chapter);
+          } catch (error) {
+            log(`离开${plan.zone}失败：${error.message}`, "error");
+          }
+        });
+      }
+      return;
+    }
     if (runtime.target !== `special:${id}`) {
       runtime.target = `special:${id}`;
       runtime.targetPlan = plan;
@@ -5008,15 +5189,45 @@
           const latest = readSave();
           const next = runtime.specialFight = fixedFightState(plan, state.foe, latest, state.tried);
           next.counted = !fixedTeamFighting(latest, next.signature);
-          showFixedTeam(latest, plan, result.team.usesPopularity ? "已按最常选用换队" : "已按对位换队", result.team);
-          log(runtime.teamStatus);
+          showFixedTeam(latest, plan, result.team.usesPopularity ? "已按最常选用换队" : "已按模拟最优换队", result.team);
+          const pct = result.team.damage != null ? `，模拟最多约 ${Math.round(result.team.damage * 100)}% 血` : "";
+          log(`连败 ${SPECIAL_ROTATE_AFTER} 次，自动换阵容：${runtime.teamStatus}${pct}`);
         } else if (result.exhausted) {
           state.exhausted = true;
-          showFixedTeam(readSave(), plan, "无新的合格阵容，可手动换队");
+          const totalTries = Number(fresh.legTries?.[state.foe] || 0);
+          const reason = `自动阵容换遍了也打不过（累计失败 ${Math.max(SPECIAL_ROTATE_AFTER * SPECIAL_MAX_LINEUPS, totalTries)} 次）`;
+          markSpecialSkipped(fresh, plan, reason);
+          log(`${name}（${plan.zone}）：${reason}，先跳过，换下一个收集目标`);
+          clearCollectionTarget();
+          runtime.collectionQueueSignature = "";
+          runtime.teamStatus = `${name}：自动阵容打不过，已跳过`;
+          if (insideNormalSpecial(readSave(), id)) {
+            try {
+              await switchChapter(readSave().adv.chapter);
+            } catch (error) {
+              log(`离开${plan.zone}失败：${error.message}`, "error");
+            }
+          }
         }
         if (!runtime.manualFixedTeam && !nativeFixedEditor() && !runtime.paused && runtime.mode !== "idle"
           && document.querySelector("#screen-map.active")) await openScreen("adventure");
         return;
+      }
+
+      // 进去之前先算一遍：模拟最强一套阵容也只能打掉不到 80% 血 → 明显打不过，
+      // 不进去白送，直接跳过换下一个收集目标（6 小时后或 PC 变强再试）。
+      if (plan.special) {
+        const forecast = specialForecast(fresh, plan, Number(fresh.adv.zone?.foe ?? id));
+        if (forecast.mons?.length && !forecast.win && forecast.damage < SPECIAL_HOPELESS_DAMAGE) {
+          const pct = Math.round(forecast.damage * 100);
+          const reason = `自动阵容打不过（模拟最强阵容只打掉约 ${pct}% 血）`;
+          markSpecialSkipped(fresh, plan, reason);
+          log(`${name}（${plan.zone}）：${reason}，先跳过，换下一个收集目标`);
+          clearCollectionTarget();
+          runtime.collectionQueueSignature = "";
+          runtime.teamStatus = `${name}：自动阵容打不过，已跳过`;
+          return;
+        }
       }
 
       // 初次进入沿用游戏中你已经设置的专属队伍，留空时由原生游戏使用冒险队伍。
@@ -5495,7 +5706,7 @@
   function adoptEliteSelection(save, run, tried = new Set()) {
     const signature = fixedTeamSignature(save, run.plan);
     if (signature !== "[]") tried.add(signature);
-    Object.assign(run, { signature, tried, exhausted: false, tries: Number(save.adv.zone?.tries || 1) });
+    Object.assign(run, { signature, tried, exhausted: false, tries: Number(save.adv.zone?.tries || 1), notedLosses: 0 });
     runtime.attempts = 0;
     runtime.teamPlan = null;
     showFixedTeam(save, run.plan, "当前精英出阵阵容");
@@ -5548,6 +5759,10 @@
     if (!fixedTeamFighting(save, run.signature)) run.tries = tries;
     const losses = Math.max(0, tries - run.tries);
     runtime.attempts = losses;
+    if (losses > Number(run.notedLosses || 0)) {
+      run.notedLosses = losses;
+      log(`精英 ${plan.label}：战斗失败（本阵容连败 ${losses}/${SPECIAL_ROTATE_AFTER}）`);
+    }
     if (save.adv.battle || save.adv.pending || run.exhausted || losses < SPECIAL_ROTATE_AFTER) return true;
     await exclusive("精英三连败换队", async () => {
       const isActive = (current) => runtime.independentRun === run && independentInside(current, plan) && !independentComplete(current, plan);
@@ -5590,7 +5805,7 @@
     for (const id of settings.manualTargets) {
       if (isCaught(save, id) || ROAMING_LEGENDARIES.includes(id)) continue;
       const plan = specialPlansForSpecies(save, id)[0];
-      if (plan) {
+      if (plan && !specialSkipBlocked(save, plan)) {
         await specialCollectionTick(save, plan);
         return true;
       }
@@ -5601,7 +5816,8 @@
     }
 
     // 宝珠任务和由它解锁的捕获优先于普通自动神兽目标。
-    const unlockedOrbTarget = [483, 484, 487, 48701].map((id) => specialPlansForSpecies(save, id)[0]).find(Boolean);
+    const unlockedOrbTarget = [483, 484, 487, 48701].map((id) => specialPlansForSpecies(save, id)[0])
+      .find((plan) => plan && !specialSkipBlocked(save, plan));
     if (unlockedOrbTarget) {
       await specialCollectionTick(save, unlockedOrbTarget);
       return true;
@@ -5611,7 +5827,8 @@
       await orbFarmTick(save, farm);
       return true;
     }
-    const plan = specialChoiceIds().map((id) => specialPlansForSpecies(save, id)[0]).find(Boolean);
+    const plan = specialChoiceIds().map((id) => specialPlansForSpecies(save, id)[0])
+      .find((candidate) => candidate && !specialSkipBlocked(save, candidate));
     if (plan) {
       await specialCollectionTick(save, plan);
       return true;
@@ -5669,7 +5886,8 @@
   }
 
   function collectionPlansForSpecies(save, speciesId, timestamp = Number(save.lastTick) || Date.now()) {
-    return [...plansForSpecies(save, speciesId, timestamp), ...specialPlansForSpecies(save, speciesId)]
+    const specials = specialPlansForSpecies(save, speciesId).filter((plan) => !specialSkipBlocked(save, plan));
+    return [...plansForSpecies(save, speciesId, timestamp), ...specials]
       .sort((a, b) => compareCollectionPlans(save, a, b));
   }
 
@@ -5835,7 +6053,8 @@
       .map((region) => `${region}:${collectionTeamLevelForRegion(save, region).toFixed(2)}`)
       .join(",");
     return [Math.floor(now / DATA.weather.slotMs), daytimePhaseAt(now), currentSeason(), caught, settings.regionScope,
-      settings.customRegions.join(","), settings.manualTargets.join(","), roamWeather, unlocks, teamLevels, nativeCounters.join(":")].join(";");
+      settings.customRegions.join(","), settings.manualTargets.join(","), roamWeather, unlocks, teamLevels,
+      specialSkipSignature(save), nativeCounters.join(":")].join(";");
   }
 
   function refreshCollectionQueue(save, force = false) {
@@ -6256,6 +6475,7 @@
       if (transition.type === "failed") {
         runtime.attempts += transition.attempts;
         runtime.lastRoamTries[currentRoamerId] = tries;
+        log(`${species(currentRoamerId)?.n || currentRoamerId}：战斗失败（累计失败 ${tries} 次，本次连败 ${transition.attempts} 次），重开路线再试`);
         await exclusive("神兽捕获失败后重置", () => resetChapter(runtime.targetPlan));
         return;
       }
@@ -6413,6 +6633,16 @@
           return;
         }
         runtime.waitingPlan = null;
+        const skippedSpecials = skippedSpecialNames(save);
+        if (skippedSpecials.length) {
+          const skippedKey = `special:skipped:${skippedSpecials.join(",")}`;
+          if (runtime.target !== skippedKey) {
+            runtime.target = skippedKey;
+            runtime.teamStatus = `自动阵容打不过已跳过：${skippedSpecials.join("、")}`;
+            log(`暂时没有可收集的目标：${skippedSpecials.join("、")} 自动阵容打不过已跳过，等 PC 变强或 6 小时后自动重试`);
+          }
+          return;
+        }
         if (trackRoamers) {
           clearCollectionTarget();
           runtime.target = "roam:waiting";

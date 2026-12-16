@@ -49,10 +49,17 @@ function loadAssistant() {
     },
   };
   let api;
+  const store = {};
   const context = {
     window: {}, document, structuredClone, console: { log() {}, error() {} },
-    localStorage: { getItem(key) { return JSON.stringify(key === 'gachamon-save-v1' ? save : localSettings); } },
-    fixture: { actions, map, weather: 'sun' },
+    localStorage: {
+      getItem(key) {
+        if (key in store) return store[key];
+        return JSON.stringify(key === 'gachamon-save-v1' ? save : localSettings);
+      },
+      setItem(key, value) { store[key] = String(value); },
+    },
+    fixture: { actions, map, weather: 'sun', logs: [] },
   };
   const marker = '  if (document.readyState === "loading")';
   assert.ok(source.includes(marker));
@@ -60,7 +67,9 @@ function loadAssistant() {
   globalThis.p = { DATA, settings, runtime, enterSpecialZone, specialTargetStatus, specialPlansForSpecies,
     activeRoamers, normalTransitChapter, actualStoryChapter, plansForSpecies, collectTick, specialMoonAt,
     switchChapter, orbFarmPlan, fixedSelectedUids, observeFixedFight, recommendFixedTeam,
-    independentConditionPlan, roadPrerequisiteZones };
+    independentConditionPlan, roadPrerequisiteZones, specialCollectionTick, bestSpecialLineup,
+    simulateSpecialLineup, specialForecast, specialSkipBlocked, markSpecialSkipped, specialRosterSig,
+    noteFixedLoss, collectionPlansForSpecies, buildCollectionQueue };
   openScreen = async () => { fixture.map.open = false; };
   runtime.mode = 'roaming';
   pacedClick = async (element, _label, _pacing, allowed = () => true) => {
@@ -70,7 +79,7 @@ function loadAssistant() {
     return true;
   };
   waitFor = async (get, { label }) => { const value = get(); if (!value) throw Error('等待' + label + '超时'); return value; };
-  log = () => {};
+  log = (message) => { fixture.logs.push(String(message)); };
   exclusive = async (_, action) => { await action(); return true; };
   applyRecommendedTeam = async () => {};
   recommendRoamingTeam = () => ({ mons: [] });
@@ -221,7 +230,7 @@ test('all outstanding Dialga prerequisites are reported together', () => {
 });
 
 test('manual zone team remains selected and changing it resets the defeat streak', () => {
-  const { p, save } = loadAssistant();
+  const { p, save, fixture } = loadAssistant();
   const plan = { special: true, speciesId: 483, region: 'sinnoh' };
   save.mons = [{ id: 445, uid: 'garchomp' }, { id: 448, uid: 'lucario' }];
   save.eventTeams = { 'zone:483': ['lucario'] };
@@ -236,6 +245,7 @@ test('manual zone team remains selected and changing it resets the defeat streak
     p.observeFixedFight(save, plan);
   }
   assert.equal(p.runtime.specialFight.losses, 2);
+  assert.ok(fixture.logs.some((line) => /战斗失败/.test(line) && /2\/3/.test(line)), 'battle failures are written to the log');
   save.eventTeams['zone:483'] = ['garchomp'];
   assert.deepEqual(Array.from(p.fixedSelectedUids(save, plan)), ['garchomp']);
   assert.equal(p.observeFixedFight(save, plan).losses, 0);
@@ -258,4 +268,47 @@ test('a generated Rotom remains available until its node is passed, even after w
   assert.equal(p.plansForSpecies(save, 47901)[0]?.static, true);
   save.adv.node = 1;
   assert.equal(p.plansForSpecies(save, 47901).length, 0);
+});
+
+test('hopeless fixed legendary is skipped instead of fighting it again, and retried when the roster improves or after 6h', async () => {
+  const { p, save, actions, fixture } = loadAssistant();
+  const plan = { special: true, speciesId: 480, region: 'sinnoh', zone: '睿智洞窟', level: 100, chapter: 55 };
+  // 只有一只 5 级鲤鱼王：模拟最强阵容也打不动 100 级由克希
+  save.mons = [{ id: 129, uid: 'w1', reg: 'sinnoh', level: 5, rank: 0, shiny: false }];
+  await p.specialCollectionTick(save, plan);
+  assert.equal(actions.length, 0, 'does not enter the zone when the forecast is hopeless');
+  assert.equal(p.specialSkipBlocked(save, plan), true);
+  assert.equal(p.runtime.targetPlan, null);
+  assert.ok(fixture.logs.some((line) => /自动阵容打不过/.test(line) && /换下一个收集目标/.test(line)));
+  assert.equal(p.collectionPlansForSpecies(save, 480).some((entry) => entry.special), false);
+
+  // 6 小时后跳过自动过期
+  assert.equal(p.specialSkipBlocked(save, plan, Date.now() + 7 * 3600 * 1000), false);
+
+  // PC 变强（多了一只 100 级）→ 跳过立即失效，重新评估
+  await p.specialCollectionTick(save, plan);
+  assert.equal(p.specialSkipBlocked(save, plan), true);
+  save.mons.push({ id: 150, uid: 'm1', reg: 'sinnoh', level: 100, rank: 0, shiny: false });
+  assert.equal(p.specialSkipBlocked(save, plan), false);
+});
+
+test('special forecast searches lineups by simulated damage and respects tried lineups', () => {
+  const { p, save } = loadAssistant();
+  save.mons = [
+    { id: 150, uid: 'm1', reg: 'sinnoh', level: 100, rank: 0, shiny: false },
+    { id: 445, uid: 'm2', reg: 'sinnoh', level: 100, rank: 0, shiny: false },
+    { id: 483, uid: 'm3', reg: 'sinnoh', level: 100, rank: 0, shiny: false },
+    { id: 487, uid: 'm4', reg: 'sinnoh', level: 100, rank: 0, shiny: false },
+    { id: 3, uid: 'm5', reg: 'sinnoh', level: 90, rank: 0, shiny: false },
+    { id: 6, uid: 'm6', reg: 'sinnoh', level: 90, rank: 0, shiny: false },
+    { id: 9, uid: 'm7', reg: 'sinnoh', level: 90, rank: 0, shiny: false },
+  ];
+  const plan = { special: true, speciesId: 480, region: 'sinnoh', level: 100 };
+  const first = p.bestSpecialLineup(save, plan, 480, new Set(), []);
+  assert.ok(first && first.mons.length > 0);
+  assert.ok(first.damage >= 0 && first.damage <= 1);
+  assert.equal(typeof first.signature, 'string');
+  const second = p.bestSpecialLineup(save, plan, 480, new Set([first.signature]), []);
+  assert.ok(second, 'another lineup is found when the first one was already tried');
+  assert.notEqual(second.signature, first.signature);
 });

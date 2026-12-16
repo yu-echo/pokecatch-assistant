@@ -1,5 +1,33 @@
 # Changelog
 
+## 261216.5 — 2026-12-16
+
+### 固定神兽：自动阵容打不过就跳过，换下一个收集目标
+
+借鉴 PokeCatch-Helper 的传说流程（用游戏自己的战斗代码先算胜率，低于 5% 的目标直接 `dropped`，本轮不再碰）。
+之前这边是「连败 3 次 → 换一套启发式阵容 → 4 套换遍 → 卡在原地」，所以 5–8 级的队被送进 100 级由克希（#480）的地点后会永远卡住。
+现在：
+
+- **进地点前先模拟**：`specialForecast` 按游戏公式（`LEGEND_ZONE.HP 3`、`POWER 0.5`、队伍光环 `Lt(teamMons)` 的 `1.15^rank`、`ENEMY_HP_PER_ALLY`）把最佳阵容重放一遍；
+  赢不了且最强阵容打不掉 **80%** 血（`SPECIAL_HOPELESS_DAMAGE`）→ 判定打不过，写日志「自动阵容打不过（模拟最强阵容只打掉约 X% 血），先跳过，换下一个收集目标」，直接不进去。
+- **连败 3 次换队时也按模拟选**：`bestSpecialLineup` 在 `recommendFixedTeam` 给出的前 4 套未试阵容里各跑一次真实战斗公式，赢优先、否则选打掉血最多的；日志写「模拟最多约 X% 血」。
+- **4 套阵容换遍仍不过** → `markSpecialSkipped` 记下原因（累计失败次数），若还在地点内立刻 `switchChapter` 离开，清掉目标让 `collectTick` 选下一个；
+  不再只显示「无新的合格阵容，可手动换队」然后每拍空转。
+- **跳过的有效期**：6 小时（`SPECIAL_SKIP_MS`）或电脑前 24 只候选（等级/星级/闪光）变了即失效，自动重试；全部固定目标都被跳过且没别的可做时，
+  日志写「暂时没有可收集的目标：… 自动阵容打不过已跳过，等 PC 变强或 6 小时后自动重试」，不误报「图鉴收集完成」。
+- `collectionPlansForSpecies`、`collectionQueueSignature`、`legendaryCollectionTick` 的手动/彩色宝珠/选择目标都会过滤掉被跳过的固定神兽，队列签名改变时立即重排。
+
+### 战斗失败也写日志
+
+- 固定神兽：`noteFixedLoss` 每次新败都写「由克希（睿智洞窟）：战斗失败（本阵容连败 N/3）」。
+- 精英：`continueIndependentCondition` 记「精英 …：战斗失败（本阵容连败 N/3）」，换队后 `notedLosses` 归零重新数。
+- 徘徊神兽：`collectTick` 的 `failed` 分支写「…：战斗失败（累计失败 X 次，本次连败 Y 次），重开路线再试」。
+
+### 其它
+
+- `simulateDeterministicBattle` 支持 `encounter.roundLimit`（固定神兽按游戏 60 回合上限），不再一直磨到 200 回合。
+- 删掉未使用的 `SPECIAL_SIM_POOL` 常量。
+
 ## 261216.4 — 2026-12-16
 
 ### 修：「超级进化」页签一大片空白
