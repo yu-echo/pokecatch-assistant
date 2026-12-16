@@ -204,7 +204,7 @@ test("casino data is complete", () => {
   assert.equal(casino.twoKoki, 1);
   assert.ok(casino.houses.length >= 5);
   assert.equal(casino.pusher.coin, 10);
-  assert.equal(casino.pusher.sky.every, 100);
+  assert.equal(casino.pusher.sky.every, 50);
   assert.equal(casino.pusher.sky.megaSlot, 2);
   // 每条 reel 上的符号都必须在符号表里
   const known = new Set(Object.keys(casino.symbols));

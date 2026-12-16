@@ -518,7 +518,7 @@ if (casinoReels.some((row) => row.length !== casinoReels[0].length)) throw new E
 //   `draw(taste, rand)`：神秘糖果重抽口味 —— 随机源是 `zo("taste", uid:td, n)`，
 //                        `td` 是已喂次数，所以**下一次抽到什么可以精确复算**
 const tastesConfig = evaluateLiteral(extractLiteral("TASTES:{", "{", "}"));
-const tasteOrder = evaluateLiteral(extractLiteralFromPattern(/r=\["atk","def","spa","spd","spe"\],/, "[", "]"));
+const tasteOrder = evaluateLiteral(extractLiteralFromPattern(/=\["atk","def","spa","spd","spe"\],/, "[", "]"));
 const tasteNatures = evaluateLiteral(extractLiteralFromPattern(/=\{atk:\{def:"Solo"/, "{", "}"));
 const tasteShopPrice = Number(bundle.match(/"taste-"\+t,price:(\d+)/)?.[1]);
 const tasteShopRegion = bundle.match(/"taste-"\+t,price:\d+,region:"([a-z]+)"/)?.[1];

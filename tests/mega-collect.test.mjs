@@ -19,6 +19,11 @@ function slice(startMarker, endMarker) {
 // 预测 / 检测的只读块 + 「收集超级石」自动模式块，一起装进沙盒跑纯逻辑。
 const MEGA = slice("  // ── 超级进化（只读）", "  // ── 攻略阵容");
 const COLLECT = slice("  const MEGA_COLLECT_LABELS = {", "  function berryUseCandidates(");
+// 野外超级石要按「路线此刻刷不刷它的家族」算占比 —— 原样带上真实栖息地权重函数，
+// 别在测试里另写一份近似实现（尤其季节排除那段很容易走样）。
+const HABITAT = slice("  function habitatForRoute(route) {", "  function daytimePhaseAt(");
+const SEASON_KEYS = slice("  const SEASON_KEYS = [", "  function currentSeason()");
+const WEIGHTS = slice("  function habitatWeights(", "  // 这一章刚刚「点进不去」");
 
 const dataMarker = "const DATA = ";
 const dataStart = dist.indexOf(dataMarker) + dataMarker.length;
@@ -66,6 +71,9 @@ function loadCollect(save, defaults = {}) {
     const exclusive = async (label, fn) => fn();
     const switchChapter = async (ch, options) => { CTL.switches.push({ ch, options: options || null }); };
     const configurePreset = async (slot, uids) => { CTL.presets.push({ slot, uids }); };
+    ${SEASON_KEYS}
+    ${HABITAT}
+    ${WEIGHTS}
     ${MEGA}
     ${COLLECT}
     return {
@@ -154,8 +162,8 @@ test("wild drops: needs the right daytime/weather, otherwise reports 'weather'",
   assert.ok(ok.place, "the route step name is reported");
 });
 
-test("wild drops without a location need no weather and prefer the current chapter", () => {
-  const save = baseSave({ adv: { unlocked: 5, badges: ["kalos-champion"], chapter: 2, nodes: [] } });
+test("wild drops without a location need no weather but must actually spawn in the route", () => {
+  const save = baseSave({ adv: { unlocked: 101, badges: ["kalos-champion"], chapter: 2, nodes: [] } });
   const { api } = loadCollect(save, { phase: "day", weather: "clear" });
   // 找一个没有 at 也没有 when 的 drop 来源
   const gem = GEMS.find((g) => g.sources.some((s) => s.kind === "drop" && (!s.at || !s.at.length) && !s.when));
@@ -164,8 +172,30 @@ test("wild drops without a location need no weather and prefer the current chapt
   const action = api.megaCollectAction(save, item, Date.now());
   assert.equal(action.ok, true);
   assert.equal(action.kind, "wild");
-  assert.equal(action.chapter, 2, "current chapter preferred when it has wild routes");
+  assert.ok(action.share > 0, "the chosen route actually spawns the family");
+  assert.ok(action.wild >= 1);
+  assert.ok(action.stepCost >= 1);
   assert.ok(action.sourcePlace);
+
+  // 章节还没打到它家族的栖息地 → 明确报 species（不是空等天气）
+  const early = baseSave({ adv: { unlocked: 5, badges: ["kalos-champion"], chapter: 2, nodes: [] } });
+  const blocked = api.megaCollectAction(early, item, Date.now());
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, "species");
+});
+
+test("wild effort discounts rare-family routes: 火焰鸡石夜里在 102-103 只占 4%，排不到最前", () => {
+  const save = baseSave();
+  const { api } = loadCollect(save, { phase: "night", weather: "clear" });
+  const item = api.megaDropPredictions(save).find((row) => row.key === "blazikenite" && row.kind === "wild");
+  const action = api.megaCollectAction(save, item, Date.now());
+  assert.equal(action.ok, true);
+  assert.ok(action.share > 0 && action.share < 0.1, `share=${action.share}`);
+  const plan = api.megaCollectPlan(save, Date.now());
+  const own = plan.actionable.find((entry) => entry.item.key === "blazikenite");
+  assert.ok(own && own.effort > 1000);
+  assert.notEqual(plan.actionable[0].item.key, "blazikenite");
+  assert.ok(plan.actionable[0].effort < own.effort);
 });
 
 test("unreached chapters read as 'locked'", () => {
@@ -277,7 +307,7 @@ test("a weather-gated fixed spot reports 'weather' until the weather matches", (
   assert.equal(ok.kind, "spot");
 });
 
-test("plan sorts pending first then by distance, and blocked notes name the reasons", () => {
+test("plan sorts pending first then by effort, and blocked notes name the reasons", () => {
   const save = baseSave();
   const { api } = loadCollect(save, { phase: "night", weather: "rain" });
   const plan = api.megaCollectPlan(save, Date.now());
@@ -290,7 +320,9 @@ test("plan sorts pending first then by distance, and blocked notes name the reas
     const b = plan.actionable[i];
     const pa = a.item.status === "pending" ? 0 : 1;
     const pb = b.item.status === "pending" ? 0 : 1;
-    assert.ok(pa < pb || (pa === pb && (a.item.left ?? 1e9) <= (b.item.left ?? 1e9)), "sorted by pending then left");
+    const close = Math.abs(a.effort - b.effort) <= 1e-9;
+    assert.ok(pa < pb || (pa === pb && (a.effort < b.effort - 1e-9
+      || (close && (a.item.left ?? 1e9) <= (b.item.left ?? 1e9)))), "sorted by pending then effort");
   }
   const note = api.megaCollectBlockedNote(plan.blocked);
   assert.ok(note.length > 0);
@@ -429,6 +461,10 @@ test("tick: while the only target is cooling down it heads to that chapter and r
   save.adv.chapter = 4;
   save.adv.nodes = [{ type: "wild" }, { type: "item" }, { type: "trainer" }, { type: "gym" }, { type: "heal" }];
   save.adv.node = 4;
+  save.adv.zone = { id: 77 };
+  await api.megaCollectTick(save);
+  assert.equal(ctl.switches.length, 0, "adv.zone inside the cooling chapter is not a reason to replay it");
+  delete save.adv.zone;
   await api.megaCollectTick(save);
   assert.equal(ctl.switches.length, 1);
   assert.deepEqual(ctl.switches[0].options, { restart: true, settle: false });
@@ -450,6 +486,12 @@ test("tick: a wild target in its chapter waits while playable and replays the ch
   assert.equal(ctl.runtime.targetPlan.kind, "wild");
   assert.equal(ctl.runtime.targetPlan.chapter, 0);
   assert.equal(ctl.switches.length, 0, "already in the chapter with nodes left: just keep playing");
+
+  // 本章里游戏自己开打（adv.zone 非空）不能当成“不在本章”去重进 —— 重进会把节点冲回开头
+  save.adv.zone = { id: 99 };
+  await api.megaCollectTick(save);
+  assert.equal(ctl.switches.length, 0, "adv.zone inside the chapter is in-progress play, not an away state");
+  delete save.adv.zone;
 
   save.adv.node = 3;
   await api.megaCollectTick(save);

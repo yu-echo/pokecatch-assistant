@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261216.3
+// @version      261216.4
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261216.3";
+  const VERSION = "261216.4";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -55,7 +55,12 @@
   //   · 玩法侧改动（v0.6.24~.249）：卡洛斯联盟后糖果工厂每天可跑 2 趟、宝可方块每天 2 次攻击；
   //     糖果取消每日 Super Bonbon 上限（SB_DAY=1e9）；零点后当日计划由云端下发，加载中状态是 "day"。
   // 旧包留在列表里，免得 CDN 还发着旧文件时被误判成「未验证」。
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313", "95e43dca13"]);
+  // 2026-12-16 晚：线上又换包（784c82c0ab → 242da9ca97）。数据几乎照旧，逐字段仅 3 处：
+  //   · 章节 67（七宝市 Maillard）第 5 步的等级带 [20,21] → [18,20]；
+  //   · 推币机天空币间隔 every 100 → 50，bins 权重 30/66/80/66/30 → 24/80/64/80/24；
+  //   · lang 包 0 条差异；species / chapters / mega / specialZones / habitats / battle 全部相同。
+  // 旧包留在列表里，免得 CDN 还发着旧文件时被误判成「未验证」。
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "784c82c0ab", "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313", "95e43dca13"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
@@ -6509,6 +6514,7 @@
   const MEGA_COLLECT_LABELS = {
     kalos: "卡洛斯联盟还没通关",
     weather: "天气/昼夜没对上",
+    species: "路线此刻不刷它的家族",
     slot: "首领战窗口没开",
     cool: "定点冷却中（还要打几场）",
     locked: "章节还没打到",
@@ -6527,6 +6533,37 @@
     const text = String(at ?? "");
     const cut = text.indexOf(":");
     return cut > 0 ? { region: text.slice(0, cut), place: text.slice(cut + 1) } : { region: null, place: text };
+  }
+
+  // 这条路线此刻在野外能撞到目标家族的比例（0 = 一只都不出）。
+  // 游戏 `Mega.drop(v.id, co.name, region, wa(co))` 只认「击败的个体在 fam 里」且地点与
+  // weather 集合匹配；所以只确认「有这条路」不够 —— 路线不刷这个家族就永远刷不出来。
+  function megaWildFamilyShare(route, phase, weather, family) {
+    const fam = new Set((family || []).map(Number));
+    if (!fam.size) return 0;
+    const weights = routeWeights(route, phase, weather, currentSeason());
+    let total = 0;
+    let hit = 0;
+    for (const [id, raw] of Object.entries(weights || {})) {
+      const weight = Number(raw) || 0;
+      if (!(weight > 0)) continue;
+      total += weight;
+      const rawId = Number(String(id).split("-")[0]);
+      const base = Number.isFinite(rawId) ? megaMonBaseId({ id: rawId }) : NaN;
+      if (fam.has(rawId) || fam.has(base)) hit += weight;
+    }
+    return total > 0 ? hit / total : 0;
+  }
+
+  // 走到这一步要经过多少节点（粗略：每场战斗/事件算 1 个节点）。用来比较「哪条路线最划算」
+  // 和告诉用户一轮本章大概要多久 —— 不是精确值。
+  function megaStepCost(chapterItem, stepIndex) {
+    let cost = 0;
+    for (const step of chapterItem.steps || []) {
+      if (Number(step.stepIndex) > Number(stepIndex)) break;
+      cost += Math.max(1, step.kind === "route" ? Number(step.wild || 0) + Number(step.trainers || 0) : 1);
+    }
+    return Math.max(1, cost);
   }
 
   // 这一章某一步此刻的「天气集合」——照游戏 `ma(node)`：昼夜（晨算白天）+ 当前天气 + 季节。
@@ -6571,32 +6608,50 @@
     if (item.kind === "wild") {
       const ats = source.at && source.at.length ? source.at : [null];
       let sawChapter = false;
+      let sawWeather = false;
+      let best = null;
       for (const at of ats) {
-        if (!at) {
-          // 没限定地图：任意一章有野生节点的都算（当前章优先）。
-          const candidates = (DATA.chapters || []).filter((c) => c.index <= unlocked
-            && (c.steps || []).some((s) => s.kind === "route" && Number(s.wild || 0) > 0));
-          if (candidates.length) sawChapter = true;
-          const ordered = candidates.slice().sort((a, b) => Number(b.index === Number(save.adv.chapter)) - Number(a.index === Number(save.adv.chapter)));
-          for (const c of ordered) {
-            const step = (c.steps || []).find((s) => s.kind === "route" && Number(s.wild || 0) > 0) || null;
-            if (!source.when || megaStepWeatherSet(save, c, step, now).has(source.when)) {
-              return { ok: true, kind: "wild", source, chapter: c.index, chapterName: c.name, place: step?.name || c.name, sourcePlace: step?.sourceName || "" };
-            }
-          }
-          continue;
-        }
-        const parsed = megaAtOf(at);
-        const chapters = megaCollectChapters(at, save, true);
+        const parsed = at ? megaAtOf(at) : { region: null, place: null };
+        const chapters = (DATA.chapters || []).filter((c) => c.index <= unlocked
+          && (!parsed.region || c.region === parsed.region)
+          && (c.steps || []).some((s) => s.kind === "route" && Number(s.wild || 0) > 0
+            && (!parsed.place || s.sourceName === parsed.place)));
         if (chapters.length) sawChapter = true;
         for (const c of chapters) {
-          const step = megaCollectStep(c, parsed.place, true);
-          if (!step) continue;
-          if (source.when && !megaStepWeatherSet(save, c, step, now).has(source.when)) continue;
-          return { ok: true, kind: "wild", source, chapter: c.index, chapterName: c.name, place: step.name, sourcePlace: parsed.place };
+          const rawPhase = currentDaytimePhase(save, c.index);
+          const spawnPhase = rawPhase === "night" ? "night" : "day";
+          const routes = (c.routes || []).filter((route) => route.kind === "route" && Number(route.wild || 0) > 0
+            && (!parsed.place || route.sourceName === parsed.place));
+          for (const route of routes) {
+            const step = (c.steps || []).find((s) => s.sourceName === route.sourceName) || null;
+            if (source.when && !megaStepWeatherSet(save, c, step, now).has(source.when)) continue;
+            sawWeather = true;
+            const weather = currentWeatherForRoute(save, c, route, now, rawPhase);
+            const share = megaWildFamilyShare(route, spawnPhase, weather, source.family);
+            if (!(share > 0)) continue;
+            const wild = Math.max(1, Number(route.wild || 0));
+            const stepCost = megaStepCost(c, step ? step.stepIndex : route.stepIndex);
+            const speed = (share * wild) / stepCost;
+            const preferCurrent = Number(c.index) === Number(save?.adv?.chapter);
+            const better = !best || speed > best.speed + 1e-9
+              || (Math.abs(speed - best.speed) <= 1e-9 && preferCurrent && !best.preferCurrent);
+            if (better) {
+              best = {
+                speed, preferCurrent, share, wild, stepCost,
+                chapter: c.index, chapterName: c.name,
+                place: step?.name || route.name, sourcePlace: route.sourceName,
+              };
+            }
+          }
         }
       }
-      return { ok: false, reason: sawChapter ? "weather" : "locked" };
+      if (best) {
+        return {
+          ok: true, kind: "wild", source, chapter: best.chapter, chapterName: best.chapterName,
+          place: best.place, sourcePlace: best.sourcePlace, wild: best.wild, share: best.share, stepCost: best.stepCost,
+        };
+      }
+      return { ok: false, reason: sawWeather ? "species" : (sawChapter ? "weather" : "locked") };
     }
 
     if (item.kind === "chapter") {
@@ -6613,7 +6668,10 @@
         const weather = route ? currentWeatherForRoute(save, c, route, now, daytimePhaseAt(now)) : null;
         if (weather !== source.when) return { ok: false, reason: "weather" };
       }
-      return { ok: true, kind: "chapter", source, chapter: c.index, chapterName: c.name, place: step?.name || c.name, sourcePlace: step?.sourceName || "" };
+      return {
+        ok: true, kind: "chapter", source, chapter: c.index, chapterName: c.name, place: step?.name || c.name, sourcePlace: step?.sourceName || "",
+        stepCost: megaStepCost(c, step ? step.stepIndex : (c.steps || []).length - 1),
+      };
     }
 
     if (item.kind === "spot") {
@@ -6621,7 +6679,10 @@
       const c = megaCollectChapters(source.at, save, false)[0] || null;
       if (!c) return { ok: false, reason: "locked" };
       const step = megaCollectStep(c, parsed.place, false);
-      const base = { kind: "spot", source, chapter: c.index, chapterName: c.name, place: step?.name || parsed.place, sourcePlace: parsed.place };
+      const base = {
+        kind: "spot", source, chapter: c.index, chapterName: c.name, place: step?.name || parsed.place, sourcePlace: parsed.place,
+        stepCost: megaStepCost(c, step ? step.stepIndex : (c.steps || []).length - 1),
+      };
       // 已在游戏里掷出（等领取）：直接过去把节点走完。
       if (item.status === "pending") return { ok: true, ...base, pending: true };
       if (Number(item.cool) > 0) return { ok: false, reason: "cool", ...base };
@@ -6635,15 +6696,37 @@
     return { ok: false, reason: "other" };
   }
 
+  // 还要打多少个节点（估算）才能撞到下一个可动手的目标。
+  // 只按 left 排序会拿苹果比橘子：定点一次判定要冷却 15 场战斗、野外一条路线要撞到
+  // 指定家族才算一次，直接比剩余次数会挑到「看起来只剩 10 次、其实要刷两小时」的石头。
+  function megaCollectEffort(entry) {
+    const { item, action } = entry;
+    if (!action?.ok) return Number.POSITIVE_INFINITY;
+    const left = Math.max(1, Number(item.left) || 1);
+    const cost = Math.max(1, Number(action.stepCost) || 10);
+    if (action.kind === "wild") {
+      const perRun = Math.max(1e-6, (Number(action.share) || 0) * Math.max(1, Number(action.wild) || 1));
+      return (left / perRun) * cost;
+    }
+    if (action.kind === "spot") {
+      const gap = Number(action.source?.gap ?? DATA.mega?.spotGap ?? 15);
+      return left * Math.max(cost, gap);
+    }
+    if (action.kind === "chapter") return left * cost;
+    return left;
+  }
+
   function megaCollectPlan(save, now = Date.now()) {
     const entries = [];
     for (const item of megaDropPredictions(save)) {
       if (item.status === "done") continue;
       entries.push({ item, action: megaCollectAction(save, item, now) });
     }
+    for (const entry of entries) entry.effort = megaCollectEffort(entry);
     const pendingRank = (entry) => (entry.item.status === "pending" ? 0 : 1);
     const actionable = entries.filter((entry) => entry.action.ok)
       .sort((a, b) => pendingRank(a) - pendingRank(b)
+        || a.effort - b.effort
         || (a.item.left ?? 1e9) - (b.item.left ?? 1e9)
         || String(a.item.name).localeCompare(String(b.item.name), "zh"));
     return { entries, actionable, blocked: entries.filter((entry) => !entry.action.ok) };
@@ -6702,10 +6785,14 @@
         const c = cooling.action;
         runtime.megaWaitNote = `cool:${c.place}`;
         runtime.targetPlan = { mega: true, key: cooling.item.key, name: cooling.item.name, kind: "spot", chapter: c.chapter, chapterName: c.chapterName, place: c.place };
-        if (Number(adv.chapter) !== c.chapter || adv.zone || adv.event || adv.league || adv.tower) {
+        // `adv.zone` 是本章里游戏自己正在打的关卡（道馆/首领/定点战斗）——人已经在本章，
+        // 这时切章会把这一章的进度冲回开头（真机 2026-12-16：原石徽章每 ~2 分钟「已进入」一次、节点却一直在 4 之前）。
+        // 只有真的不在本章（或停在了活动/联盟/对战塔）才切章；章节里开打就留给游戏自己走完。
+        if (Number(adv.chapter) !== c.chapter || adv.event || adv.league || adv.tower) {
           await exclusive("前往定点冷却章节", () => switchChapter(c.chapter));
           return;
         }
+        if (adv.zone) return;
         if (megaChapterExhausted(save)) {
           await exclusive("重玩超级石章节", () => switchChapter(c.chapter, { restart: true, settle: false }));
         }
@@ -6750,8 +6837,11 @@
       return;
     }
 
-    // 不在目标章节（或在特殊页里）→ 先进目标章节；进章会重建节点表，定点判定也跟着触发。
-    if (Number(adv.chapter) !== action.chapter || adv.zone || adv.event || adv.league || adv.tower) {
+    // 不在目标章节（或停在了活动/联盟/对战塔）→ 先进目标章节；进章会重建节点表，定点判定也跟着触发。
+    // 注意**不能**把 `adv.zone` 当成"不在本章"：道馆/首领/定点战斗时它就是非空的，
+    // 那时再点地图重进同一章会把节点进度冲回起点 —— 每 ~2 分钟「已进入：原石徽章」循环，
+    // 永远走不到 102-103 号道路的野生节点（2026-12-16 真机）。
+    if (Number(adv.chapter) !== action.chapter || adv.event || adv.league || adv.tower) {
       await exclusive("前往超级石章节", async () => {
         try {
           await switchChapter(action.chapter);
@@ -6762,6 +6852,8 @@
       });
       return;
     }
+    // 本章里游戏自己正在打关卡（`adv.zone`）→ 让它打完，别抢着重开。
+    if (adv.zone) return;
 
     // 定点：人在本章但这一轮还没掷过（比如刚换完队伍）—— 重开一次把判定打出去；
     // 同一个存档状态只打一次，冷却要等战斗数涨上来。
@@ -11262,7 +11354,6 @@
         <div class="pca-row pca-controls"><button class="pca-btn" data-act="dup-on">${t("enableDuplicateKeeps")}</button><button class="pca-btn" data-act="dup-off">${t("disableDuplicateKeeps")}</button><button class="pca-btn danger" data-act="dup-cancel">${t("cancelDuplicateKeeps")}</button></div>
         <div id="pca-duplicate-keep-status" class="pca-note">${t("duplicateKeepIdle")}</div><div class="pca-note">${t("duplicateKeepNote")}</div>
         </div>
-      </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "collect" ? "active" : ""}" role="tabpanel" data-tabpanel="collect">
           <div class="pca-card"><h4>${t("dexProgress")}</h4>
