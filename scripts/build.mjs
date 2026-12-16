@@ -451,6 +451,11 @@ const megaNurseEggs = Number(megaNurseCfg?.[6]);
 const megaSpotCfg = matchNear('{gem:"gengarite",at:"kanto:Tour Pokémon"', /const [A-Za-z_$][\w$]*=([.\d]+),[A-Za-z_$][\w$]*=(\d+),/);
 const megaSpotRate = Number(megaSpotCfg?.[1]);
 const megaSpotGap = Number(megaSpotCfg?.[2]);
+// 定点「越掷越香」：`const N=.01,d=15,ie={FROM:30,STEP:.005}` —— 第 we+1 次起
+// 每次判定概率 +STEP（`Mt = min(1, N + max(0, we+1-FROM)*STEP)`），掉落成功后 qd 归零。
+const megaSpotFresh = matchNear('{gem:"gengarite",at:"kanto:Tour Pokémon"', /=\{[^{}]*FROM:(\d+),STEP:([.\d]+)[^{}]*\}/);
+// 章节 mega 首领战的小时轮换：`WEATHER:{SLOT_MS:36e5,…}`，轮换判定用 `WEATHER.chance("mraid:"+key, slot)`。
+const weatherSlotCfg = bundle.match(/WEATHER:\{SLOT_MS:([\deE.+]+)/);
 // 首次异色概率：`xe=.1,I=[{gem:"venusaurite"`（新）或 `C=.1,O=[{gem:"venusaurite"`（旧）
 const megaShinyFirst = Number(matchNear('{gem:"venusaurite",fam:[1,2,3]', /([A-Za-z_$][\w$]*)=([.\d]+),[A-Za-z_$][\w$]*=\[\{gem:"venusaurite",fam:\[1,2,3\]/)?.[2]);
 if (!megaLabDefault.length || !megaLabStarter4.length || !megaLabStarter7.length) {
@@ -459,6 +464,12 @@ if (!megaLabDefault.length || !megaLabStarter4.length || !megaLabStarter7.length
 for (const [label, value] of [
   ["NURSE", megaNurse], ["NURSE_EGGS", megaNurseEggs], ["kangaskhan", megaKangaskhan],
   ["SHINY_FIRST", megaShinyFirst], ["SPOT_RATE", megaSpotRate], ["SPOT_GAP", megaSpotGap],
+  ["SPOT_FRESH_FROM", Number(megaSpotFresh?.[1])], ["SPOT_FRESH_STEP", Number(megaSpotFresh?.[2])],
+  ["WEATHER_SLOT_MS", Number(weatherSlotCfg?.[1])],
+  ["CHAPTER_EVENT", Number(megaChapterConfig?.EVENT)], ["CHAPTER_GEM", Number(megaChapterConfig?.GEM)],
+  ["CHAPTER_SHINY", Number(megaChapterConfig?.SHINY)],
+  ["CHAPTER_PITY_FROM", Number(megaChapterConfig?.PITY?.FROM)], ["CHAPTER_PITY_STEP", Number(megaChapterConfig?.PITY?.STEP)],
+  ["CHAPTER_PITY_SHINY_FROM", Number(megaChapterConfig?.PITY?.SHINY_FROM)], ["CHAPTER_PITY_SHINY_STEP", Number(megaChapterConfig?.PITY?.SHINY_STEP)],
 ]) {
   if (!Number.isFinite(value)) throw new Error(`mega constant not found: ${label}`);
 }
@@ -744,6 +755,8 @@ const megaSources = megaGems.map((gem) => {
       at: chapter.at,
       ...(chapter.when ? { when: chapter.when } : {}),
       rate: chapter.gem ?? megaChapterConfig.GEM,
+      // 条目自带 `gem`（路卡利欧 = 1）时游戏直接用它、不走保底递增
+      ...(chapter.gem != null ? { fixedRate: true } : {}),
       ...(chapter.trainer ? { trainer: chapter.trainer } : {}),
       ...(chapter.shiny ? { shiny: true } : {}),
     });
@@ -1117,6 +1130,22 @@ const gameData = {
     shinyFirst: megaShinyFirst,
     // 蛋白石：地下第 5 档宝石（key 形如 "{type}:4"），只给 supreme mega 升星用
     opalTier: 4,
+    // 掉落预测用（与游戏包同一份常量）：定点判定 / 章节 mega 首领战 / 小时轮换
+    spotRate: megaSpotRate,
+    spotGap: megaSpotGap,
+    spotFresh: { from: Number(megaSpotFresh?.[1]), step: Number(megaSpotFresh?.[2]) },
+    chapter: {
+      gem: Number(megaChapterConfig?.GEM),
+      shiny: Number(megaChapterConfig?.SHINY),
+      event: Number(megaChapterConfig?.EVENT),
+      pity: {
+        from: Number(megaChapterConfig?.PITY?.FROM),
+        step: Number(megaChapterConfig?.PITY?.STEP),
+        shinyFrom: Number(megaChapterConfig?.PITY?.SHINY_FROM),
+        shinyStep: Number(megaChapterConfig?.PITY?.SHINY_STEP),
+      },
+    },
+    weatherSlotMs: Number(weatherSlotCfg?.[1]),
   },
   rank: {
     max: Number(undergroundStats[1]),

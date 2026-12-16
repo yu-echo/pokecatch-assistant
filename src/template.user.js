@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261216.1
+// @version      261216.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261216.1";
+  const VERSION = "261216.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -202,6 +202,7 @@
       autoPensionNote: "靛莓果只在「不吃果是普通、吃一颗就变闪」的那一颗上喂，每颗库存都花在能翻盘的位置。",
       autoSkipBusy: "推图 / 收集任务在跑，先让路",
       autoSkipBattle: "战斗进行中，等这一场打完",
+      autoWaitUi: "等待游戏界面加载完（导航和主屏挂好后再静置 8 秒）",
       autoSkipPension: "没有要孵的蛋，也不用喂果",
       pensionWaiting: "最快一颗还要 {n} 分钟到点",
       autoSkipUnderground: "今天次数用完了，或槽位都在跑",
@@ -300,6 +301,32 @@
       megaNoOpal: "一颗蛋白石都没有。",
       megaLegendTitle: "没有石头的 mega",
       megaLegendNote: "这几只是 mega 形态，但游戏里没有对应石头 —— 别去白找。",
+      megaDropTitle: "超级石掉落预测（只读）",
+      megaDropNote: "按游戏自己的固定随机序列往后推：野外看 mega.n、章节首领战看 mega.r、定点看 mega.q、至尊晶洞看 under.opened[4]。天气 / 地点 / 队伍条件不参与推算，以游戏内为准；只列计数来源里还没集齐的石头。",
+      megaDropEmpty: "没有可推算的石头（计数来源的石头都集齐了，或只剩非计数来源）。",
+      megaDropLeft: "还需约 {n} {unit}",
+      megaDropShinyLeft: "异色还需约 {n} {unit}",
+      megaDropNextNormal: "下一颗：普通",
+      megaDropNextShiny: "下一颗：异色",
+      megaDropOther: "同池先出 {name}（约 {n} {unit}）",
+      megaDropFar: "6000 次内推不出",
+      megaDropPendingWait: "地点上有一颗等着，去捡",
+      megaDropPendingSpot: "已触发，等结算",
+      megaDropCool: "冷却中，还差 {n} 场战斗",
+      megaDropKindWild: "野外掉落",
+      megaDropKindChapter: "章节首领战",
+      megaDropKindSpot: "定点判定",
+      megaDropKindGeode: "至尊晶洞",
+      megaRaidTitle: "超级石首领战 · 轮换时段（只读）",
+      megaRaidNote: "按游戏自己的小时轮换规则（mraid:+key、WEATHER.chance）推算：还要章节已解锁、天气对得上、队伍条件满足才会真刷，以游戏内为准。异色石已到手的场次已隐藏。",
+      megaRaidNow: "现在开放",
+      megaRaidUpcoming: "1 小时内开放",
+      megaRaidUntil: "至 {time} · 剩 {left}",
+      megaRaidStarts: "{time} 开始 · {left}后",
+      megaRaidWeather: "需要 {when}",
+      megaRaidToday: "今日全部时段（{n}）",
+      megaRaidEmpty: "今天按轮换规则没有开放的场次。",
+      megaRaidHidden: "已隐藏 {n} 个异色石已到手的场次。",
       // 升星宝石缺口（只读）
       rankTitle: "升星 · 宝石缺口",
       rankNote: "只读：助手不替你升星、不动宝石。升到第 N 星要 N 颗，升满 ★5 共 15 颗；同属性 3 换 1 往上一档，最多合到稀有（传说宝石合不出来）。低阶宝石只折「低阶目标用剩的」。",
@@ -467,6 +494,7 @@
       autoPensionNote: "A Belue Berry is only fed when it turns a normal egg shiny, so each one is spent where it changes the outcome.",
       autoSkipBusy: "Story / collect task is running, staying out of the way",
       autoSkipBattle: "Battle in progress, waiting for it to end",
+      autoWaitUi: "Waiting for the game UI to finish loading (then an 8 s settle)",
       autoSkipPension: "No egg ready and no berry worth feeding",
       pensionWaiting: "next egg ready in {n} min",
       autoSkipUnderground: "No runs left today, or every bay is busy",
@@ -563,6 +591,32 @@
       megaNoOpal: "No opals at all.",
       megaLegendTitle: "Megas without a gem",
       megaLegendNote: "These have a mega form but the game ships no gem for it — don't go looking.",
+      megaDropTitle: "Mega-stone drop predictions (read-only)",
+      megaDropNote: "Projected with the game's own fixed roll sequence: wild uses mega.n, chapter bosses mega.r, fixed spots mega.q, tier-5 geodes under.opened[4]. Weather / location / team requirements are not modelled — the game decides. Only counter-based stones not yet collected are listed.",
+      megaDropEmpty: "Nothing to project (counter-based stones are all collected, or only non-counter sources remain).",
+      megaDropLeft: "about {n} {unit} left",
+      megaDropShinyLeft: "shiny in about {n} {unit}",
+      megaDropNextNormal: "next: normal",
+      megaDropNextShiny: "next: shiny",
+      megaDropOther: "same pool first: {name} (about {n} {unit})",
+      megaDropFar: "no hit within 6000",
+      megaDropPendingWait: "one is waiting at the spot — go pick it up",
+      megaDropPendingSpot: "triggered, awaiting resolution",
+      megaDropCool: "on cooldown, {n} more battles",
+      megaDropKindWild: "Wild drop",
+      megaDropKindChapter: "Chapter boss",
+      megaDropKindSpot: "Fixed spot",
+      megaDropKindGeode: "Tier-5 geode",
+      megaRaidTitle: "Mega-stone boss rotation (read-only)",
+      megaRaidNote: "Projected with the game's hourly rotation (mraid:+key, WEATHER.chance). It still needs the chapter unlocked, the right weather and the team requirement — the game decides. Gems whose shiny is already owned are hidden.",
+      megaRaidNow: "Open now",
+      megaRaidUpcoming: "Opens within the hour",
+      megaRaidUntil: "until {time} · {left} left",
+      megaRaidStarts: "starts {time} · in {left}",
+      megaRaidWeather: "needs {when}",
+      megaRaidToday: "All windows today ({n})",
+      megaRaidEmpty: "No open window today under the rotation rule.",
+      megaRaidHidden: "{n} boss(es) hidden — shiny gem already owned.",
       // Rank-up gem gap (read-only)
       rankTitle: "Rank-up · gem gap",
       rankNote: "Read-only: the assistant never ranks up or touches gems. Rank N costs N gems, a full ★5 costs 15; same-type gems fuse 3:1 up one tier, up to Rare (legendary gems cannot be fused). Lower-tier gems only count what lower-tier targets left over.",
@@ -1101,6 +1155,11 @@
       await action();
       return true;
     } catch (error) {
+      // 界面还没就绪（导航没挂）：不是故障，别记失败、别安全暂停、别喊人。
+      if (error?.uiNotReady) {
+        runtime.uiNotReadySeq = (Number(runtime.uiNotReadySeq) || 0) + 1;
+        return false;
+      }
       diagnostic(label, error);
       return false;
     } finally {
@@ -1869,6 +1928,23 @@
 
   function speciesDisplayNumber(id) {
     return species(id)?.d || String(id).padStart(3, "0");
+  }
+
+  // 电脑搜索框（`#pc-search`）该填什么：游戏按「家族所有成员在 DEX 里的名字」做子串匹配
+  // （`famNames` + `fold`）。我们对 mega / 原始回归形态的物种名是「喷火龙 (Méga Y)」这种拼法，
+  // 游戏里的 DEX 名却是 `Méga-{name} {xy}` 翻出来的「超级喷火龙Y」—— 拿我们的名字搜，
+  // 家族里一个成员都对不上，`#pc-grid` 直接是空的，等卡片只能等超时
+  // （真机 2026-12-16 16:00:33：等「电脑中的喷火龙 (Méga Y)」超时，整队配置卡死）。
+  // 所以统一搜**基础种名**：家族 BFS 从根开始，根的名字必然在家族名单里（「喷火龙」⊂「超级喷火龙Y」）。
+  function pcSearchTerm(id) {
+    let sp = species(id);
+    if (sp?.d) {
+      const baseId = Number(String(sp.d).split("-")[0]);
+      const base = baseId > 0 ? species(baseId) : null;
+      if (base?.n) sp = base;
+    }
+    // 未知图腾的基础条自己也带形态后缀（「未知图腾 A」）—— 去掉字母后缀才是家族根名。
+    return String(sp?.n || "").replace(/\s*[（(].*$/, "").replace(/\s+[A-Za-z0-9]+$/, "");
   }
 
   function chapter(index) {
@@ -3002,7 +3078,11 @@
 
   async function openScreen(name) {
     const button = document.querySelector(`#tabs [data-screen="${name}"]`);
-    if (!button) throw new Error(`找不到${name}页面按钮`);
+    if (!button) {
+      const error = new Error(`找不到${name}页面按钮`);
+      if (!document.querySelector("#tabs [data-screen]")) error.uiNotReady = true;
+      throw error;
+    }
     if (!button.classList.contains("active")) {
       // 新版侧栏把活动 / 培育屋 / 地下通道收进了可折叠的 `.nav-grp`，
       // 折叠时那一层是 `inert`，点了不算数（见 expandNavGroup 的注释）。
@@ -3868,7 +3948,7 @@
       const mon = readSave().mons.find((item) => item.uid === uid);
       if (!mon) continue;
       if (search) {
-        search.value = species(mon.id)?.n || "";
+        search.value = pcSearchTerm(mon.id);
         await jitter(140, 360);
         search.dispatchEvent(new Event("input", { bubbles: true }));
         await jitter(180, 420);
@@ -3985,7 +4065,7 @@
     const search = document.querySelector("#pc-search");
     let card = document.querySelector(`#team-slots [data-team-uid="${CSS.escape(String(mon.uid))}"]`);
     if (!card && search) {
-      search.value = species(mon.id)?.n || "";
+      search.value = pcSearchTerm(mon.id);
       search.dispatchEvent(new Event("input", { bubbles: true }));
       await jitter(180, 420);
       card = await waitFor(
@@ -4075,7 +4155,7 @@
     const search = document.querySelector("#pc-search");
     let card = document.querySelector(`#team-slots [data-team-uid="${CSS.escape(mon.uid)}"]`);
     if (!card && search) {
-      search.value = species(mon.id)?.n || "";
+      search.value = pcSearchTerm(mon.id);
       search.dispatchEvent(new Event("input", { bubbles: true }));
       await jitter(180, 420);
       card = document.querySelector(`#pc-grid .pc-cell[data-uid="${CSS.escape(mon.uid)}"]`);
@@ -4653,7 +4733,7 @@
       search.dispatchEvent(new Event("input", { bubbles: true }));
       await sleep(100);
     }
-    await query(species(mon.id).n.replace(/\s*\(.+\)$/, ""));
+    await query(pcSearchTerm(mon.id));
     let card = get();
     if (!card) {
       // 搜索文本受游戏语言影响，备用路径始终按个体 UID 识别原生虚拟电脑列表。
@@ -6523,6 +6603,17 @@
     log(`${berryLabel(BERRIES[key])}：背包里有货，但页面没渲染出这个格子，下一轮再试`);
   }
 
+  // 什么时候才自动吃树果：buff 从吃下去那一刻按真实时间走（每种 60 分钟，同种可叠到 8 小时），
+  // 刚进游戏停 idle 时吃一颗「捕获率 ×1.25」等于白烧 60 分钟 —— 真机 2026-12-16 08:12:11
+  // 「自动使用：蔓莓果」就是刚启动、还没抓任何一只时吃的。
+  //   · 自动目标在跑（推图 / 收集 / 神兽 / 协同）→ 正在连续战斗，吃；
+  //   · idle：只有游戏里确实在打（战斗 / 待选择 / 联盟 / 塔 / 团体战）才吃；
+  //   · 刚进游戏的前 8 秒由 gameUiSettled() 统一拦住，这里不用再计时。
+  function berryMomentReady(save) {
+    if (runtime.mode && runtime.mode !== "idle") return true;
+    return Boolean(save?.adv?.battle || save?.adv?.pending || save?.adv?.league || save?.adv?.tower || save?.adv?.event?.raid);
+  }
+
   async function manageBerries(save) {
     if (Date.now() - runtime.lastBerryCheckAt < 5_000) return;
     runtime.lastBerryCheckAt = Date.now();
@@ -6710,6 +6801,15 @@
       }
       const save = readSave();
 
+      // 刚刷新 / 刚进游戏：导航与主屏还没挂完（或刚挂上还在动）就先别抢着跑自动任务。
+      // 真机 2026-12-16 18:49:17：助手刚加载就去点培育屋 / 地下通道 →「找不到入口」，
+      // diagnostic 直接把助手安全暂停了。这里安静等界面就绪 + 静置 8 秒再放行。
+      if (!gameUiSettled()) {
+        runtime.autoSkip = t("autoWaitUi");
+        renderStatus();
+        return;
+      }
+
       // 游戏换了构建号 → 刷新页面拿新代码。战斗中先不打岔，等这一场结束。
       const changed = buildChanged();
       if (changed) {
@@ -6781,7 +6881,7 @@
         renderStatus();
         return;
       }
-      if (!runtime.paused && !runtime.error) await manageBerries(save);
+      if (!runtime.paused && !runtime.error && berryMomentReady(save)) await manageBerries(save);
       if (runtime.mode === "idle" || runtime.paused) {
         renderStatus();
         return;
@@ -8201,10 +8301,38 @@
     }
   }
 
+  // ── 游戏界面就绪闸门 ──────────────────────────────────────────────────
+  // 真机 2026-12-16 18:49:17：刷新 / 进游戏后脚本立刻跑每日 —— 存档读得到，但游戏的
+  // 导航（#tabs）和主屏还没挂上来，findScreenButton 找不到「培育屋 / 地下通道」，
+  // 直接抛「找不到培育屋入口」「找不到地下通道入口」，diagnostic 还把助手安全暂停了。
+  // 所以：导航 + 一个活动主屏挂好之后，再静置 8 秒（等游戏自己的首屏恢复 / 过场走完）
+  // 才允许自动动作；期间安静等着，不记失败、不报错、不写失败日志。
+  const GAME_UI_SETTLE_MS = 8_000;
+
+  function gameUiMounted() {
+    if (document.querySelector(LAUNCH.go)) return false; // 标题页「继续」还在
+    if (!document.querySelector("#tabs [data-screen]")) return false;
+    return Boolean(document.querySelector('[id^="screen-"].active'));
+  }
+
+  function gameUiSettled(now = Date.now()) {
+    if (!gameUiMounted()) {
+      runtime.uiReadyAt = 0;
+      return false;
+    }
+    if (!runtime.uiReadyAt) runtime.uiReadyAt = now;
+    return now - Number(runtime.uiReadyAt) >= GAME_UI_SETTLE_MS;
+  }
+
   async function openGameScreen(key) {
     if (gameScreenActive(key)) return true;
     const button = findScreenButton(key);
-    if (!button) throw new Error(`找不到${GAME_SCREENS[key].title}入口`);
+    if (!button) {
+      const error = new Error(`找不到${GAME_SCREENS[key].title}入口`);
+      // 整个导航都没挂（游戏刚刷新 / 还在重画）：不是入口没了，是这一拍还不该动手。
+      if (!document.querySelector("#tabs [data-screen]")) error.uiNotReady = true;
+      throw error;
+    }
     const title = GAME_SCREENS[key].title;
     const landed = await clickNavEntry(button, `${title}入口`, async () => {
       await waitFor(() => gameScreenActive(key), { label: `${title}页面`, timeout: 5_000 });
@@ -10110,7 +10238,10 @@
     if (runtime.busy) return false;
     // exclusive 内部会吞掉异常并返回 false，所以 worked === false 只可能是"抛过错"，
     // 正好就是"没认出来 / 卡住"这一类，可以放心拿来计数。
+    // 但「界面还没就绪」（uiNotReady）不算：那是游戏还没渲染完，不是这一项卡住了。
+    const uiSeq = Number(runtime.uiNotReadySeq) || 0;
     const worked = await exclusive(label, action);
+    if (!worked && (Number(runtime.uiNotReadySeq) || 0) !== uiSeq) return false;
     if (worked) {
       runtime.autoFails[key] = 0;
       autoSetReady(key, ok);
@@ -11617,6 +11748,452 @@
     };
   }
 
+  // ── 超级石掉落预测（只读推算）──────────────────────────────────────────
+  // 规则照着当前游戏包（app.784c82c0ab）的 Mega / MegaChapters / 晶洞逐条核对：
+  //   · 随机序列 = 游戏自己的 fixedRoll(tag, n, ch)：hash(`${since}:${id}|${tag}|${n}|${ch}`)。
+  //     存档里的计数就是下一次判定的下标，所以能直接往后推。
+  //   · 野外（mega.n[tag]，roll `gem:<tag>`）：ch0 命中 rate → ch1 在未集齐的同池石头里挑一颗
+  //     → ch2 掷异色（< shinyFirst）。普通已有 → 下一颗必为异色；异色已有 → 下一颗必为普通。
+  //   · 章节 mega 首领战（mega.r[key]，roll `mraid:<key>`）：ch0 骰首领是否异色（< chapter.shiny；
+  //     `shiny` 写死的首领恒异色；普通石已持有也会恒异色），ch1 按掉率骰掉落；dry 保底
+  //     `min(1, 基础 + max(0, dry+1-起点)*步长)`，掉成功清零、成色已持有则不记 dry。
+  //   · 定点（mega.q[key]，roll `spot:<key>`）：ch0 命中 `min(1, 基础 + max(0, qd+1-起点)*步长)`，
+  //     未命中 qd+1，命中后 qd 归零；命中后 ch1 掷异色；两次判定之间要隔 gap 场战斗（mega.qb）。
+  //   · 至尊晶洞（under.opened[4]，roll `geode4`）：ch20 命中 rate → ch21 同池挑选 → ch22 异色。
+  // 只为还有计数来源、且还没集齐的石头算；纯推算，不写存档、不发请求、不碰游戏函数。
+  const MEGA_DROP_CAP = 6000;
+  const MEGA_DROP_UNITS = ["场有效击败", "场首领战胜利", "次地点判定", "个至尊晶洞"];
+  const MEGA_DROP_UNIT_EN = ["wild defeats", "boss wins", "spot checks", "tier-5 geodes"];
+
+  function megaHash(text) {
+    let a = 1779033703 ^ ((24348 << 16) | 41597);
+    let b = 3144134277 ^ ((15337 << 16) | 49222);
+    for (let i = 0; i < text.length; i += 1) {
+      const c = text.charCodeAt(i);
+      a = Math.imul(a ^ c, 2654435761);
+      b = Math.imul(b ^ c, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)) / 9007199254740992;
+  }
+
+  function megaRoll(save, tag, n, channel) {
+    const since = save?.trainer?.since ?? "";
+    const id = save?.trainer?.id ?? "";
+    return megaHash(`${since}:${id}|${tag}|${n}|${channel}`);
+  }
+
+  function megaPredFound(save, key, shiny) {
+    return megaStoneState(save, key, shiny).found;
+  }
+
+  // 把 DATA.mega.gems 的 sources 拆成四类计数来源；按需算一次、缓存。
+  let megaDropModelCache = null;
+  function megaDropModel() {
+    if (megaDropModelCache) return megaDropModelCache;
+    const wild = new Map();
+    const spots = [];
+    const chapters = [];
+    const geodes = [];
+    for (const gem of DATA.mega?.gems || []) {
+      for (const source of gem.sources || []) {
+        if (source.kind === "drop") {
+          const tag = source.tag || gem.key;
+          if (!wild.has(tag)) wild.set(tag, { tag, rate: Number(source.rate) || 0.01, gems: [] });
+          wild.get(tag).gems.push(gem);
+        } else if (source.kind === "spot") {
+          spots.push({ key: gem.key, gem, source });
+        } else if (source.kind === "chapter") {
+          chapters.push({ key: gem.key, gem, source });
+        } else if (source.kind === "geode") {
+          geodes.push({ key: gem.key, gem, source });
+        }
+      }
+    }
+    megaDropModelCache = { wild: [...wild.values()], spots, chapters, geodes };
+    return megaDropModelCache;
+  }
+
+  // 同池石头共用一串掷点（喷火龙 X/Y、三颗晶洞石）：按顺序扫，给每颗未集齐的石头记
+  // 第一颗什么时候出、成色是什么；首颗是普通而缺异色的，继续扫到它的第二颗（必为异色）。
+  // channel = 第一个掷点的通道号：野外 0/1/2；至尊晶洞 20/21/22（游戏 `geode4` 那组）
+  function megaScanPool(save, { tag, rate, start, pool, shinyFirst, channel = 0 }) {
+    const out = new Map();
+    const stock = new Map();
+    const open = new Set();
+    const pendingShiny = new Set();
+    for (const gem of pool) {
+      const n = megaPredFound(save, gem.key, false);
+      const s = megaPredFound(save, gem.key, true);
+      stock.set(gem.key, { n, s });
+      if (!(n && s)) open.add(gem.key);
+    }
+    if (!open.size) return out;
+    const keys = pool.map((gem) => gem.key);
+    for (let offset = 0; offset < MEGA_DROP_CAP && (open.size || pendingShiny.size); offset += 1) {
+      const k = start + offset;
+      if (megaRoll(save, tag, k, channel) >= rate) continue;
+      // 游戏只从「还没集齐」的石头里挑（普通 + 异色都有 → 出池）
+      const eligible = keys.filter((key) => !(stock.get(key).n && stock.get(key).s));
+      if (!eligible.length) break;
+      const pick = eligible[Math.min(eligible.length - 1, Math.floor(megaRoll(save, tag, k, channel + 1) * eligible.length))];
+      const bal = stock.get(pick);
+      const rolled = megaRoll(save, tag, k, channel + 2) < shinyFirst;
+      const shiny = bal.n ? true : bal.s ? false : rolled;
+      const res = out.get(pick);
+      if (!res) {
+        out.set(pick, { key: pick, left: offset + 1, shiny, shinyLeft: null });
+        open.delete(pick);
+        if (shiny) bal.s = true;
+        else {
+          bal.n = true;
+          if (!bal.s) pendingShiny.add(pick);
+        }
+      } else {
+        if (shiny) bal.s = true; else bal.n = true;
+        if (res.shiny === false && res.shinyLeft == null && shiny) {
+          res.shinyLeft = offset + 1;
+          pendingShiny.delete(pick);
+        }
+      }
+    }
+    return out;
+  }
+
+  function megaPredictSpot(save, entry, shinyFirst, fresh) {
+    const key = entry.key;
+    let hasN = megaPredFound(save, key, false);
+    let hasS = megaPredFound(save, key, true);
+    if (hasN && hasS) return { status: "done" };
+    const mega = save?.mega || {};
+    const wait = mega.wait;
+    if (wait && typeof wait === "object" && Object.prototype.hasOwnProperty.call(wait, key)) {
+      return { status: "pending", pending: "wait", left: 0, shiny: Boolean(wait[key]) };
+    }
+    if (mega.spot && mega.spot.key === key) {
+      return { status: "pending", pending: "spot", left: 0, shiny: Boolean(mega.spot.shiny) };
+    }
+    const base = Number(entry.source.rate ?? DATA.mega?.spotRate ?? 0.01);
+    const gap = Number(entry.source.gap ?? DATA.mega?.spotGap ?? 15);
+    // 冷却：mega.qb[key] 记的是上一次判定的战斗数；隔 gap 场战斗才允许下一次
+    let cool = 0;
+    const battles = Math.max(0, Math.floor(Number(save?.stats?.battles) || 0));
+    const lastTry = Number(mega.qb?.[key]);
+    if (Number.isFinite(lastTry) && battles >= lastTry && battles - lastTry < gap) cool = gap - (battles - lastTry);
+    let q = Math.max(0, Math.floor(Number(mega.q?.[key]) || 0));
+    const qdTable = mega.qd;
+    // 游戏 we(key)：qd 缺省时，已持有任一成色 → 0，没持有 → q[key]（保底从 0 起算）
+    let qd = qdTable && Object.prototype.hasOwnProperty.call(qdTable, key)
+      ? Math.max(0, Math.floor(Number(qdTable[key]) || 0))
+      : (hasN || hasS ? 0 : q);
+    let first = null;
+    for (let offset = 0; offset < MEGA_DROP_CAP; offset += 1) {
+      const rate = Math.min(1, base + Math.max(0, qd + 1 - fresh.from) * fresh.step);
+      const k = q;
+      q += 1;
+      if (megaRoll(save, "spot:" + key, k, 0) >= rate) { qd += 1; continue; }
+      const shiny = hasN ? true : hasS ? false : megaRoll(save, "spot:" + key, k, 1) < shinyFirst;
+      qd = 0;
+      if (!first) {
+        first = { left: offset + 1, shiny, shinyLeft: null };
+        if (shiny) { hasS = true; return { status: "ready", ...first, cool }; }
+        hasN = true;
+        if (hasS) return { status: "ready", ...first, cool };
+        continue; // 首颗是普通、异色还没到手：下一颗必为异色
+      }
+      if (shiny) { first.shinyLeft = offset + 1; return { status: "ready", ...first, cool }; }
+    }
+    return first ? { status: "ready", ...first, cool } : { status: "far", left: null, shiny: null, shinyLeft: null, cool };
+  }
+
+  function megaPredictChapter(save, entry, chapterCfg) {
+    const key = entry.key;
+    const src = entry.source || {};
+    let hasN = megaPredFound(save, key, false);
+    let hasS = megaPredFound(save, key, true);
+    const fixedShiny = Boolean(src.shiny);
+    // 固定异色的首领：异色石到手后它就不再出现（普通版拿不到），按已集齐算
+    if ((hasN && hasS) || (fixedShiny && hasS)) return { status: "done" };
+    const gemRate = Number(src.rate ?? chapterCfg.gem ?? 0.03);
+    const bossShinyRate = Number(chapterCfg.shiny ?? 0.1);
+    const pity = chapterCfg.pity || null;
+    const usePity = Boolean(pity) && !src.fixedRate;
+    let r = Math.max(0, Math.floor(Number(save?.mega?.r?.[key]) || 0));
+    const dryTable = save?.mega?.dry;
+    let dryN;
+    let dryS;
+    if (dryTable && dryTable[key] && typeof dryTable[key] === "object") {
+      dryN = Math.max(0, Math.floor(Number(dryTable[key].n) || 0));
+      dryS = Math.max(0, Math.floor(Number(dryTable[key].s) || 0));
+    } else {
+      dryN = r;
+      dryS = Math.floor(r * bossShinyRate);
+    }
+    let first = null;
+    for (let offset = 0; offset < MEGA_DROP_CAP; offset += 1) {
+      const k = r;
+      r += 1;
+      const bossShiny = fixedShiny || hasN || megaRoll(save, "mraid:" + key, k, 0) < bossShinyRate;
+      const flavorHeld = bossShiny ? hasS : hasN;
+      let chance = gemRate;
+      if (usePity) {
+        const dry = bossShiny ? dryS : dryN;
+        const from = bossShiny ? Number(pity.shinyFrom ?? 0) : Number(pity.from ?? 0);
+        const step = bossShiny ? Number(pity.shinyStep ?? 0) : Number(pity.step ?? 0);
+        chance = Math.min(1, gemRate + Math.max(0, dry + 1 - from) * step);
+      }
+      const drop = megaRoll(save, "mraid:" + key, k, 1) < chance;
+      if (!drop) {
+        // dry 只在「这种成色还没到手」时累计（已持有 → 游戏不给也不记）
+        if (!flavorHeld) { if (bossShiny) dryS += 1; else dryN += 1; }
+        continue;
+      }
+      if (flavorHeld) continue; // 掉了但给的是已持有的成色 → 游戏直接吞掉
+      if (bossShiny) { dryS = 0; hasS = true; } else { dryN = 0; hasN = true; }
+      if (!first) {
+        first = { left: offset + 1, shiny: bossShiny, shinyLeft: null };
+        if (bossShiny || hasS) return { status: "ready", ...first };
+        continue; // 首颗普通、异色还没到手：普通已持有 → 之后的首领必为异色
+      }
+      if (bossShiny) { first.shinyLeft = offset + 1; return { status: "ready", ...first }; }
+    }
+    return first ? { status: "ready", ...first } : { status: "far", left: null, shiny: null, shinyLeft: null };
+  }
+
+  // 章节 mega 首领战的小时轮换（MEGA_CHAPTER.EVENT + WEATHER）：
+  // `S(key, slot)` = 从 slot 往回数连续 `WEATHER.chance("mraid:"+key, slot) < EVENT` 的段长，奇数 = 开放。
+  function megaWeatherChance(text) {
+    let n = 2166136261;
+    for (let i = 0; i < text.length; i += 1) n = Math.imul(n ^ text.charCodeAt(i), 16777619);
+    n ^= n >>> 16;
+    n = Math.imul(n, 2246822507);
+    n ^= n >>> 13;
+    n = Math.imul(n, 3266489909);
+    n ^= n >>> 16;
+    return (n >>> 0) / 4294967296;
+  }
+
+  function megaBossSlotOpen(key, slot, event) {
+    let run = 0;
+    while (run < 16 && megaWeatherChance(`mraid:${key}|${slot - run}`) < event) run += 1;
+    return run % 2 === 1;
+  }
+
+  function megaClockText(slot, slotMs) {
+    const date = new Date(slot * slotMs);
+    const pad = (value) => String(value).padStart(2, "0");
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function megaDurationText(ms) {
+    const mins = Math.max(0, Math.round(ms / 60000));
+    if (language() === "en") {
+      if (mins < 60) return `${mins} min`;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return m ? `${h} h ${m} min` : `${h} h`;
+    }
+    if (mins < 60) return `${mins} 分钟`;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
+  }
+
+  function megaRaidRotation(save, now = Date.now()) {
+    const cfg = DATA.mega?.chapter || {};
+    const event = Number(cfg.event ?? 0.075);
+    const slotMs = Number(DATA.mega?.weatherSlotMs ?? 3_600_000);
+    const curSlot = Math.floor(now / slotMs);
+    const day = new Date(now);
+    day.setHours(0, 0, 0, 0);
+    const startSlot = Math.floor(day.getTime() / slotMs);
+    const slotsPerDay = Math.max(1, Math.round(86_400_000 / slotMs));
+    const current = [];
+    const upcoming = [];
+    const items = [];
+    let hidden = 0;
+    for (const entry of megaDropModel().chapters) {
+      const key = entry.key;
+      if (megaPredFound(save, key, true)) { hidden += 1; continue; }
+      const openSlots = [];
+      for (let i = 0; i < slotsPerDay; i += 1) {
+        if (megaBossSlotOpen(key, startSlot + i, event)) openSlots.push(i);
+      }
+      const groups = [];
+      for (const i of openSlots) {
+        const last = groups[groups.length - 1];
+        if (last && i === last.end + 1) last.end = i;
+        else groups.push({ start: i, end: i });
+      }
+      const slotLabel = (slot) => (slot >= startSlot + slotsPerDay ? "24:00" : megaClockText(slot, slotMs));
+      const windows = groups.map((g) => `${megaClockText(startSlot + g.start, slotMs)}–${slotLabel(startSlot + g.end + 1)}`);
+      const src = entry.source;
+      const base = {
+        key, name: entry.gem.name, chapter: src.chapter || "", when: src.when || "", windows, nowOpen: false,
+      };
+      if (megaBossSlotOpen(key, curSlot, event)) {
+        let start = curSlot;
+        while (start > curSlot - 24 && megaBossSlotOpen(key, start - 1, event)) start -= 1;
+        let end = curSlot;
+        while (end < curSlot + 24 && megaBossSlotOpen(key, end + 1, event)) end += 1;
+        const endSlot = end + 1;
+        current.push({
+          ...base, nowOpen: true, endAt: endSlot * slotMs,
+          endLabel: megaClockText(endSlot, slotMs), remaining: megaDurationText(endSlot * slotMs - now),
+        });
+      } else if (megaBossSlotOpen(key, curSlot + 1, event)) {
+        let end = curSlot + 1;
+        while (end < curSlot + 24 && megaBossSlotOpen(key, end + 1, event)) end += 1;
+        const startAt = (curSlot + 1) * slotMs;
+        upcoming.push({
+          ...base, startAt, startLabel: megaClockText(curSlot + 1, slotMs),
+          startsIn: megaDurationText(startAt - now), endLabel: megaClockText(end + 1, slotMs),
+        });
+      }
+      items.push(base);
+    }
+    current.sort((a, b) => a.endAt - b.endAt);
+    upcoming.sort((a, b) => a.startAt - b.startAt);
+    return { current, upcoming, items, hidden };
+  }
+
+  let megaDropPredictCache = { sign: "", list: null };
+  function megaDropPredictions(save) {
+    const mega = save?.mega || {};
+    const sign = JSON.stringify([
+      save?.trainer?.since, save?.trainer?.id,
+      mega.n, mega.q, mega.qb, mega.qd, mega.r, mega.dry, mega.wait, mega.spot,
+      mega.g, mega.s, save?.under?.opened?.[4], save?.stats?.battles,
+    ]);
+    if (megaDropPredictCache.sign === sign) return megaDropPredictCache.list;
+    const model = megaDropModel();
+    const shinyFirst = Number(DATA.mega?.shinyFirst ?? 0.1);
+    const chapterCfg = DATA.mega?.chapter || {};
+    const spotFresh = DATA.mega?.spotFresh || { from: 30, step: 0.005 };
+    const list = [];
+    const push = (gem, fields) => list.push({
+      key: gem.key, name: gem.name, base: megaBaseId(gem), gem, ...fields,
+    });
+    const pushPool = (kind, unit, gems, hits) => {
+      for (const gem of gems) {
+        const own = hits.get(gem.key);
+        const done = megaPredFound(save, gem.key, false) && megaPredFound(save, gem.key, true);
+        if (done) { push(gem, { kind, unit, status: "done" }); continue; }
+        let firstOther = null;
+        for (const [key, hit] of hits) {
+          if (key === gem.key) continue;
+          if (own && hit.left >= own.left) continue;
+          if (firstOther && firstOther.left <= hit.left) continue;
+          const other = gems.find((item) => item.key === key);
+          firstOther = { name: other?.name || key, left: hit.left };
+        }
+        push(gem, {
+          kind, unit,
+          status: own ? "ready" : "far",
+          left: own ? own.left : null,
+          shiny: own ? own.shiny : null,
+          shinyLeft: own ? own.shinyLeft : null,
+          firstOther,
+        });
+      }
+    };
+    // 野外：按 tag 分池（喷火龙 X/Y 同池）
+    for (const group of model.wild) {
+      const hits = megaScanPool(save, {
+        tag: "gem:" + group.tag, rate: group.rate,
+        start: Math.max(0, Math.floor(Number(mega.n?.[group.tag]) || 0)),
+        pool: group.gems, shinyFirst,
+      });
+      pushPool("wild", 0, group.gems, hits);
+    }
+    // 章节 mega 首领战
+    for (const entry of model.chapters) {
+      push(entry.gem, { kind: "chapter", unit: 1, ...megaPredictChapter(save, entry, chapterCfg) });
+    }
+    // 定点判定
+    for (const entry of model.spots) {
+      push(entry.gem, { kind: "spot", unit: 2, ...megaPredictSpot(save, entry, shinyFirst, spotFresh) });
+    }
+    // 至尊晶洞
+    if (model.geodes.length) {
+      const gems = model.geodes.map((entry) => entry.gem);
+      const hits = megaScanPool(save, {
+        tag: "geode4", rate: Number(model.geodes[0].source.rate ?? 0.1),
+        start: Math.max(0, Math.floor(Number(save?.under?.opened?.[4]) || 0)),
+        pool: gems, shinyFirst, channel: 20,
+      });
+      pushPool("geode", 3, gems, hits);
+    }
+    megaDropPredictCache = { sign, list };
+    return list;
+  }
+
+  function megaDropCardHtml(save) {
+    const drops = megaDropPredictions(save).filter((item) => item.status !== "done");
+    const order = { pending: 0, ready: 1, far: 2 };
+    drops.sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3)
+      || (a.left ?? 1e9) - (b.left ?? 1e9)
+      || a.name.localeCompare(b.name, "zh"));
+    const units = language() === "en" ? MEGA_DROP_UNIT_EN : MEGA_DROP_UNITS;
+    const kindKeys = { wild: "megaDropKindWild", chapter: "megaDropKindChapter", spot: "megaDropKindSpot", geode: "megaDropKindGeode" };
+    const fill = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, value), t(key));
+    const rows = drops.map((item) => {
+      let badge = "";
+      let line = "";
+      if (item.status === "pending") {
+        badge = t(item.pending === "wait" ? "megaDropPendingWait" : "megaDropPendingSpot");
+        line = t(item.shiny ? "megaDropNextShiny" : "megaDropNextNormal");
+      } else if (item.status === "far") {
+        badge = t("megaDropFar");
+      } else {
+        badge = t(item.shiny ? "megaDropNextShiny" : "megaDropNextNormal");
+        const parts = [fill("megaDropLeft", { n: String(item.left), unit: units[item.unit] })];
+        if (item.shinyLeft != null) parts.push(fill("megaDropShinyLeft", { n: String(item.shinyLeft), unit: units[item.unit] }));
+        if (item.firstOther) parts.push(fill("megaDropOther", { name: item.firstOther.name, n: String(item.firstOther.left), unit: units[item.unit] }));
+        line = parts.join(" · ");
+      }
+      if (item.cool > 0) line = line ? `${line} · ${fill("megaDropCool", { n: String(item.cool) })}` : fill("megaDropCool", { n: String(item.cool) });
+      const where = item.kind === "chapter" && item.chapter ? ` · ${item.chapter}` : "";
+      return `<div class="pca-mega-item"><div class="pca-mega-head"><b>${escapeHtml(item.name)}</b><span class="pca-mega-gem">${escapeHtml(t(kindKeys[item.kind]))}${escapeHtml(where)}</span><span class="pca-mega-state gap">${escapeHtml(badge)}</span></div>${line ? `<div class="pca-mega-detail">${escapeHtml(line)}</div>` : ""}</div>`;
+    }).join("");
+    return `<div class="pca-card"><h4>${t("megaDropTitle")}</h4>
+      <div class="pca-note">${t("megaDropNote")}</div>
+      <div class="pca-mega-list">${rows || `<div class="pca-note">${t("megaDropEmpty")}</div>`}</div>
+    </div>`;
+  }
+
+  function megaRaidCardHtml(save) {
+    const rotation = megaRaidRotation(save);
+    const fill = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, value), t(key));
+    const won = (item) => (item.when ? ` · ${fill("megaRaidWeather", { when: megaWhenLabel(item.when) })}` : "");
+    const parts = [];
+    if (rotation.current.length) {
+      parts.push(`<div class="pca-mega-gem">${escapeHtml(t("megaRaidNow"))}</div>`);
+      for (const item of rotation.current) {
+        parts.push(`<div class="pca-mega-source"><b>${escapeHtml(item.name)}</b> · ${escapeHtml(item.chapter)}${escapeHtml(won(item))} · ${escapeHtml(fill("megaRaidUntil", { time: item.endLabel, left: item.remaining }))}</div>`);
+      }
+    }
+    if (rotation.upcoming.length) {
+      parts.push(`<div class="pca-mega-gem">${escapeHtml(t("megaRaidUpcoming"))}</div>`);
+      for (const item of rotation.upcoming) {
+        parts.push(`<div class="pca-mega-source"><b>${escapeHtml(item.name)}</b> · ${escapeHtml(item.chapter)}${escapeHtml(won(item))} · ${escapeHtml(fill("megaRaidStarts", { time: item.startLabel, left: item.startsIn }))}</div>`);
+      }
+    }
+    if (!rotation.current.length && !rotation.upcoming.length) {
+      parts.push(`<div class="pca-note">${t("megaRaidEmpty")}</div>`);
+    }
+    if (rotation.items.length) {
+      const lines = rotation.items.map((item) => `<div class="pca-mega-source"><b>${escapeHtml(item.name)}</b> · ${escapeHtml(item.windows.join("、") || "—")}</div>`).join("");
+      parts.push(`<details><summary class="pca-mega-gem">${escapeHtml(fill("megaRaidToday", { n: String(rotation.items.length) }))}</summary>${lines}</details>`);
+    }
+    if (rotation.hidden) parts.push(`<div class="pca-note">${escapeHtml(fill("megaRaidHidden", { n: String(rotation.hidden) }))}</div>`);
+    return `<div class="pca-card"><h4>${t("megaRaidTitle")}</h4>
+      <div class="pca-note">${t("megaRaidNote")}</div>
+      ${parts.join("")}
+    </div>`;
+  }
+
   function megaPanelHtml(save) {
     if (!save) return `<div class="pca-note">${t("megaNoSave")}</div>`;
     const mons = megaOwnedMons(save);
@@ -11700,6 +12277,8 @@
       <div class="pca-note">${kalosDone ? t("megaKalosDone") : t("megaKalosLocked")}</div>
       <div class="pca-mega-list">${list}</div>
     </div>
+    ${megaDropCardHtml(save)}
+    ${megaRaidCardHtml(save)}
     <div class="pca-card"><h4>${t("megaOpalTitle")}</h4>
       <div class="pca-note">${t("megaOpalNote").replace("{n}", String(opalTotal))}</div>
       ${opalHtml}

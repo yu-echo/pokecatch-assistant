@@ -1,5 +1,57 @@
 # Changelog
 
+## 261216.2 — 2026-12-16
+
+### 修：精灵觉醒配队卡死「等待电脑中的喷火龙 (Méga Y) 超时」
+
+- 根因：游戏电脑搜索框（`#pc-search`）按**家族所有成员在 DEX 里的真名**做子串匹配；游戏里 70062 的
+  DEX 名是「超级喷火龙Y」，而我们的物种名是「喷火龙 (Méga Y)」—— 拿它当搜索词，家族里
+  一个成员都对不上，`#pc-grid` 直接是空的，`waitFor` 只能等到超时，`configurePreset` 卡死。
+- 修法：新增 `pcSearchTerm(id)`，有形态后缀（`d`）的取基础种名，并去掉括号 / 字母尾巴：
+  `70062 → 喷火龙`、`20107 → 未知图腾`、`49317 → 阿尔宙斯`、`67001 → 花叶蒂`。
+  4 处 `#pc-search` 填值统一改用它：`configurePreset`、`revealPokemonCard`、`setDuplicateKeepForMon`、
+  `findFixedTeamCard`。
+
+### 修：刚加载就冲每日 →「找不到培育屋入口 / 找不到地下通道入口」
+
+- 新增界面就绪闸门：标题页「继续」还在（`.ti-go`）、导航没挂（`#tabs [data-screen]`）、
+  没有活动主屏（`[id^="screen-"].active`）都算「界面没就绪」；挂好后再**静置 8 秒**
+  （`GAME_UI_SETTLE_MS = 8_000`）才放行自动动作，期间状态栏写「等待游戏界面加载完（导航和主屏挂好后再静置 8 秒）」。
+- `openGameScreen` / `openScreen` 在导航没挂时抛 `error.uiNotReady`；`exclusive` 收到它只
+  `runtime.uiNotReadySeq += 1`，**不调 `diagnostic`、不暂停、不报警**；`autoRun` 发现 seq 变了就当
+  「这一拍不算数」，不记失败、不推进放弃计数。
+
+### 修：刚启动 idle 就白烧增效果子（蔓莓果 捕获率 ×1.25）
+
+- 新增 `berryMomentReady(save)`：buff 按真实时间走 60 分钟（同种可叠到 8 小时），刚进游戏还没开打就吃不划算。
+  现在只有「自动目标在跑」或游戏里确实在打（战斗 / 待选择 / 联盟 / 对战塔 / 团体战）才自动吃；
+  界面未就绪的前 8 秒由上面的闸门统一拦住。
+
+### 新：超级石掉落预测 + 章节首领战轮换（只读，参考「超级黑猫」补齐）
+
+数据来自新包 784c82c0ab 里游戏自己的规则常量（`build.mjs` 新增抽取）：
+
+- `DATA.mega.spotRate = 0.01`、`spotGap = 15`、`spotFresh = {from:30, step:0.005}`；
+- `DATA.mega.chapter = {gem:0.03, shiny:0.1, event:0.075, pity:{from:30, step:0.005, shinyFrom:5, shinyStep:0.01}}`；
+- `DATA.mega.weatherSlotMs = 3600000`；章节来源 `lucarionite` 标 `fixedRate: true`。
+
+超级进化页签新增两张卡片：
+
+1. **超级石掉落预测** —— 35 颗非定点来源逐颗算「还需约几次」（野外按 `gem:<tag>` + 家族同池、
+   章节首领 `mraid:<key>`、定点判定 `spot:<key>`、至尊晶洞 `geode4` 的通道 20/21/22）：
+   首颗何时出、什么成色、异色还需几次、同池里谁会先出（约 n 次）、已触发待结算（`mega.wait` / `mega.spot`）、
+   定点冷却还差几场战斗（`mega.qd` 保底 / `mega.qb` 冷却 / 章节 `mega.r`+`mega.dry` 保底全按游戏公式）。
+2. **章节 mega 首领战 · 轮换时段** —— 按游戏 `WEATHER.chance("mraid:"+key+"|"+slot) < 0.075` 的 FNV 哈希
+   复算每小时轮换：当前开放（到几点、还剩多久）、1 小时内将开、今日全部时段（可折叠），已拿异色石的首领隐藏。
+
+核对：`compare-cat.cjs` 对拍黑猫引擎 —— 野外 / 晶洞 760 项 0 差异（章节与定点黑猫是旧模型，没实现
+游戏新包的保底与异色强制）；`ref-mega.cjs` 按游戏源码逐行重写的独立参考实现对拍定点 + 章节 3200 项 0 差异。
+
+### 测试
+
+- 新增 `tests/startup-ready.test.mjs`（`pcSearchTerm`、`gameUiMounted/gameUiSettled`、`uiNotReady` 不计失败、`berryMomentReady`）。
+- `tests/mega-panel.test.mjs` 追加 9 项：野外同池/晶洞通道/章节首领、保底、固定异色、定点冷却与 pending、天气黄金向量、轮换时段、两张卡片渲染；新文案 key 中英齐全。全套 552 项全绿。
+
 ## 261216.1 — 2026-12-16
 
 ### 适配新包：构建 784c82c0ab（lang b47274157a）

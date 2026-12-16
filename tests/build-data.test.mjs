@@ -1348,7 +1348,10 @@ test("expired berries renew independently using the game's clock and verify acti
   assert.equal(activeBuffAt({ buffs: { xp: { key: "pinap-berry", until: 2_000 } } }, "xp", 2_000), null);
   assert.equal(activeBuffAt({ buffs: { roam: { key: "rowap-berry", until: 2_000 } } }, "roam", 1_999)?.key, "rowap-berry");
   assert.ok(source.includes("function berryUseCandidates(save, now = Number(save.lastTick) || Date.now())"));
-  assert.ok(source.includes("if (!runtime.paused && !runtime.error) await manageBerries(save);"));
+  assert.ok(source.includes("if (!runtime.paused && !runtime.error && berryMomentReady(save)) await manageBerries(save);"));
+  // 树果只在「真的在打」时吃（自动目标在跑，或战斗 / 联盟 / 塔 / 团体战进行中），idle 空等不吃
+  assert.ok(source.includes("function berryMomentReady(save) {"));
+  assert.ok(source.includes('if (runtime.mode && runtime.mode !== "idle") return true;'));
   assert.ok(source.indexOf("await manageBerries(save)") < source.indexOf('if (runtime.mode === "idle" || runtime.paused)'));
   assert.ok(source.includes("const countBefore = Number(save.items?.[choice.key] || 0);"));
   assert.ok(source.includes("buff?.key === choice.key"));

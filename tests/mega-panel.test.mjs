@@ -38,6 +38,8 @@ function loadMega(save, world = {}) {
     return {
       megaStoneState, megaBlockedReason, megaBaseId, megaOwnedMons,
       megaSourceStatus, megaGemReport, megaPanelHtml, megaWhenLabel, megaPlaceLabel,
+      megaDropPredictions, megaRaidRotation, megaDropModel, megaHash, megaRoll, megaWeatherChance,
+      megaBossSlotOpen, megaPredictSpot, megaPredictChapter,
     };
   `;
   const factory = new Function("DATA_ARG", "SAVE_ARG", source);
@@ -393,6 +395,12 @@ test("the mega tab is wired into the panel and both languages have its labels", 
     "megaStateBlocked", "megaStateNeedGem", "megaStateNoMon", "megaStateUsed", "megaShiny",
     "megaStock", "megaCanUse", "megaHasMon", "megaAlready", "megaEmpty", "megaNoSave", "megaNoStone",
     "megaOpalTitle", "megaOpalNote", "megaNoOpal", "megaLegendTitle", "megaLegendNote",
+    "megaDropTitle", "megaDropNote", "megaDropEmpty", "megaDropLeft", "megaDropShinyLeft",
+    "megaDropNextNormal", "megaDropNextShiny", "megaDropOther", "megaDropFar",
+    "megaDropPendingWait", "megaDropPendingSpot", "megaDropCool", "megaDropKindWild",
+    "megaDropKindChapter", "megaDropKindSpot", "megaDropKindGeode",
+    "megaRaidTitle", "megaRaidNote", "megaRaidNow", "megaRaidUpcoming", "megaRaidUntil",
+    "megaRaidStarts", "megaRaidWeather", "megaRaidToday", "megaRaidEmpty", "megaRaidHidden",
   ];
   for (const key of keys) {
     assert.ok(zh.includes(`${key}: `), `zh missing ${key}`);
@@ -408,4 +416,225 @@ test("place names and weather labels are translated for the Chinese panel", () =
   assert.equal(api.megaWhenLabel("rain"), "下雨");
   assert.equal(api.megaWhenLabel("blizzard"), "暴风雪");
   assert.equal(api.megaWhenLabel("weird"), "weird");
+});
+
+// ── 超级石掉落预测（照游戏 784c82c0ab 的 rolled 标签 / 通道号 / 保底公式） ──────────
+const dropSave = (extra = {}) => ({
+  trainer: { since: 1700000000000, id: "u42" },
+  adv: { unlocked: 101, badges: ["kalos-champion"] },
+  stats: { battles: 0 },
+  mega: { g: {}, s: {}, n: {}, q: {}, qb: {}, qd: {}, r: {}, dry: {}, wait: {}, spot: null },
+  under: { opened: [0, 0, 0, 0, 0] },
+  ...extra,
+});
+const predictOf = (save, key) => loadMega(save).megaDropPredictions(save).find((item) => item.key === key);
+
+test("wild drops scan gem:<tag> channels 0/1/2 from save.mega.n and pick inside the shared pool", () => {
+  const save = dropSave({ mega: { ...dropSave().mega, n: { charizardite: 7 } } });
+  const api = loadMega(save);
+  // 喷火龙 X/Y 同池：同一串掷点，按掷点顺序各自拿第一颗
+  const seeds = [];
+  for (let offset = 0; offset < 6000 && seeds.length < 2; offset += 1) {
+    const k = 7 + offset;
+    if (api.megaRoll(save, "gem:charizardite", k, 0) < 0.01) seeds.push({ k, offset: offset + 1 });
+  }
+  assert.ok(seeds.length >= 1, "fixture should hit at least once");
+  const x = predictOf(save, "charizardite-x");
+  const y = predictOf(save, "charizardite-y");
+  assert.equal(x.kind, "wild");
+  assert.equal(x.unit, 0);
+  assert.ok([x.left, y.left].includes(seeds[0].offset), "first hit goes to one of the two stones");
+  assert.equal(Math.min(x.left, y.left), seeds[0].offset);
+  assert.ok(x.left !== y.left, "the shared pool never gives the same counter to both");
+  // 首颗普通之后，同池那颗必须再掷到异色才有 shinyLeft
+  for (const item of [x, y]) {
+    if (item.shiny === false) assert.ok(item.shinyLeft > item.left, `${item.key} shinyLeft after first normal`);
+  }
+});
+
+test("geode (geode4) uses channels 20/21/22 and under.opened[4] as the seed", () => {
+  const save = dropSave({ mega: { ...dropSave().mega }, under: { opened: [0, 0, 0, 0, 55] } });
+  const api = loadMega(save);
+  const geode = api.megaDropModel().geodes.map((entry) => entry.gem.key);
+  assert.deepEqual(geode.sort(), ["aerodactylite", "sablenite", "steelixite"]);
+  // 通道 20 的首个命中：与 ch0 的扫描结果不同（fixture 已选 opened[4]=55）
+  let firstAt = null;
+  let wrongChannel = null;
+  for (let offset = 0; offset < 200; offset += 1) {
+    if (firstAt == null && api.megaRoll(save, "geode4", 55 + offset, 20) < 0.1) firstAt = offset + 1;
+    if (wrongChannel == null && api.megaRoll(save, "geode4", 55 + offset, 0) < 0.1) wrongChannel = offset + 1;
+  }
+  assert.ok(firstAt > 0);
+  const list = api.megaDropPredictions(save).filter((item) => item.kind === "geode");
+  assert.equal(Math.min(...list.map((item) => item.left)), firstAt, "first geode drop lands on the ch20 roll");
+  if (wrongChannel !== firstAt) assert.ok(list.every((item) => item.left >= firstAt));
+});
+
+test("chapter boss uses mraid:<key> ch0 (shiny roll) and ch1 (drop roll) with the 0.03 base", () => {
+  const save = dropSave();
+  const api = loadMega(save);
+  const item = api.megaDropPredictions(save).find((entry) => entry.key === "manectite");
+  const key = "manectite";
+  let firstDrop = null;
+  for (let offset = 0; offset < 6000 && firstDrop == null; offset += 1) {
+    if (api.megaRoll(save, "mraid:" + key, offset, 1) < 0.03) firstDrop = offset + 1;
+  }
+  assert.equal(item.kind, "chapter");
+  assert.equal(item.left, firstDrop);
+  const bossShiny = api.megaRoll(save, "mraid:" + key, firstDrop - 1, 0) < 0.1;
+  assert.equal(item.shiny, bossShiny);
+});
+
+test("pity raises the drop chance only after the dry counter passes FROM", () => {
+  const api = loadMega(dropSave());
+  const key = "manectite";
+  // 找一个首颗掷点落在 [0.03, 0.365) 的 trainer 种子：无保底（dry=0）掉不出来，dry=100 时 chance=0.365 一颗就出
+  let seed = null;
+  for (let id = 1; id < 4000 && !seed; id += 1) {
+    const save = dropSave({ trainer: { since: 1700000000000, id: "s" + id } });
+    const roll1 = api.megaRoll(save, "mraid:" + key, 0, 1);
+    if (roll1 >= 0.03 && roll1 < 0.365) seed = save;
+  }
+  assert.ok(seed, "seed search should find a roll inside the pity window");
+  const plain = seed.mega;
+  seed.mega = { ...plain, r: { [key]: 0 }, dry: { [key]: { n: 100, s: 0 } } };
+  const boosted = predictOf(seed, key);
+  assert.equal(boosted.left, 1, "chance .365 makes the first boss drop");
+  seed.mega = { ...plain, r: { [key]: 0 }, dry: { [key]: { n: 0, s: 0 } } };
+  const base = predictOf(seed, key);
+  assert.ok(base.left > 1, "chance .03 does not make it drop");
+  // 保底只加在「还没到手」的那个成色上：已持异色、dry 只有普通计满 → 首颗仍是保底前 .03
+  seed.mega = { ...plain, r: { [key]: 0 }, s: { [key]: [1, 0] }, dry: { [key]: { n: 0, s: 100 } } };
+  assert.equal(predictOf(seed, key).left, base.left);
+});
+
+test("chapter fixed-rate gem (lucarionite) drops on the first boss and is always shiny", () => {
+  const save = dropSave();
+  const item = predictOf(save, "lucarionite");
+  assert.equal(item.status, "ready");
+  assert.equal(item.left, 1);
+  assert.equal(item.shiny, true);
+  // 已拿到异色 → 隐藏 / 算完成
+  const got = dropSave({ mega: { ...dropSave().mega, s: { lucarionite: [1, 0] } } });
+  const after = predictOf(got, "lucarionite");
+  assert.ok(!after || after.status === "done");
+});
+
+test("spot prediction: cooldown, pending wait/spot, and the qd pity default", () => {
+  const key = "gengarite";
+  // 冷却：battles 100、上次判定 90 → 还差 5 场
+  const cooling = dropSave({
+    stats: { battles: 100 },
+    mega: { ...dropSave().mega, q: { [key]: 0 }, qb: { [key]: 90 } },
+  });
+  const cool = predictOf(cooling, key);
+  assert.equal(cool.kind, "spot");
+  assert.equal(cool.unit, 2);
+  assert.equal(cool.cool, 5);
+  // 冷却结束（差 15 场）→ cool 0
+  const free = dropSave({
+    stats: { battles: 105 },
+    mega: { ...dropSave().mega, q: { [key]: 0 }, qb: { [key]: 90 } },
+  });
+  assert.equal(predictOf(free, key).cool, 0);
+  // 已触发待结算（wait）→ pending
+  const waiting = dropSave({
+    mega: { ...dropSave().mega, wait: { [key]: 1 } },
+  });
+  const pending = predictOf(waiting, key);
+  assert.equal(pending.status, "pending");
+  assert.equal(pending.pending, "wait");
+  assert.equal(pending.left, 0);
+  assert.equal(pending.shiny, true);
+  // 踩到定点还没领（mega.spot）→ pending spot
+  const spotted = dropSave({ mega: { ...dropSave().mega, spot: { key, shiny: false, place: "x" } } });
+  const spotPending = predictOf(spotted, key);
+  assert.equal(spotPending.status, "pending");
+  assert.equal(spotPending.pending, "spot");
+  // qd 缺省：没持有 → q；持有任一成色 → 0（游戏 we(te) 的缺省分支）
+  const api = loadMega(dropSave());
+  const fresh = dropSave({ mega: { ...dropSave().mega, q: { [key]: 40 } } });
+  const withQ = predictOf(fresh, key);
+  const firstHit = (() => {
+    let qd = 40;
+    for (let offset = 0; offset < 6000; offset += 1) {
+      const chance = Math.min(1, 0.01 + Math.max(0, qd + 1 - 30) * 0.005);
+      if (api.megaRoll(fresh, "spot:" + key, 40 + offset, 0) < chance) return offset + 1;
+      qd += 1;
+    }
+    return null;
+  })();
+  assert.equal(withQ.left, firstHit, "qd defaults to q when the stone is not held yet");
+  const held = dropSave({ mega: { ...dropSave().mega, g: { [key]: [1, 0] }, q: { [key]: 40 } } });
+  const heldHit = (() => {
+    let qd = 0;
+    for (let offset = 0; offset < 6000; offset += 1) {
+      const chance = Math.min(1, 0.01 + Math.max(0, qd + 1 - 30) * 0.005);
+      if (api.megaRoll(held, "spot:" + key, 40 + offset, 0) < chance) return offset + 1;
+      qd += 1;
+    }
+    return null;
+  })();
+  assert.equal(predictOf(held, key).left, heldHit, "qd defaults to 0 once one flavour is held");
+});
+
+test("weather slot chance matches the game's FNV roll and the rotation windows line up", () => {
+  const api = loadMega(dropSave());
+  // 独立算的黄金向量（游戏 WEATHER.B：FNV-1a + 三轮 avalanche）
+  assert.equal(api.megaWeatherChance("mraid:slowbronite|480000"), 0.5722324766684324);
+  assert.equal(api.megaWeatherChance("mraid:manectite|480000"), 0.04432859946973622);
+  assert.equal(api.megaWeatherChance("mraid:abomasite|480123"), 0.5300731419119984);
+  assert.equal(api.megaWeatherChance("mraid:lucarionite|479999"), 0.1567509425804019);
+  // 480000 时：manectite 开（.0443<.075）、slowbronite 关
+  assert.equal(api.megaBossSlotOpen("manectite", 480000, 0.075), true);
+  assert.equal(api.megaBossSlotOpen("slowbronite", 480000, 0.075), false);
+});
+
+test("raid rotation: open-now entries end in the future, upcoming start inside the hour, shiny stones hidden", () => {
+  const save = dropSave();
+  const api = loadMega(save);
+  const now = Date.UTC(2026, 11, 16, 12, 30, 0);
+  const rot = api.megaRaidRotation(save, now);
+  assert.equal(rot.items.length, 10);
+  assert.equal(rot.hidden, 0);
+  let withWindow = 0;
+  for (const item of rot.items) {
+    assert.ok(Array.isArray(item.windows));
+    if (item.windows.length) withWindow += 1;
+    for (const w of item.windows) assert.match(w, /^\d\d:\d\d–(\d\d:\d\d|24:00)$/);
+    // 当天完全没开窗的（7.5% 的格子，整天全黑很常见）不允许 nowOpen
+    if (!item.windows.length) assert.equal(item.nowOpen, false);
+  }
+  assert.ok(withWindow > 0, "a whole day with no boss window at all would be suspicious");
+  for (const cur of rot.current) {
+    assert.equal(cur.nowOpen, true);
+    assert.ok(cur.endAt > now, `${cur.key} open-now must end after now`);
+    assert.ok(cur.remaining.length > 0);
+  }
+  for (const up of rot.upcoming) {
+    assert.ok(up.startAt > now && up.startAt <= now + 3600000, `${up.key} starts within the hour`);
+    assert.ok(up.startsIn.length > 0);
+  }
+  // current 恰好等于「此刻开着的」那批
+  const curSlot = Math.floor(now / 3600000);
+  assert.deepEqual(
+    rot.items.filter((item) => api.megaBossSlotOpen(item.key, curSlot, 0.075)).map((item) => item.key).sort(),
+    rot.current.map((item) => item.key).sort(),
+  );
+  // 已拿异色石的章：隐藏、不出现
+  const got = dropSave({ mega: { ...dropSave().mega, s: { slowbronite: [1, 0] } } });
+  const rot2 = loadMega(got).megaRaidRotation(got, now);
+  assert.equal(rot2.hidden, 1);
+  assert.ok(!rot2.items.some((item) => item.key === "slowbronite"));
+  assert.equal(rot2.items.length, 9);
+});
+
+test("the mega panel renders both new read-only cards", () => {
+  const save = dropSave();
+  const html = loadMega(save).megaPanelHtml(save);
+  assert.ok(html.includes("megaDropTitle"));
+  assert.ok(html.includes("megaRaidTitle"));
+  // 预测卡片里每个未集齐的石头都有一条
+  assert.ok(html.includes("megaDropKindWild"));
+  assert.ok(html.includes("megaDropKindChapter"));
 });
