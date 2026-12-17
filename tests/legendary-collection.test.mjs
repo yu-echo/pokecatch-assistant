@@ -68,8 +68,9 @@ function loadAssistant() {
     activeRoamers, normalTransitChapter, actualStoryChapter, plansForSpecies, collectTick, specialMoonAt,
     switchChapter, orbFarmPlan, fixedSelectedUids, observeFixedFight, recommendFixedTeam,
     independentConditionPlan, roadPrerequisiteZones, specialCollectionTick, bestSpecialLineup,
-    simulateSpecialLineup, specialForecast, specialSkipBlocked, markSpecialSkipped, specialRosterSig,
-    noteFixedLoss, collectionPlansForSpecies, buildCollectionQueue };
+    simulateSpecialLineup, specialForecast, specialForecastCache, specialSkipBlocked, markSpecialSkipped, specialRosterSig,
+    noteFixedLoss, collectionPlansForSpecies, buildCollectionQueue,
+    setAutomaticFixedTeam: (fn) => { automaticFixedTeam = fn; } };
   openScreen = async () => { fixture.map.open = false; };
   runtime.mode = 'roaming';
   pacedClick = async (element, _label, _pacing, allowed = () => true) => {
@@ -290,6 +291,46 @@ test('hopeless fixed legendary is skipped instead of fighting it again, and retr
   assert.equal(p.specialSkipBlocked(save, plan), true);
   save.mons.push({ id: 150, uid: 'm1', reg: 'sinnoh', level: 100, rank: 0, shiny: false });
   assert.equal(p.specialSkipBlocked(save, plan), false);
+});
+
+test('after 3 losses an unwinnable automatic lineup is not dragged in: it is reported with its best simulated damage and skipped', async () => {
+  const { p, save, fixture } = loadAssistant();
+  const plan = { special: true, speciesId: 480, region: 'sinnoh', zone: '睿智洞窟', level: 100, chapter: 55 };
+  save.mons = [{ id: 150, uid: 'm1', reg: 'sinnoh', level: 100, rank: 0, shiny: false }];
+  save.eventTeams = { 'zone:480': ['m1'] };
+  save.road = ['m1'];
+  save.adv.zone = { id: 480, foe: 480 };
+  save.adv.nodes = [{ type: 'static', id: 480 }];
+  save.adv.node = 0;
+  // 先让 observeFixedFight 建好状态，再模拟「已经连败 3 场」。
+  await p.specialCollectionTick(save, plan);
+  p.runtime.specialFight.losses = 3;
+  // 换队一律返回赢不了的最强阵容（模拟最高 98% 血）—— 不能再拖进专属队伍白打 3 场。
+  let calls = 0;
+  p.setAutomaticFixedTeam(async () => {
+    calls += 1;
+    return { exhausted: true, best: { damage: 0.98, win: false, mons: [], signature: '[]' } };
+  });
+  await p.specialCollectionTick(save, plan);
+  assert.equal(calls, 1, 'the automatic rotation attempted once');
+  assert.ok(fixture.logs.some((line) => /自动阵容打不过/.test(line) && /没有能赢的阵容，模拟最高约 98% 血/.test(line) && /累计失败 0 次/.test(line)), 'the log says the best lineup cannot win and how much it chips');
+  assert.equal(p.specialSkipBlocked(save, plan), true, 'the target is skipped instead of burning more battles');
+  assert.equal(p.runtime.targetPlan, null);
+});
+
+test('special forecast is cached per roster and exposes the simulated lineup with its winning flag', () => {
+  const { p, save } = loadAssistant();
+  save.mons = [
+    { id: 150, uid: 'm1', level: 100, rank: 0, shiny: false },
+    { id: 445, uid: 'm2', level: 100, rank: 0, shiny: false },
+  ];
+  const plan = { special: true, speciesId: 480, region: 'sinnoh', level: 100 };
+  p.specialForecastCache.clear();
+  const first = p.specialForecast(save, plan, 480);
+  assert.equal(typeof first.win, 'boolean');
+  assert.ok(first.mons.length > 0, 'forecast exposes the lineup it simulated');
+  assert.ok(first.damage >= 0 && first.damage <= 1);
+  assert.equal(p.specialForecast(save, plan, 480), first, 'repeated forecasts reuse the cached lineup');
 });
 
 test('special forecast searches lineups by simulated damage and respects tried lineups', () => {

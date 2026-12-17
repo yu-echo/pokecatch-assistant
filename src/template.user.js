@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261217.1
+// @version      261217.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261217.1";
+  const VERSION = "261217.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -2933,7 +2933,7 @@
     let best = evaluate(bestTeam);
     for (let slot = 0; slot < bestTeam.length; slot += 1) {
       for (const candidate of pool) {
-        if (bestTeam.some((mon, index) => index !== slot && teamIdentity(mon) === teamIdentity(candidate))) continue;
+        if (bestTeam.some((mon, index) => index !== slot && teamMembersConflict(mon, candidate))) continue;
         const trial = bestTeam.slice();
         trial[slot] = candidate;
         const evaluated = evaluate(trial);
@@ -2979,7 +2979,7 @@
     let evaluations = 1;
     for (let slot = 0; slot < bestTeam.length; slot += 1) {
       for (const candidate of pool) {
-        if (bestTeam.some((mon, index) => index !== slot && teamIdentity(mon) === teamIdentity(candidate))) continue;
+        if (bestTeam.some((mon, index) => index !== slot && teamMembersConflict(mon, candidate))) continue;
         const trial = bestTeam.slice();
         trial[slot] = candidate;
         const evaluated = evaluate(trial);
@@ -2995,7 +2995,10 @@
   }
 
   function chapterOptimizationWorker(event) {
-    const { allies: allyRows, sequence, initialUids, excludedSignatures } = event.data;
+    const { allies: allyRows, sequence, initialUids, excludedSignatures, teamApart = [] } = event.data;
+    // 与主线程 `teamMembersConflict` 同规则；worker 里只能靠传进来的数据（TEAM_APART 成对互斥）。
+    const workerConflict = (a, b) => a.identity === b.identity
+      || teamApart.some(([id, ids]) => (a.id === id && ids.includes(b.id)) || (b.id === id && ids.includes(a.id)));
     const allyByUid = new Map(allyRows.map((ally) => [ally.uid, ally]));
     const excluded = new Set(excludedSignatures);
     const simulate = (uids) => {
@@ -3066,7 +3069,7 @@
     let best = evaluate(bestUids);
     for (let slot = 0; slot < bestUids.length; slot += 1) {
       for (const candidate of allyRows) {
-        if (bestUids.some((uid, index) => index !== slot && allyByUid.get(uid).identity === candidate.identity)) continue;
+        if (bestUids.some((uid, index) => index !== slot && workerConflict(allyByUid.get(uid), candidate))) continue;
         const trial = [...bestUids];
         trial[slot] = candidate.uid;
         const evaluated = evaluate(trial);
@@ -3115,7 +3118,7 @@
     const allies = pool.map((mon) => {
       const unit = freshBattleUnit({ ...mon });
       const matchups = Object.fromEntries([...enemyRows.values()].map((enemy) => [enemy.key, battleMatchup(unit, enemy.unit, enemy.damageMultiplier)]));
-      return { uid: String(mon.uid), identity: teamIdentity(mon), maxHp: unit.maxHp, matchups };
+      return { uid: String(mon.uid), id: Number(mon.id), identity: teamIdentity(mon), maxHp: unit.maxHp, matchups };
     });
     if (typeof Worker !== "function") return optimizeChapterTeam(save, candidates, initial, chapterIndex, scoreOptions, excludedSignatures);
     const blobUrl = URL.createObjectURL(new Blob([`self.onmessage = ${chapterOptimizationWorker.toString()};`], { type: "text/javascript" }));
@@ -3125,7 +3128,7 @@
         const timeout = setTimeout(() => { worker.terminate(); reject(new Error("battle worker timeout")); }, 5_000);
         worker.onmessage = (message) => { clearTimeout(timeout); worker.terminate(); resolve(message.data); };
         worker.onerror = (error) => { clearTimeout(timeout); worker.terminate(); reject(error); };
-        worker.postMessage({ allies, sequence: compactSequence, initialUids: initial.map((mon) => String(mon.uid)), excludedSignatures: [...excludedSignatures] });
+        worker.postMessage({ allies, sequence: compactSequence, initialUids: initial.map((mon) => String(mon.uid)), excludedSignatures: [...excludedSignatures], teamApart: [...SPECIAL_TEAM_APART].map(([id, ids]) => [id, ids.slice()]) });
       });
       const byUid = new Map(pool.map((mon) => [String(mon.uid), mon]));
       const team = result.uids.map((uid) => byUid.get(uid)).filter(Boolean);
@@ -3158,10 +3161,11 @@
     const availableIdentities = new Set(candidates.map(teamIdentity));
     const selected = [];
     const details = [];
+    // 同组（beingOf）或 TEAM_APART 成对的不能同队 —— 和游戏拖人进队的去重规则一致。
+    const conflicts = (mon, list) => list.some((other) => teamMembersConflict(mon, other));
     while (selected.length < 6 && selected.length < availableIdentities.size) {
-      const selectedIdentities = new Set(selected.map(teamIdentity));
       const ranked = candidates
-        .filter((mon) => !selectedIdentities.has(teamIdentity(mon)))
+        .filter((mon) => !conflicts(mon, selected))
         .map((mon) => ({ mon, ...scoreCandidate(mon, enemies, currentFive, selected, levelWeight, preferredLevel, save, fallbackLevel) }))
         .sort((a, b) => Number(preferredUids.has(String(b.mon.uid))) - Number(preferredUids.has(String(a.mon.uid))) || b.score - a.score);
       const choice = ranked[0];
@@ -3174,9 +3178,8 @@
     if (excludedSignatures.has(signature) && availableIdentities.size > 6) {
       const last = selected.pop();
       details.pop();
-      const selectedIdentities = new Set(selected.map(teamIdentity));
       const replacement = candidates
-        .filter((mon) => !selectedIdentities.has(teamIdentity(mon)) && teamIdentity(mon) !== teamIdentity(last))
+        .filter((mon) => !conflicts(mon, selected) && !teamMembersConflict(mon, last))
         .map((mon) => ({ mon, ...scoreCandidate(mon, enemies, currentFive, selected, levelWeight, preferredLevel, save, fallbackLevel) }))
         .sort((a, b) => Number(preferredUids.has(String(b.mon.uid))) - Number(preferredUids.has(String(a.mon.uid))) || b.score - a.score)[0];
       if (replacement) {
@@ -4006,8 +4009,30 @@
       renderStatus();
       return;
     }
-    await configurePreset(4, plan.mons.map((mon) => mon.uid));
-    runtime.lastTeamSignature = fifthTeamSignature(readSave());
+    const applied = await configurePreset(4, plan.mons.map((mon) => mon.uid));
+    const appliedSave = readSave();
+    const appliedUids = applied?.uids || [];
+    const appliedMons = appliedUids
+      .map((uid) => appliedSave.mons.find((mon) => String(mon.uid) === String(uid)))
+      .filter(Boolean);
+    // configurePreset 遇到游戏互斥（两只 mega / 同组 / TEAM_APART）会用替补顶位：把 plan 同步成真正上场的那套，
+    // 否则「已应用」的名字、攻略在位判定、pushBest 记账全拿着没上场的旧名单。
+    if (appliedUids.length && appliedMons.length === appliedUids.length) {
+      const changed = appliedUids.length !== plan.mons.length
+        || appliedUids.some((uid, index) => String(plan.mons[index]?.uid) !== String(uid));
+      if (changed) {
+        plan.mons = appliedMons;
+        plan.signature = appliedMons.map((mon) => String(mon.uid)).sort().join("|");
+        plan.details = appliedMons.map((mon, index) => ({
+          uid: mon.uid,
+          id: mon.id,
+          name: species(mon.id)?.n || String(mon.id),
+          score: plan.details?.[index]?.score,
+          reason: plan.details?.[index]?.reason,
+        }));
+      }
+    }
+    runtime.lastTeamSignature = fifthTeamSignature(appliedSave);
     runtime.teamStatus = `已应用：${plan.details.map((item) => item.name).join("、")}`;
     // 记下"场上这套是攻略阵容"：下次本地重排再失败时，才分得清是「没换队」还是「攻略在位」。
     // chapter 兜底到当前章节：按「重新生成阵容」上阵时还没有推图目标，pushChapter 是 null，
@@ -4063,8 +4088,54 @@
     await jitter(450, 1_100);
   }
 
+  // 把推荐阵容按游戏自己的互斥规则过一遍（beingOf 同组 / TEAM_APART 成对）：
+  // 游戏拖第二只 mega 进队会把第一只顶回电脑，照单全拖必定少一只 —— 旧代码到这里就
+  // 「第五队未能完整应用」，整个收集流程卡死。冲突的后一只不拖，改用同地区可出战的替补顶上
+  // （综合能力从高到低），并把换了谁写进日志。
+  function legalizePresetTeam(save, desiredUids) {
+    const wantedInput = [...new Set(desiredUids.map(String))];
+    const byUid = new Map((save.mons || []).map((mon) => [String(mon.uid), mon]));
+    const nameOf = (mon, uid) => species(mon?.id)?.n || String(mon?.id ?? uid);
+    const wanted = [];
+    const dropped = [];
+    const substitutes = [];
+    for (const uid of wantedInput) {
+      const mon = byUid.get(uid);
+      if (!mon) {
+        dropped.push(`${uid}（电脑里没有这只）`);
+        continue;
+      }
+      if (wanted.some((other) => teamMembersConflict(mon, byUid.get(other)))) {
+        dropped.push(`${nameOf(mon, uid)}（${species(mon.id)?.mega ? "一队只能一只超级进化" : "同组/互斥不能同队"}）`);
+        continue;
+      }
+      wanted.push(uid);
+    }
+    if (dropped.length) {
+      const pool = availableTeamCandidates(save)
+        .filter((mon) => !wantedInput.includes(String(mon.uid)) && !wanted.includes(String(mon.uid)))
+        .filter((mon) => !wanted.some((other) => teamMembersConflict(mon, byUid.get(other))))
+        .sort((a, b) => combinedStatValue(b) - combinedStatValue(a));
+      while (wanted.length < wantedInput.length && pool.length) {
+        const pick = pool.shift();
+        wanted.push(String(pick.uid));
+        substitutes.push(nameOf(pick, pick.uid));
+      }
+    }
+    return { wanted, dropped, substitutes };
+  }
+
   async function configurePreset(presetIndex, desiredUids) {
     if (desiredUids.length < 1) throw new Error("推荐阵容为空");
+    const label = presetIndex === 4 ? "第五队" : `队伍${presetIndex + 1}`;
+    const normalized = legalizePresetTeam(readSave(), desiredUids);
+    if (normalized.dropped.length || normalized.substitutes.length) {
+      const parts = [];
+      if (normalized.dropped.length) parts.push(`剔除 ${normalized.dropped.join("、")}`);
+      if (normalized.substitutes.length) parts.push(`换成 ${normalized.substitutes.join("、")}`);
+      log(`${label}按游戏互斥规则调整：${parts.join("；")}`);
+    }
+    desiredUids = normalized.wanted;
     await openScreen("team");
     const preset = await waitFor(() => document.querySelector(`#team-sets [data-set="${presetIndex}"]`), { label: `队伍${presetIndex + 1}` });
     await pacedClick(preset, `队伍${presetIndex + 1}预设`);
@@ -4136,8 +4207,28 @@
       search.dispatchEvent(new Event("input", { bubbles: true }));
       await jitter(180, 420);
     }
-    const final = readSave().team;
-    if (desiredUids.some((uid) => !final.includes(uid))) throw new Error("第五队未能完整应用");
+    const finalSave = readSave();
+    const final = [...finalSave.team];
+    const missing = desiredUids.filter((uid) => !final.includes(uid));
+    if (missing.length) {
+      // 缺谁、被谁顶掉都写清楚，不再只丢一句「第五队未能完整应用」让人猜。
+      const detail = missing.map((uid) => {
+        const mon = finalSave.mons.find((item) => String(item.uid) === String(uid));
+        const blocker = final
+          .map((other) => finalSave.mons.find((item) => String(item.uid) === String(other)))
+          .find((other) => mon && teamMembersConflict(mon, other));
+        const name = mon ? species(mon.id)?.n || mon.id : uid;
+        return blocker ? `${name}（被${species(blocker.id)?.n || blocker.id}顶掉）` : name;
+      }).join("、");
+      throw new Error(`${label}未能完整应用：${detail}`);
+    }
+    return {
+      uids: final,
+      names: final.map((uid) => {
+        const mon = finalSave.mons.find((item) => String(item.uid) === String(uid));
+        return species(mon?.id)?.n || String(uid);
+      }),
+    };
   }
 
   function pokemonHomeRegion(mon) {
@@ -4155,9 +4246,32 @@
     return (save?.mons || []).filter((mon) => mon?.uid && mon.level > 0 && isMonAvailableInCurrentRegion(save, mon));
   }
 
+  // 原生队伍编辑器的互斥对（游戏里的 `TEAM_APART`）：焰白/暗黑酋雷姆不能和对应的黑白龙同队。
+  const SPECIAL_TEAM_APART = new Map([[643, [64602]], [644, [64601]]]);
+
+  // 和游戏 `beingOf(mon)`（压缩包里的 `mo`）同一套分组：
+  //   · 所有超级进化形态归一组 `"mega"` —— 一队只能有一只 mega，拖第二只进去会把第一只顶回电脑；
+  //   · 独占形态（代欧奇希斯 / 洛托姆 / 未知图腾…）按基础种族归一组（`u`）；
+  //   · 其余按「闪光 / 普通 + 种族」分组 —— 同种同色不能同队，闪光与普通可以。
+  // 以前这里只比 `u` 和种族号：看不出两只 mega 互斥，推荐阵容把两只 mega 放一起，
+  // 拖第二只时游戏把第一只顶回电脑，最后一定缺一只 →「第五队未能完整应用」。
   function teamIdentity(mon) {
-    const singleFormBase = species(mon?.id)?.u;
-    return singleFormBase == null ? "species:" + mon?.id : "single:" + singleFormBase;
+    if (!mon) return "";
+    const meta = species(mon.id);
+    if (meta?.mega) return "mega";
+    const singleFormBase = meta?.u;
+    if (singleFormBase != null) return "single:" + singleFormBase;
+    return (mon.shiny ? "shiny:" : "mon:") + mon.id;
+  }
+
+  // 两只不能同队：beingOf 同组，或 TEAM_APART 成对（游戏 `keepOne / keepAll` 里的 `No` / `Bo`）。
+  function teamMembersConflict(a, b) {
+    if (!a || !b) return false;
+    const left = Number(a.id);
+    const right = Number(b.id);
+    return teamIdentity(a) === teamIdentity(b)
+      || Boolean(SPECIAL_TEAM_APART.get(left)?.includes(right))
+      || Boolean(SPECIAL_TEAM_APART.get(right)?.includes(left));
   }
 
   function preferredTeamCandidates(save, config = settings.candidatePool) {
@@ -4826,8 +4940,6 @@
 
   const SPECIAL_ROTATE_AFTER = 3;
   const SPECIAL_MAX_LINEUPS = 4;
-  // The native team editor also enforces these mutually exclusive legendary pairs.
-  const SPECIAL_TEAM_APART = new Map([[643, [646, 64602]], [644, [646, 64601]]]);
 
   function fixedTeamUids(save, zoneId) {
     const zone = DATA.specialZones.find((item) => item.id === zoneId);
@@ -4878,9 +4990,10 @@
 
   // ── 固定神兽：模拟判定「打不过就换下一个」──────────────────────────────
   // 借鉴 PokeCatch-Helper 的传说宝可梦流程：先在游戏公式里把最强阵容重放一遍，
-  // 明显打不过的不再反复换队硬撞 —— 记成「打不过」跳过，换下一个收集目标；
-  // 等 PC 变强（候选前 24 只的等级/个体变了）或 6 小时后自动再试。
-  const SPECIAL_HOPELESS_DAMAGE = 0.8;
+  // 模拟最强也赢不了（不是「打掉 80% 以下」才算）就不再反复换队硬撞 —— 记成「打不过」
+  // 跳过，换下一个收集目标；等 PC 变强（候选前 24 只的等级/个体变了）或 6 小时后自动再试。
+  // 2026-12-17 真机：最强也只有 96% / 98% 血时旧阈值不跳过，连败 3 次换一套仍是 96%→98% 的
+  // 近似阵容，再连败 3 次…… 四套烧完才放弃，用户看到的就是「一直连败都不换人」。
   const SPECIAL_SKIP_MS = 6 * 60 * 60 * 1000;
   const SPECIAL_SKIP_KEY = "pokecatch-assistant:special-skips-v1";
   const specialForecastCache = new Map();
@@ -5029,7 +5142,12 @@
     const key = `${plan.speciesId}|${foe}|${plan.level || 100}|${specialRosterSig(save, plan.region)}`;
     if (!specialForecastCache.has(key)) {
       if (specialForecastCache.size > 64) specialForecastCache.clear();
-      specialForecastCache.set(key, bestSpecialLineup(save, plan, foe, new Set(), []) || { win: false, damage: 0, mons: [] });
+      const best = bestSpecialLineup(save, plan, foe, new Set(), []) || { win: false, damage: 0, mons: [] };
+      // 玩家自己配的专属队伍（或当前的第五队）也模拟一遍：它能赢就不能把地点判成打不过。
+      const legal = new Map((save.mons || []).map((mon) => [String(mon.uid), mon]));
+      const native = fixedSelectedUids(save, plan).map((uid) => legal.get(uid)).filter(Boolean);
+      const nativeSim = native.length ? { mons: native, ...simulateSpecialLineup(save, plan, foe, native) } : null;
+      specialForecastCache.set(key, nativeSim?.win && !best.win ? nativeSim : best);
     }
     return specialForecastCache.get(key);
   }
@@ -5127,9 +5245,9 @@
 
   function fixedTeamCompatible(a, b, elite) {
     const legendary = (mon) => species(mon.id)?.g || species(mon.id)?.m;
-    return teamIdentity(a) !== teamIdentity(b)
-      && !SPECIAL_TEAM_APART.get(Number(a.id))?.includes(Number(b.id))
-      && !SPECIAL_TEAM_APART.get(Number(b.id))?.includes(Number(a.id))
+    return !teamMembersConflict(a, b)
+      // 精英 / 联盟的规则更严：同种（闪光或普通）也只能带一只；传说只带一只。
+      && !(elite && Number(a?.id) === Number(b?.id))
       && !(elite && legendary(a) && legendary(b));
   }
 
@@ -5253,9 +5371,16 @@
     if (!allowed() || nativeFixedEditor()) return { interrupted: true };
     const current = readSave();
     // 换队也按真实战斗公式挑最能打的一套（启发式只用来圈定候选池），换完后把模拟伤害写进日志。
-    const team = bestSpecialLineup(current, plan, foe, excluded, popular)
+    let team = bestSpecialLineup(current, plan, foe, excluded, popular)
       || recommendFixedTeam(current, plan, foe, excluded, popular);
     if (!team) return { exhausted: true };
+    // 固定神兽：模拟都赢不了的阵容别换上去 —— 3 场必败只是白烧十分钟，直接算「换遍也打不过」，
+    // 让上层写日志跳过、换下一个收集目标。精英赛的模拟公式和神兽地点不同，不拿这条卡精英。
+    if (plan.special) {
+      const sim = team.win !== undefined ? team : { ...team, ...simulateSpecialLineup(current, plan, foe, team.mons) };
+      if (!sim.win) return { exhausted: true, best: sim };
+      team = sim;
+    }
     return await configureFixedTeam(plan, team, { allowed, mayEdit }) ? { team } : { interrupted: true };
   }
 
@@ -5402,7 +5527,8 @@
         } else if (result.exhausted) {
           state.exhausted = true;
           const totalTries = Number(fresh.legTries?.[state.foe] || 0);
-          const reason = `自动阵容换遍了也打不过（累计失败 ${Math.max(SPECIAL_ROTATE_AFTER * SPECIAL_MAX_LINEUPS, totalTries)} 次）`;
+          const bestPct = result.best?.damage != null ? `，模拟最高约 ${Math.round(result.best.damage * 100)}% 血` : "";
+          const reason = `自动阵容打不过（没有能赢的阵容${bestPct}，累计失败 ${totalTries} 次）`;
           markSpecialSkipped(fresh, plan, reason);
           log(`${name}（${plan.zone}）：${reason}，先跳过，换下一个收集目标`);
           clearCollectionTarget();
@@ -5421,11 +5547,11 @@
         return;
       }
 
-      // 进去之前先算一遍：模拟最强一套阵容也只能打掉不到 80% 血 → 明显打不过，
-      // 不进去白送，直接跳过换下一个收集目标（6 小时后或 PC 变强再试）。
+      // 进去之前先算一遍：模拟最强的几套阵容没有一套能赢 → 判定打不过，
+      // 不进去白送 3 场，直接跳过换下一个收集目标（6 小时后或 PC 变强再试）。
       if (plan.special) {
         const forecast = specialForecast(fresh, plan, Number(fresh.adv.zone?.foe ?? id));
-        if (forecast.mons?.length && !forecast.win && forecast.damage < SPECIAL_HOPELESS_DAMAGE) {
+        if (forecast.mons?.length && !forecast.win) {
           const pct = Math.round(forecast.damage * 100);
           const reason = `自动阵容打不过（模拟最强阵容只打掉约 ${pct}% 血）`;
           markSpecialSkipped(fresh, plan, reason);
@@ -10179,10 +10305,10 @@
       return autoSkip(t("blocLocked"));
     }
 
-    // 游戏按状态渲染三种互斥的按钮：
+    // 游戏按状态渲染按钮（242da9ca97）：
     //   今天已打 → 一个 .mp-go[disabled]，data-bb-go 和 data-bb-team 都没有
-    //   还没队伍 → 只有 data-bb-team（按钮写着「选择队伍」）
-    //   已配好队 → 只有 data-bb-go（按钮写着「攻击」）
+    //   还没队伍 → 只有 data-bb-team（「Choisir l'équipe」）
+    //   已配好队 → .bb-acts 里同时有 data-bb-team（「Changer」）和 data-bb-go（「Attaquer」）
     // 所以「没有 data-bb-go」不等于今天做完了，必须先看有没有 data-bb-team。
     const found = await waitFor(() => {
       const root = document.querySelector(BLOC.root);
@@ -10202,36 +10328,57 @@
       return autoSkip(t("autoSkipBloc"));
     }
 
-    if (found.go) {
-      if (found.go.disabled) {
-        // 按钮被写成「攻击中…」时游戏正在放攻击动画，今天其实已经开打了。
-        settings.blocRunDay = ugParisDay();
-        saveSettings();
-        autoNote("bloc", "今日攻击进行中");
-        return true;
+    if (found.go?.disabled) {
+      // 按钮被写成「攻击中…」时游戏正在放攻击动画，今天其实已经开打了。
+      settings.blocRunDay = ugParisDay();
+      saveSettings();
+      autoNote("bloc", "今日攻击进行中");
+      return true;
+    }
+
+    // 攻击前先点游戏自己的「Optimiser」（#evt-opt）：**队伍已经配好、data-bb-go 在位时也要点**。
+    // 宝可方块 Boss 每天换属性，昨天配好的队伍今天未必最强；已配队时游戏仍然渲染
+    // 「Changer」(data-bb-team)，点开队伍面板就能看到 #evt-opt。没有首领时该按钮不存在。
+    const opener = found.go
+      ? document.querySelector(BLOC.root)?.querySelector(BLOC.team) || null
+      : found.team;
+    let optimize = null;
+    if (opener) {
+      await pacedClick(opener, "打开方块队伍");
+      await waitFor(evtPickOpen, { label: "队伍面板", timeout: 6_000 });
+      // 有首领时 noBoss 为 false，游戏才会渲染这个按钮；没有就说明今天没首领。
+      const button = document.querySelector(`${EVT_PICK} #evt-opt`);
+      if (button) {
+        optimize = button;
+        await pacedClick(button, "游戏优化配队");
+        await sleep(400);
       }
-      await pacedClick(found.go, "攻击");
+      const close = evtPickClose();
+      if (close) {
+        await pacedClick(close, "关闭队伍面板");
+        await waitFor(() => !evtPickOpen(), { label: "关闭队伍面板", timeout: 5_000 });
+      }
+      await sleep(300);
+    } else if (!found.go) {
+      throw new Error("宝可方块页没渲染出队伍按钮");
+    }
+
+    if (found.go && !optimize) {
+      // 旧版页面没有「Changer」按钮、或今天没首领没得优化：队伍已就绪，直接攻击。
+      // 开过面板又关掉时页面可能已重绘 —— 旧节点断开了就重新取一个「攻击」按钮。
+      const direct = found.go.isConnected !== false && !found.go.disabled
+        ? found.go
+        : await waitFor(() => {
+          const button = document.querySelector(`${BLOC.root} ${BLOC.go}`);
+          return button && !button.disabled ? button : null;
+        }, { label: "攻击按钮", timeout: 6_000 });
+      await pacedClick(direct, "攻击");
       settings.blocRunDay = ugParisDay();
       saveSettings();
       autoNote("bloc", "已有队伍，直接攻击");
       log("宝可方块：队伍已就绪，直接开始今日攻击", "info");
       return true;
     }
-
-    await pacedClick(found.team, "打开方块队伍");
-    await waitFor(evtPickOpen, { label: "队伍面板", timeout: 6_000 });
-    // 有首领时 noBoss 为 false，游戏才会渲染这个按钮；没有就说明今天没首领。
-    const optimize = document.querySelector(`${EVT_PICK} #evt-opt`);
-    if (optimize) {
-      await pacedClick(optimize, "游戏优化配队");
-      await sleep(400);
-    }
-    const close = evtPickClose();
-    if (close) {
-      await pacedClick(close, "关闭队伍面板");
-      await waitFor(() => !evtPickOpen(), { label: "关闭队伍面板", timeout: 5_000 });
-    }
-    await sleep(300);
 
     const attack = await waitFor(() => {
       const button = document.querySelector(`${BLOC.root} ${BLOC.go}`);
@@ -10243,7 +10390,7 @@
     settings.blocRunDay = ugParisDay();
     saveSettings();
     autoNote("bloc", optimize ? "用游戏优化配队并攻击" : "配队并攻击");
-    log("宝可方块：已配置队伍并开始今日攻击", "info");
+    log(optimize ? "宝可方块：已用游戏优化配队并开始今日攻击" : "宝可方块：已配置队伍并开始今日攻击", "info");
     return true;
   }
 

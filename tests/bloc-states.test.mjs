@@ -18,11 +18,12 @@ function block(startMarker, endMarker) {
 const DAY = "2026-12-07";
 const SOURCE = block("  async function blocAutoTick() {", "  // ── 对战塔（每周）");
 
-// 宝可方块只有三种按钮状态，而且互斥：
+// 宝可方块按钮状态（242da9ca97）：
 //   今天已打 → 一个 .mp-go[disabled]，data-bb-go 和 data-bb-team 都不在
-//   还没配队 → 只有 data-bb-team
-//   配好队   → 只有 data-bb-go
+//   还没配队 → 只有 data-bb-team（Choisir l'équipe）
+//   配好队   → .bb-acts 里同时有 data-bb-team（Changer）和 data-bb-go（Attaquer）
 // 用户说已经解锁了，所以这条线现在真的会开跑 —— 用一份假 DOM 把每种状态都走一遍。
+// 已配好队时也要先点开 Changer 面板里的 #evt-opt（Optimiser），再关闭面板攻击。
 function loadBloc(world = {}) {
   const clicks = [];
   const notes = {};
@@ -103,6 +104,16 @@ test("an attack button that is already there is clicked straight away", async ()
   assert.deepEqual(api.clicks, ["攻击"]);
   assert.equal(api.settings.blocRunDay, DAY);
   assert.equal(api.notes.bloc, "已有队伍，直接攻击");
+});
+
+test("a team that is already set still goes through the game optimiser before attacking", async () => {
+  // 已配队（data-bb-go 在位）且游戏还渲染了 Changer + Optimiser → 必须先优化。
+  const api = loadBloc({ go: { disabled: false }, teamButton: { disabled: false, id: "change" }, optimize: { id: "evt-opt" }, afterGo: { disabled: false } });
+  assert.equal(await api.tick(), true);
+  assert.deepEqual(api.clicks, ["打开方块队伍", "游戏优化配队", "关闭队伍面板", "攻击"]);
+  assert.equal(api.notes.bloc, "用游戏优化配队并攻击");
+  assert.equal(api.settings.blocRunDay, DAY);
+  assert.ok(api.logs.some((line) => line.includes("已用游戏优化配队")), "log records the optimiser was used");
 });
 
 test("a disabled attack button means the attack is already running", async () => {

@@ -1,5 +1,29 @@
 # Changelog
 
+## 261217.2 — 2026-12-17
+
+### 修：「第五队未能完整应用」—— 队伍按游戏互斥规则先过滤再拖
+
+游戏 `beingOf` 把所有超级进化形态并进同一个 `"mega"` 组，`keepOne` 一队只留一只 mega；`TEAM_APART` 是 `[[643,[64602]],[644,[64601]]]`（只有焰白/暗黑酋雷姆，640 普通酋雷姆不冲突）。旧的 `teamIdentity` 只比独占形态 `u` 与种族号，推荐阵容可能带两只 mega，拖第二只时游戏把第一只踢回电脑，最后一个 uid 永远等不到，整条收集链卡死在「第五队未能完整应用」。
+
+- `scripts/build.mjs` 给 `DATA.species` 的 mega 形态补 `mega: true`（50 个）；`teamIdentity` 改为 mega 共用一组、闪光与普通分组不同、独占形态按基础种族；新增 `teamMembersConflict` 同时检查 `beingOf` 同组与 `TEAM_APART`。
+- `recommendTeam`、章优化 / worker（`teamApart` 传入 worker）、`fixedTeamCompatible` 全部改用冲突判定：自动阵容不再出现两只 mega、不再成对放 TEAM_APART。
+- 新增 `legalizePresetTeam`：`configurePreset` 拖拽前先按互斥规则过一遍 desired 名单，冲突者剔除并写日志「第五队按游戏互斥规则调整：剔除 X（一队只能一只超级进化）；换成 Y」，用同地区可出战、能力最高的替补顶上；替补也不够时不再静默，报「未能完整应用：X（被 Y 顶掉）」。
+- `applyRecommendedTeam` 以 `configurePreset` 实际落盘的名单回写 `teamPlan` 与签名。
+
+### 修：固定神兽一直连败不换人 / 换上去还是打不过
+
+5 级鲤鱼王级别的强度卡在 100 级由克希时，旧逻辑要「连败 3 次 → 换 4 套近似阵容 → 全输才放弃」；而且选队只看模拟伤害，98% 血但赢不了的阵容也会被换上去白打 3 场。
+
+- 删掉 `SPECIAL_HOPELESS_DAMAGE`（0.8 阈值）：进地点前 `specialForecast` 只要模拟最强阵容 **赢不了** 就判定打不过并跳过，不再看打掉多少血；`specialForecast` 同时模拟玩家自己配的专属队伍/当前第五队，能赢就不判死。
+- `automaticFixedTeam`：固定神兽换队时若最佳模拟结果 `win === false`（含回退的启发式阵容），不拖进专属队伍，直接返回 `{ exhausted: true, best }`；`specialCollectionTick` 写「自动阵容打不过（没有能赢的阵容，模拟最高约 X% 血，累计失败 N 次），先跳过，换下一个收集目标」并 `markSpecialSkipped`。
+- 精英赛不套此规则（模拟公式不同）。
+
+### 改：宝可方块打首领前先点游戏自己的「Optimiser」
+
+- `blocAutoTick`：已有队伍（`data-bb-go` 在位）时也先点 `data-bb-team`（「Changer」）打开队伍面板 → 点 `#evt-pick #evt-opt`（「Optimiser」，无首领时不渲染则跳过）→ 关面板 → 点攻击；日志分别写「已用游戏优化配队并开始今日攻击」/「队伍已就绪，直接开始今日攻击」。
+- 页面三态注释更新：已配队时 `.bb-acts` 同时有 `data-bb-team` 与 `data-bb-go`。
+
 ## 261217.1 — 2026-12-17
 
 ### 更新机制向 PokeCatch-Helper 看齐

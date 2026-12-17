@@ -273,6 +273,7 @@ test("whole-team chapter optimization can replace a greedy weak member", () => {
     chapter: () => ({ steps: [{ kind: "route" }] }),
     scoreCandidate: (mon) => ({ score: mon.score }),
     teamIdentity: (mon) => mon.id,
+    teamMembersConflict: (a, b) => a.id === b.id,
     // 池子上限是模块级常量，沙箱只抠函数，得显式喂进去。
     TEAM_POOL_LIMIT: 30,
     simulateChapterTeam: (_save, team) => {
@@ -530,11 +531,26 @@ test("new regions accept missing presets and only recommend locally available Po
   assert.ok(source.includes("const fullTeamSize = requiredTeamSize(save);"));
 });
 
-test("automatic teams never recommend duplicate species or mutually exclusive forms", () => {
-  const { teamIdentity } = sourceFunctions(["teamIdentity"], { species: (id) => data.species[id] });
-  assert.equal(teamIdentity({ id: 25, shiny: false }), teamIdentity({ id: 25, shiny: true }));
+test("automatic teams follow the game's own beingOf/TEAM_APART rules (one mega, one shared being group)", () => {
+  const megaA = data.mega.gems[0].mega;
+  const megaB = data.mega.gems[1].mega;
+  const { teamIdentity, teamMembersConflict } = sourceFunctions(["teamIdentity", "teamMembersConflict"], {
+    species: (id) => data.species[id],
+    SPECIAL_TEAM_APART: new Map([[643, [64602]], [644, [64601]]]),
+  });
+  // 和游戏 `beingOf`（压缩包里的 `mo`）对齐：
+  //   · 所有超级进化形态共用一个 "mega" 组 —— 一队只能一只 mega，拖第二只进去第一只被顶回电脑；
+  //   · 同种闪光/普通算两组（游戏允许它们同队）；独占形态与基础种族同组（代欧奇希斯）。
+  assert.equal(teamIdentity({ id: megaA }), "mega");
+  assert.equal(teamIdentity({ id: megaA }), teamIdentity({ id: megaB }), "all mega forms share one slot");
+  assert.notEqual(teamIdentity({ id: 25, shiny: false }), teamIdentity({ id: 25, shiny: true }), "shiny and normal copies are separate groups in the game");
   assert.equal(teamIdentity({ id: 386 }), teamIdentity({ id: 38601 }));
   assert.notEqual(teamIdentity({ id: 351 }), teamIdentity({ id: 35101 }));
+  assert.equal(teamIdentity({ id: 64601 }), teamIdentity({ id: 64602 }), "both Kyurem fusions are the same single form group");
+  assert.equal(teamMembersConflict({ id: megaA }, { id: megaB }), true);
+  assert.equal(teamMembersConflict({ id: 643 }, { id: 64602 }), true, "TEAM_APART pair");
+  assert.equal(teamMembersConflict({ id: 643 }, { id: 646 }), false, "plain Kyurem is allowed next to Reshiram");
+  assert.equal(teamMembersConflict({ id: 25, shiny: false }, { id: 25, shiny: true }), false);
 
   const { recommendTeam } = sourceFunctions(["recommendTeam"], {
     DEFAULT_LEVEL_WEIGHT: 0.22,
@@ -542,6 +558,7 @@ test("automatic teams never recommend duplicate species or mutually exclusive fo
     teamCandidatesForRecommendation: (save) => save.mons,
     preferredTeamCandidates: () => [],
     teamIdentity,
+    teamMembersConflict,
     scoreCandidate: (mon) => ({ score: mon.score, reason: String(mon.score) }),
     removeClearlyDominatedCandidates: (_save, candidates) => candidates,
     species: (id) => data.species[id],
@@ -553,6 +570,8 @@ test("automatic teams never recommend duplicate species or mutually exclusive fo
       { uid: "best-25", id: 25, score: 100 },
       { uid: "form-386", id: 38601, score: 90 },
       { uid: "base-386", id: 386, score: 80 },
+      { uid: "mega-a", id: megaA, score: 99 },
+      { uid: "mega-b", id: megaB, score: 98 },
       ...[1, 2, 3, 4, 5].map((id) => ({ uid: `unique-${id}`, id, score: 70 - id })),
     ],
   }, []);
@@ -560,7 +579,32 @@ test("automatic teams never recommend duplicate species or mutually exclusive fo
   assert.ok(plan.mons.some((mon) => mon.uid === "best-25"));
   assert.equal(plan.mons.filter((mon) => mon.id === 25).length, 1);
   assert.equal(plan.mons.filter((mon) => [386, 38601].includes(mon.id)).length, 1);
+  assert.equal(plan.mons.filter((mon) => [megaA, megaB].includes(mon.id)).length, 1, "never two mega forms in one team");
   assert.equal(new Set(plan.mons.map(teamIdentity)).size, plan.mons.length);
+  // 但闪光 + 普通同种可以一起上（游戏允许），别被当成重复踢掉。
+  const mixed = recommendTeam({
+    team: [],
+    mons: [
+      { uid: "plain-25", id: 25, shiny: false, score: 90 },
+      { uid: "shiny-25", id: 25, shiny: true, score: 85 },
+      ...[1, 2, 3, 4].map((id) => ({ uid: `mix-${id}`, id, score: 60 - id })),
+    ],
+  }, []);
+  assert.equal(mixed.mons.length, 6);
+  assert.ok(mixed.mons.some((mon) => mon.uid === "plain-25") && mixed.mons.some((mon) => mon.uid === "shiny-25"));
+  // TEAM_APART：莱希拉姆与焰白酋雷姆不能同队，但普通酋雷姆不冲突。
+  const legends = recommendTeam({
+    team: [],
+    mons: [
+      { uid: "reshiram", id: 643, score: 100 },
+      { uid: "white-kyurem", id: 64602, score: 99 },
+      { uid: "kyurem", id: 646, score: 98 },
+      ...[1, 2, 3, 4, 5].map((id) => ({ uid: `legend-fill-${id}`, id, score: 80 - id })),
+    ],
+  }, []);
+  assert.equal(legends.mons.filter((mon) => [643, 64602].includes(mon.id)).length, 1, "TEAM_APART pair never shares a team");
+  assert.ok(legends.mons.some((mon) => mon.id === 646), "plain Kyurem still teams up with Reshiram");
+  assert.equal(legends.mons.length, 6);
 
   const retryWithoutSeventhSpecies = recommendTeam({
     team: [],
@@ -568,6 +612,51 @@ test("automatic teams never recommend duplicate species or mutually exclusive fo
   }, [], { excludedSignatures: new Set([plan.signature]) });
   assert.equal(retryWithoutSeventhSpecies.mons.length, 6);
   assert.equal(retryWithoutSeventhSpecies.signature, plan.signature);
+});
+
+test("preset lineups are legalised against the game's conflict rules before dragging", () => {
+  const megaA = data.mega.gems[0].mega;
+  const megaB = data.mega.gems[1].mega;
+  const { teamIdentity, teamMembersConflict, legalizePresetTeam } = sourceFunctions(
+    ["teamIdentity", "teamMembersConflict", "legalizePresetTeam"], {
+      species: (id) => data.species[id],
+      SPECIAL_TEAM_APART: new Map([[643, [64602]], [644, [64601]]]),
+      availableTeamCandidates: (save) => save.mons.filter((mon) => mon.level > 0),
+      combinedStatValue: (mon) => mon.power,
+    },
+  );
+  const save = {
+    mons: [
+      { uid: "m1", id: megaA, level: 100, power: 99 },
+      { uid: "m2", id: megaB, level: 100, power: 98 },
+      { uid: "a", id: 25, level: 100, power: 80 },
+      { uid: "b", id: 6, level: 100, power: 70 },
+      { uid: "c", id: 9, level: 100, power: 60 },
+    ],
+  };
+  // 推荐阵容含两只 mega → 后一只被游戏踢回电脑。先剔除并说明原因，再用电脑里最强替补顶上，
+  // 不再照单全拖换来一句「第五队未能完整应用」。
+  const fixed = legalizePresetTeam(save, ["m1", "m2", "a"]);
+  assert.deepEqual(Array.from(fixed.wanted), ["m1", "a", "b"]);
+  assert.ok(fixed.dropped[0].includes(data.species[megaB].n), "the dropped mega is named");
+  assert.ok(fixed.dropped[0].includes("一队只能一只超级进化"), "and the game rule is quoted");
+  assert.deepEqual(Array.from(fixed.substitutes), [data.species[6].n]);
+  assert.equal(teamMembersConflict(save.mons[0], save.mons[1]), true);
+  // 替补池为空时只剔除，不硬凑重复成员。
+  const noBackup = legalizePresetTeam({ mons: save.mons.slice(0, 2) }, ["m1", "m2"]);
+  assert.deepEqual(Array.from(noBackup.wanted), ["m1"]);
+  assert.deepEqual(Array.from(noBackup.substitutes), []);
+  // TEAM_APART 成对冲突：莱希拉姆与焰白酋雷姆不能同队。
+  const apart = legalizePresetTeam({
+    mons: [{ uid: "r", id: 643, level: 100, power: 90 }, { uid: "w", id: 64602, level: 100, power: 80 }],
+  }, ["r", "w"]);
+  assert.deepEqual(Array.from(apart.wanted), ["r"]);
+  assert.match(apart.dropped[0], /同组\/互斥不能同队/);
+  // 电脑里没有的 uid 明确记成缺失，而不是悄悄丢掉。
+  const missing = legalizePresetTeam(save, ["ghost"]);
+  assert.match(missing.dropped[0], /电脑里没有这只/);
+  assert.equal(missing.substitutes.length, 1, "a missing uid is replaced by the strongest available backup");
+  assert.equal(typeof teamIdentity(save.mons[0]), "string");
 });
 
 test("training candidates are preferred and remaining slots use other available species", () => {
@@ -593,6 +682,7 @@ test("training candidates are preferred and remaining slots use other available 
     enemyProfiles: () => [],
     scoreCandidate: (mon) => ({ score: mon.score, reason: String(mon.score) }),
     removeClearlyDominatedCandidates: (_save, candidates) => candidates,
+    teamMembersConflict: (a, b) => a.id === b.id,
   });
   const plan = recommendTeam({
     team: [],
@@ -1152,7 +1242,7 @@ test("deterministic battle model rejects an obviously dominated Seedot", () => {
   const helperNames = [
     "species", "baseStatTotal", "undergroundRank", "combinedStatMultiplier", "combinedStatValue", "combinedStatNote",
     "normalizeCandidatePool", "pokemonHomeRegion", "isMonAvailableInCurrentRegion", "availableTeamCandidates",
-    "teamIdentity", "preferredTeamCandidates", "teamCandidatesForRecommendation", "typeEffect", "learnedMoves",
+    "teamIdentity", "teamMembersConflict", "preferredTeamCandidates", "teamCandidatesForRecommendation", "typeEffect", "learnedMoves",
     "battleStats", "effectiveAccuracy", "deterministicDamage", "bestDamageMove", "evolutionAvailable",
     "projectedSpeciesId", "enemyProfiles", "duelEstimate", "battleProfile", "removeClearlyDominatedCandidates",
     "roamingLevelPriorityScore", "scoreCandidate", "recommendTeam",
@@ -1163,6 +1253,7 @@ test("deterministic battle model rejects an obviously dominated Seedot", () => {
     REGION_ORDER: ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"],
     settings: { candidatePool: { enabled: false, minPower: 0, uids: [] } },
     language: () => "zh",
+    SPECIAL_TEAM_APART: new Map([[643, [64602]], [644, [64601]]]),
   });
   const seedot = { uid: "seedot", id: 273, level: 20, shiny: false, rank: 0 };
   const bulbasaur = { uid: "bulbasaur", id: 1, level: 20, shiny: false, rank: 0 };

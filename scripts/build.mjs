@@ -1004,6 +1004,9 @@ for (const form of forms) {
     l: [...base.l, ...extraMoves.map((key) => [50, key])],
     d: `${form.base}-${suffix}`,
     ...(singleFormBases.has(form.base) ? { u: form.base } : {}),
+    // 超级进化形态标记：对应游戏 `FORMS.isMega(id)`（形态表里的 `mega` 位）。
+    // 队伍规则「一队只能一只 mega」靠它判；缺了它，推荐会把两只 mega 放进同一队。
+    ...(form.mega ? { mega: true } : {}),
   };
 }
 
