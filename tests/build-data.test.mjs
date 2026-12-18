@@ -1012,15 +1012,28 @@ test("daily raids run before automatic tasks and keep their dedicated team", () 
   const allyPicker = sourceFunctionText("selectFirstDailyRaidAllies");
   assert.ok(allyPicker.includes("#modal-root.open .raid-dlg [data-pick]"));
   // 已经选好的槽位不能再点开：「更换」对话框里只剩没被另一槽选走的人，名单一短就是空的。
-  assert.ok(allyPicker.includes("if (readSave().raids?.pick?.[region]?.[slot]) continue;"),
+  // 但「选好」以界面为准（非 free）：存档里的旧 key 游戏不一定认（换了 boss / 机器人重建）。
+  assert.ok(allyPicker.includes('if (!slotButton.classList.contains("free")) continue;'),
     "filled ally slots must be skipped instead of reopened");
+  assert.ok(allyPicker.includes("await drainAllyDialogs();"), "a dialog the game opened itself has to be handled first");
   assert.ok(allyPicker.includes("await closeAllyPicker();"), "an empty picker has to be closed before giving up");
   assert.ok(allyPicker.includes("attempt < 2"), "the empty list is retried once — the roster may still be loading");
   assert.ok(allyPicker.includes("return false"), "and it reports failure instead of throwing");
+  // 点「开始」之后游戏弹的盟友框 / 配队面板要处理掉，不能再当「配置已失效」直接抛。
+  assert.ok(launch.includes("raidStartOutcome()"), "the start outcome must recognise every dialog the game may open");
+  assert.ok(launch.includes("await pickFromAllyDialog();"), "an ally dialog opened by the game gets a pick instead of an exception");
+  assert.equal(launch.includes("配置已失效"), false, "a dialog after clicking start must not be treated as a fatal error");
+  assert.ok(sourceFunctionText("raidStartOutcome").includes("#modal-root.open .raid-dlg")
+    && sourceFunctionText("raidStartOutcome").includes("evt-pick.open"), "ally dialog and team panel are both recognised");
+  assert.ok(sourceFunctionText("pickFromAllyDialog").includes("closeAllyPicker"),
+    "an ally dialog with nothing to pick must still be closed");
   assert.ok(raidFlow.includes('root.querySelector(".rc-card, .rc-det[data-rc], [data-p]")'));
   assert.equal(raidFlow.includes('root.querySelector(".rc-card, [data-p], .pg-empty")'), false);
   assert.ok(raidFlow.includes("dailyRaidEntryState(root)"));
   assert.ok(raidFlow.includes("deferDailyRaidCheck"));
+  // 抽奖页/日数据没到的占位只是「还没好」（推迟），不能记成「今天没团体战」（整天不打）。
+  assert.ok(raidFlow.includes('entry.type === "waiting"'));
+  assert.ok(raidFlow.includes('entry.type === "locked" || entry.type === "empty"'));
 
   const { dailyRaidEntryState } = sourceFunctions(["dailyRaidEntryState"]);
   const rootWith = (entries) => ({ querySelector: (selector) => entries[selector] || null });
@@ -1033,6 +1046,11 @@ test("daily raids run before automatic tasks and keep their dedicated team", () 
   assert.equal(dailyRaidEntryState(rootWith({ [cardKey]: regionCard })).type, "list");
   assert.equal(dailyRaidEntryState(rootWith({ '[data-raid-page="chroma"]': {} })).type, "page");
   assert.equal(dailyRaidEntryState(rootWith({})), null);
+  // `.pg-empty`：在 #chroma-root 里是加载/暂不可用的占位（waiting），挂在首页整页上才是没解锁。
+  const chromaEmpty = { closest: (selector) => (selector === "#chroma-root" ? {} : null) };
+  assert.equal(dailyRaidEntryState(rootWith({ ".pg-empty": chromaEmpty })).type, "waiting");
+  const lockedEmpty = { closest: () => null };
+  assert.equal(dailyRaidEntryState(rootWith({ ".pg-empty": lockedEmpty })).type, "locked");
 
   const { raidDateKey, raidSetupStatus } = sourceFunctions(["raidDateKey", "raidSetupStatus"]);
   assert.equal(raidDateKey(Date.parse("2026-11-17T23:30:00Z")), "2026-11-18");

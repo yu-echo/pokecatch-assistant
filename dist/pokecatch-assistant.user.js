@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261217.2
+// @version      261218.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261217.2";
+  const VERSION = "261218.1";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -3410,21 +3410,55 @@
       .catch(() => {});
   }
 
+  // 游戏自己弹出来的盟友选择框（点「开始」后它还认为有槽没选好就会自己把 `Ze` 弹出来）：
+  // 能选就选第一个，一个能选的都没有就关掉它 —— 绝不能让这层框盖着屏。
+  async function pickFromAllyDialog() {
+    const dialog = document.querySelector("#modal-root.open .raid-dlg");
+    if (!dialog) return false;
+    const pick = dialog.querySelector("[data-pick]");
+    if (!pick) {
+      await closeAllyPicker();
+      return false;
+    }
+    await pacedClick(pick, language() === "en" ? "first available raid ally" : "第一个可用团体战盟友");
+    await waitFor(
+      () => !document.querySelector("#modal-root.open .raid-dlg"),
+      { timeout: 4_000, label: language() === "en" ? "raid ally dialog close" : "盟友选择框关闭" },
+    ).catch(() => {});
+    return true;
+  }
+
+  // 游戏的弹窗是串行的（`a.UI.modal` 排在同一条链上）：前一个没关，后一个永远不开。
+  // 连续把还开着的盟友框处理掉（能选就选、不能选就关），免得它们一个接一个冒出来卡死。
+  async function drainAllyDialogs() {
+    for (let index = 0; index < 4 && document.querySelector("#modal-root.open .raid-dlg"); index += 1) {
+      await pickFromAllyDialog();
+    }
+  }
+
+  // 每日团体战的盟友槽按钮。游戏把「存档里的 key 在名单里找不到」（换了 boss / 机器人
+  // 重新生成 / 好友没了）也画成空槽（`rc-grp free`）——只看存档 pick 会以为已经选好、
+  // 于是跳过这个槽；点「开始」后游戏又说「Choisis 2 alliés」把框弹回来。
+  // 所以「这个槽选好了没有」一律以界面为准：非 free 才算选好。
+  function allySlotButton(root, region, slot) {
+    return root.querySelector(`[data-raid-slot="${region}|${slot}"]`);
+  }
+
   async function selectFirstDailyRaidAllies(root, region) {
+    await drainAllyDialogs();
     for (let slot = 0; slot < 2; slot += 1) {
-      // ★ 已经选好的槽位不要点开。点开的是「更换」对话框，里面只列**没被另一槽选走**的人：
-      // 名单短的时候一个都不剩，`wt()` 直接返回空段 → 对话框里没有任何 `[data-pick]`，
-      // 我们就干等到超时。真机 2026-12-08 19:05 的「等待第一个可用团体战盟友超时」就是这个。
-      // 盟友齐了就别碰，satisfies 「只补缺的那一个」。
-      if (readSave().raids?.pick?.[region]?.[slot]) continue;
-      const slotButton = await waitFor(
-        () => root.querySelector(`[data-raid-slot="${region}|${slot}"]`),
-        { label: language() === "en" ? `raid ally slot ${slot + 1}` : `团体战盟友槽${slot + 1}` },
-      );
+      const slotLabel = language() === "en" ? `raid ally slot ${slot + 1}` : `团体战盟友槽${slot + 1}`;
+      const slotButton = await waitFor(() => allySlotButton(root, region, slot), { label: slotLabel });
+      // ★ 已经选好的槽位不要点开。「更换」对话框里只列**没被另一槽选走**的人，名单一短
+      // 一个都不剩，点开只会干等到超时；但「选好」看界面：只看存档 pick 会漏掉游戏已经
+      // 不认的旧 key（界面是空槽，存档里还留着），于是永远不补 → 点开始被游戏弹回来。
+      if (!slotButton.classList.contains("free")) continue;
       let pick = null;
       // 名单是空的还可能只是「盟友数据还没拉下来」：关掉弹窗、等一下、再点开一次。
       for (let attempt = 0; attempt < 2 && !pick; attempt += 1) {
-        await pacedClick(slotButton, language() === "en" ? `raid ally slot ${slot + 1}` : `团体战盟友槽${slot + 1}`);
+        await drainAllyDialogs();
+        const button = await waitFor(() => allySlotButton(root, region, slot), { label: slotLabel });
+        await pacedClick(button, slotLabel);
         pick = await waitFor(
           () => document.querySelector("#modal-root.open .raid-dlg [data-pick]"),
           { timeout: 5_000, label: language() === "en" ? "first available raid ally" : "第一个可用团体战盟友" },
@@ -3437,7 +3471,11 @@
       if (!pick) return false;
       await pacedClick(pick, language() === "en" ? "first available raid ally" : "第一个可用团体战盟友");
       await waitFor(
-        () => Boolean(readSave().raids?.pick?.[region]?.[slot]),
+        () => {
+          if (readSave().raids?.pick?.[region]?.[slot]) return true;
+          const button = allySlotButton(root, region, slot);
+          return Boolean(button) && !button.classList.contains("free");
+        },
         { label: language() === "en" ? `raid ally ${slot + 1} selection` : `团体战盟友${slot + 1}选择` },
       );
     }
@@ -3464,10 +3502,20 @@
       ["list", ".rc-card, .rc-det[data-rc]"],
       ["draw", "[data-raid-draw]"],
       ["page", '[data-raid-page="chroma"]'],
-      ["empty", ".pg-empty"],
     ]) {
       const element = root.querySelector(selector);
       if (element) return { type, element };
+    }
+    const empty = root.querySelector(".pg-empty");
+    if (empty) {
+      // `.pg-empty` 有两种完全不同的意思，别混：
+      //   · 活动没解锁：整页被换成这一句（永久）→ locked，今天可以收工；
+      //   · 每日抽奖页/日数据还没到的占位（「Chargement…」「Le programme du jour
+      //     arrive dans quelques minutes.」「Raids indisponibles pour le moment.」）
+      //     在 `#chroma-root` 里 → waiting，只是还没准备好，5 分钟后再来看。
+      // 以前一律当「今天没有可用团体战」写进 raidDoneDay —— 数据慢一拍就整天不打了。
+      const insidePage = Boolean(empty.closest?.("#chroma-root"));
+      return { type: insidePage ? "waiting" : "locked", element: empty };
     }
     return null;
   }
@@ -3548,7 +3596,15 @@
         finishDailyRaidCheck(date, language() === "en" ? "Daily raid skipped: sign in to the game first" : "今日团体战已跳过：请先登录游戏账号");
         return;
       }
-      if (entry.type === "empty") {
+      if (entry.type === "waiting") {
+        // 数据还没到 / 服务器暂时不可用（抽奖页占位写着「Chargement…」之类）：
+        // 只是没准备好，5 分钟后再来看，不能把今天记成「没有团体战」。
+        deferDailyRaidCheck(language() === "en"
+          ? "Daily raid data is not ready yet (loading, or today's programme has not arrived); retrying in five minutes"
+          : "每日团体战数据还没准备好（加载中，或当日节目还没到），5 分钟后再试");
+        return;
+      }
+      if (entry.type === "locked" || entry.type === "empty") {
         finishDailyRaidCheck(date, language() === "en" ? "Daily raid is not available yet" : "今日没有可用团体战或尚未解锁");
         return;
       }
@@ -3613,58 +3669,106 @@
     });
   }
 
-  // 队伍 → 盟友 → 开打。缺什么补什么，一处不对就往外抛，由调用方统一推迟。
+  // 点了「开始」之后游戏可能冒出来的东西，按优先级认：
+  //   entered：存档里出现了 adv.event.raid（真的进战斗了）
+  //   confirm：#modal-root 的主按钮（已有异色 / 当天还能重抽时的「Lancer」确认框）
+  //   ally   ：游戏自己弹的盟友选择框（它还认为有槽没选好 / 存档里的 key 它不认）
+  //   team   ：两人队伍编辑器（它认为队伍里一只可用的都没有）
+  // 以前只认 entered / confirm，另两种直接抛「配置已失效」；框还留在屏上、下回接着卡。
+  function raidStartOutcome() {
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    if (save?.adv?.event?.raid) return { kind: "entered" };
+    const confirm = document.querySelector("#modal-root.open .modal-actions .btn.primary");
+    if (confirm) return { kind: "confirm", element: confirm };
+    if (document.querySelector("#modal-root.open .raid-dlg")) return { kind: "ally" };
+    if (document.querySelector("#evt-pick.open")) return { kind: "team" };
+    return null;
+  }
+
+  // 点了「开始」却只弹了一条提示（游戏拦下来时走 toast，不开弹窗）。把最近一条抄进错误里：
+  // 下次再卡住，日志里一眼能分出是「今天不是这个地区的团体战」「还没解锁」还是别的。
+  function lastRaidToast() {
+    let text = "";
+    try {
+      const toasts = [...document.querySelectorAll("#toasts .toast")];
+      text = (toasts[toasts.length - 1]?.textContent || "").replace(/\s+/g, " ").trim();
+    } catch { text = ""; }
+    if (!text) return "";
+    return language() === "en" ? ` (game says: ${text.slice(0, 60)})` : `（游戏提示：${text.slice(0, 60)}）`;
+  }
+
+  // 队伍 → 盟友 → 开打。队伍、盟友按界面缺什么补什么；点「开始」之后游戏弹什么就处理什么
+  // （确认框点 Lancer、盟友框选人、配队面板优化后关掉），直到存档里真的出现 adv.event.raid。
+  // 一处没走通就往外抛，由调用方统一推迟 5 分钟。
   async function launchDailyRaid(root, region) {
     runtime.dailyRaidActiveRegion = region;
     // 队伍和盟友分开补。原来不管三七二十一先点一遍盟友槽，
     // 已经选好的槽位点开的是「更换」对话框，名单一短就是空的 → 只能超时。
     await optimizeDailyRaidTeam(root, region);
-    const before = raidSetupStatus(readSave(), region);
-    if (before.allies.length < 2) {
+    let entered = false;
+    for (let round = 0; round < 4 && !entered; round += 1) {
       const picked = await selectFirstDailyRaidAllies(root, region);
-      if (!picked) {
-        throw new Error(language() === "en" ? "the ally list is empty" : "盟友名单是空的");
+      if (!picked) throw new Error(language() === "en" ? "the ally list is empty" : "盟友名单是空的");
+      const setup = raidSetupStatus(readSave(), region);
+      if (setup.team.length < 2) {
+        runtime.dailyRaidActiveRegion = null;
+        diagnostic(t("dailyRaid"), new Error(`${t("raidTeamMissing")}（${t(region)}）`), {
+          suggestion: language() === "en"
+            ? "The Raids page is open. Configure its two-Pokemon team, then restart the automatic task."
+            : "已停在团体战页面；配置该地区的2人团体战队伍后，重新启动自动任务。",
+        });
+        return;
+      }
+      const go = await waitFor(
+        () => [...root.querySelectorAll(`[data-raid-go="${region}"]`)].find((button) => !button.disabled),
+        { label: language() === "en" ? "daily raid start button" : "每日团体战开始按钮" },
+      );
+      await pacedClick(go, language() === "en" ? "start daily raid" : "开始每日团体战");
+      let replay = false;
+      const deadline = Date.now() + 12_000;
+      while (Date.now() < deadline) {
+        const outcome = raidStartOutcome();
+        if (!outcome) {
+          await sleep(220);
+          continue;
+        }
+        if (outcome.kind === "entered") {
+          entered = true;
+          break;
+        }
+        if (outcome.kind === "confirm") {
+          await pacedClick(outcome.element, language() === "en" ? "confirm daily raid" : "确认开始团体战");
+          await sleep(320);
+          continue;
+        }
+        // 游戏自己弹框 = 它还认为配队不完整：把框处理掉，这一轮重查槽位 / 队伍再点一次开始。
+        if (outcome.kind === "ally") {
+          await pickFromAllyDialog();
+          replay = true;
+          break;
+        }
+        if (outcome.kind === "team") {
+          await optimizeDailyRaidTeam(root, region);
+          replay = true;
+          break;
+        }
+      }
+      if (!replay && !entered) {
+        // 12 秒既没进战斗也没弹框：多半是点了「开始」只弹了一条提示（被游戏拦下）。
+        throw new Error(language() === "en"
+          ? `start button produced no response${lastRaidToast()}`
+          : `点了开始没反应${lastRaidToast()}`);
       }
     }
-    const setup = raidSetupStatus(readSave(), region);
-    if (setup.team.length < 2) {
-      runtime.dailyRaidActiveRegion = null;
-      diagnostic(t("dailyRaid"), new Error(`${t("raidTeamMissing")}（${t(region)}）`), {
-        suggestion: language() === "en"
-          ? "The Raids page is open. Configure its two-Pokemon team, then restart the automatic task."
-          : "已停在团体战页面；配置该地区的2人团体战队伍后，重新启动自动任务。",
-      });
-      return;
-    }
-    if (setup.allies.length < 2) {
-      runtime.dailyRaidActiveRegion = null;
-      diagnostic(t("dailyRaid"), new Error(`${t("raidAlliesMissing")}（${t(region)}）`), {
-        suggestion: language() === "en"
-          ? "The Raids page is open. Choose two allies there, then restart the automatic task."
-          : "已停在团体战页面；选择2名盟友后，重新启动自动任务。",
-      });
-      return;
-    }
-
-    const go = await waitFor(
-      () => [...root.querySelectorAll(`[data-raid-go="${region}"]`)].find((button) => !button.disabled),
-      { label: language() === "en" ? "daily raid start button" : "每日团体战开始按钮" },
-    );
-    await pacedClick(go, language() === "en" ? "start daily raid" : "开始每日团体战");
-    const outcome = await waitFor(
-      () => readSave().adv?.event?.raid
-        || document.querySelector("#modal-root.open .modal-actions .btn.primary")
-        || document.querySelector("#evt-pick.open, #modal-root.open .raid-dlg"),
-      { timeout: 10_000, label: language() === "en" ? "daily raid start" : "每日团体战启动" },
-    );
-    if (outcome instanceof Element && outcome.matches("#modal-root.open .modal-actions .btn.primary")) {
-      await pacedClick(outcome, language() === "en" ? "confirm daily raid" : "确认开始团体战");
-    } else if (outcome instanceof Element) {
-      throw new Error(language() === "en" ? "The raid setup is no longer valid; configure it again on the Raids page" : "团体战配置已失效，请在团体战页面重新配置");
+    if (!entered) {
+      throw new Error(language() === "en"
+        ? `daily raid did not start after several tries${lastRaidToast()}`
+        : `试了几轮还没开起来${lastRaidToast()}`);
     }
     const event = await waitFor(
       () => readSave().adv?.event?.raid && readSave().adv.event,
-      { timeout: 10_000, label: language() === "en" ? "enter daily raid" : "进入每日团体战" },
+      { timeout: 5_000, label: language() === "en" ? "enter daily raid" : "进入每日团体战" },
     );
     runtime.dailyRaidActiveRegion = event.reg || region;
     log(language() === "en" ? `Daily raid started: ${t(region)}` : `已优先开始每日团体战：${t(region)}`);
