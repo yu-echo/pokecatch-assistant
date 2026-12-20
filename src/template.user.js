@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261218.1
+// @version      261220.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261218.1";
+  const VERSION = "261220.1";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -68,7 +68,11 @@
   //   · 推币机天空币间隔 every 100 → 50，bins 权重 30/66/80/66/30 → 24/80/64/80/24；
   //   · lang 包 0 条差异；species / chapters / mega / specialZones / habitats / battle 全部相同。
   // 旧包留在列表里，免得 CDN 还发着旧文件时被误判成「未验证」。
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "784c82c0ab", "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313", "95e43dca13"]);
+  // 2026-12-20：线上连换几包（242da9ca97 → 1c6ca6eb54 / d8f0c00f1d → 3e8639af06，游戏 v0.6.29）。
+  //   数据逐字段比只有 2 处改动：mega.spotFresh.from 30 → 35；mega.chapter.pity.shinyFrom 5 → 10。
+  //   species / chapters / specialZones / habitats / battle / casino 全部照旧；宝可方块选择器照旧。
+  //   旧包留在列表里，免得 CDN 还发着旧文件时被误判成「未验证」。
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "242da9ca97", "d8f0c00f1d", "1c6ca6eb54", "784c82c0ab", "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313", "95e43dca13"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
@@ -10421,10 +10425,27 @@
       if (go) return { go };
       const team = root.querySelector(BLOC.team);
       if (team) return { team };
-      return root.querySelector(".mp-go") ? { done: true } : null;
+      if (root.querySelector(".mp-go")) return { done: true };
+      // 巴黎零点换日那几分钟，今日节目还没由云端下发，游戏整页只画一块 `.pg-empty`：
+      // 「Le programme du jour arrive dans quelques minutes.」/「Chargement…」/连不上「…pas pu être chargé…」。
+      // 真机 2026-12-20 07:02（= 巴黎 00:02）就撞在这：旧代码干等 8 秒抛错，三次失败把今天整天跳过。
+      const empty = root.querySelector(".pg-empty");
+      return empty ? { waiting: (empty.textContent || "").replace(/\s+/g, " ").trim() || "加载中" } : null;
     }, { label: "宝可方块按钮", timeout: 8_000 }).catch(() => null);
 
     if (!found) throw new Error("宝可方块页没渲染出按钮");
+
+    if (found.waiting) {
+      // 这不是页面坏了：别抛错（抛错三次会记成「今天先跳过」）。记一条日志、2 分钟后再来看
+      // （autoRun 的 ok 冷却），今天照常还能打。
+      if (runtime.blocWaitingNote !== found.waiting) {
+        runtime.blocWaitingNote = found.waiting;
+        log(`宝可方块：今日节目还没出来（${found.waiting}），过一会儿再看`, "info");
+      }
+      autoNote("bloc", "今日节目还没加载出来，等一会儿再看");
+      return autoSkip(found.waiting);
+    }
+    runtime.blocWaitingNote = "";
 
     if (found.done) {
       settings.blocRunDay = ugParisDay();
@@ -10690,8 +10711,13 @@
   }
 
   function ugNoteDispatch() {
-    settings.ugSentDay = ugParisDay();
-    settings.ugSentCount = ugSelfSent() + 1;
+    // 先看「之前记的是不是今天」再改日期：旧写法先写 ugSentDay 再调 ugSelfSent()，
+    // 跨零点后 ugSelfSent() 会读到刚写进去的今天 + 昨天剩下的计数（真机 2026-12-20 07:00：
+    // 昨天记到 7，今天第一趟直接变 8 → 后面接着报「次数对不上」再校正）。
+    const today = ugParisDay();
+    const before = settings.ugSentDay === today ? (Number(settings.ugSentCount) || 0) : 0;
+    settings.ugSentDay = today;
+    settings.ugSentCount = before + 1;
     saveSettings();
   }
 

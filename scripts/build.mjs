@@ -520,8 +520,9 @@ if (casinoReels.some((row) => row.length !== casinoReels[0].length)) throw new E
 const tastesConfig = evaluateLiteral(extractLiteral("TASTES:{", "{", "}"));
 const tasteOrder = evaluateLiteral(extractLiteralFromPattern(/=\["atk","def","spa","spd","spe"\],/, "[", "]"));
 const tasteNatures = evaluateLiteral(extractLiteralFromPattern(/=\{atk:\{def:"Solo"/, "{", "}"));
-const tasteShopPrice = Number(bundle.match(/"taste-"\+t,price:(\d+)/)?.[1]);
-const tasteShopRegion = bundle.match(/"taste-"\+t,price:\d+,region:"([a-z]+)"/)?.[1];
+// 2026-12-20 新包（3e8639af06）把口味方块改成 map：`["spicy",…].map(s=>({id:"taste-"+s,price:20,region:"unova"}))`
+const tasteShopPrice = Number(bundle.match(/"taste-"\+[A-Za-z_$][\w$]*,price:(\d+)/)?.[1]);
+const tasteShopRegion = bundle.match(/"taste-"\+[A-Za-z_$][\w$]*,price:\d+,region:"([a-z]+)"/)?.[1];
 const mysteryCandyPrice = Number(bundle.match(/\{id:"mystery-candy",price:(\d+)/)?.[1]);
 const mysteryCandyLeague = bundle.match(/\{id:"mystery-candy",price:\d+,region:"[a-z]+",league:"([a-z]+)"/)?.[1];
 const tasteItems = Object.fromEntries(tasteOrder.map((stat) => [stat, `taste-${tastesConfig.FLAVORS[stat]}`]));

@@ -1,5 +1,30 @@
 # Changelog
 
+## 261220.1 — 2026-12-20
+
+### 适配线上新包 `3e8639af06`（游戏 v0.6.29，2026-12-19～20 连续换包后的当前版本）
+
+- `package.json` `build` 改指 `.cache/app.3e8639af06.js` / `.cache/lang-zh-Hans.2bd229d5ee.js`；`COMPATIBLE_APP_BUILDS` 自动含新包，旧包 `242da9ca97`、`d8f0c00f1d`、`1c6ca6eb54` 等留在列表。
+- 逐字段比对新旧包数据：只有 **2 处**改动 —— `mega.spotFresh.from` 30 → 35、`mega.chapter.pity.shinyFrom` 5 → 10；物种 / 章节 / 神兽区 / 巢穴 / 战斗 / 游戏城全部照旧，语言包 0 条差异。
+- `scripts/build.mjs`：新包把口味方块商店改成 `["spicy",…].map(s=>({id:"taste-"+s,price:20,region:"unova"}))`，价格正则从写死 `t` 放宽到任意变量名。
+- 选择器审计（`scripts/audit-compat.mjs .cache/app.3e8639af06.js`）：依赖的 id / data-* / 类名全部命中；线上 20 分钟一检查的 v0.6.29 新特性（新图标、交易市场、联盟奖金）不涉及自动流程。
+
+### 修：宝可方块在零点换日时「没渲染出按钮」→ 三次失败把今天整天跳过
+
+真机 2026-12-20 07:02（= 巴黎 00:02）：「宝可方块：宝可方块页没渲染出按钮」。巴黎零点后的几分钟，今日节目还没从云端下发，游戏整页只画 `.pg-empty`（`Le programme du jour arrive dans quelques minutes.` / `Chargement…` / `Le boss du jour n'a pas pu être chargé…`）。旧代码干等 8 秒就抛错，`autoRun` 连记三次失败写 `blocSkipDay`，当天不再打。
+
+- `blocAutoTick` 等待时一并识别 `.pg-empty`：有内容就记一条日志（带游戏原文，同一条只记一次）、`autoNote` 写「今日节目还没加载出来，等一会儿再看」，返回 `autoSkip(...)` 不抛错；下一次按 `autoRun` 的 2 分钟冷却再来看，直到按钮出现。真的既没按钮也没占位时仍抛「宝可方块页没渲染出按钮」。
+
+### 修：地下通道跨零点第一趟把昨天的计数带过来（07:00 就报「次数对不上」）
+
+真机 2026-12-20 07:00（巴黎 00:00 换日）：07:00:03「派出第 1 号槽位（今日还肯派 8 趟）」→ 07:00:08「我们记的次数和游戏对不上（游戏还剩 7 趟），按游戏的重算一次」。根因 `ugNoteDispatch` 先把 `ugSentDay` 写成今天，再调 `ugSelfSent()` —— 它看到「今天」就把昨天剩下的计数（7）带过来 +1 = 8，第一趟就记成满额，只好再触发一次校正。
+
+- 先判断旧 `ugSentDay` 是不是今天再取旧值：跨日从 0 开始 +1，同一天照常累加。
+
+### 测试
+
+- `tests/bloc-states.test.mjs` 新增「`.pg-empty` 加载中不抛错 / 不记完成 / 不记跳过，日志带原文」；`tests/daily-auto.test.mjs` 新增跨零点计数用例；`tests/build-data.test.mjs` 更新基线构建号并钉住两处概率改动。全量 **583 pass / 0 fail**。
+
 ## 261218.1 — 2026-12-18
 
 ### 修：每日团体战卡死一整天（「不选就卡了，选完又卡了一个弹窗，最后没有打」）

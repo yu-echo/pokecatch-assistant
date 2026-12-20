@@ -41,7 +41,7 @@ function loadAutoMath(settings) {
     ${template.slice(eggStart, eggEnd)}
     ${template.slice(ugStart, ugEnd)}
     ${template.slice(autoStart, autoEnd)}
-    return { ugAutoFloor, ugAutoWork, pensionAutoPlan, pensionBerryPick, ugStartFloors, pensionForecast, ugParisDay, ugSlotBuyLeft, settings };
+    return { ugAutoFloor, ugAutoWork, ugNoteDispatch, pensionAutoPlan, pensionBerryPick, ugStartFloors, pensionForecast, ugParisDay, ugSlotBuyLeft, settings };
   `;
   return new Function(source)();
 }
@@ -410,6 +410,20 @@ test("a counter that drifted above what the game says is corrected once a day", 
   const full = loadAutoMath({ ...baseSettings, ugSentDay: day, ugSentCount: 8 });
   assert.equal(full.ugAutoWork(empty).left, 0);
   assert.equal(full.settings.ugSentFixDay, undefined, "没得派就不该动设置");
+});
+
+// 真机 2026-12-20 07:00（巴黎 00:00 刚换日）：
+//   07:00:03 派出第 1 号槽位（今日还肯派 8 趟）
+//   07:00:08 我们记的次数和游戏对不上（游戏还剩 7 趟），按游戏的重算一次
+// 根因：ugNoteDispatch 先把 ugSentDay 写成今天，再调 ugSelfSent() —— 它看到「今天」就
+// 把昨天剩下的计数（7）带过来 +1 = 8，第一趟就被记成满额，下一次只好触发校正。
+test("crossing midnight: the first dispatch starts from 0, not from yesterday's counter", () => {
+  const api = loadAutoMath({ ...baseSettings, ugSentDay: "2000-01-01", ugSentCount: 7, ugSentFixDay: "2000-01-01" });
+  api.ugNoteDispatch();
+  assert.equal(api.settings.ugSentDay, api.ugParisDay(), "记到今天");
+  assert.equal(api.settings.ugSentCount, 1, "第一趟就是 1，不是 7 + 1");
+  api.ugNoteDispatch();
+  assert.equal(api.settings.ugSentCount, 2, "同一天继续累加");
 });
 
 test("the manager gives each feature its own cooldown so neither starves the other", () => {

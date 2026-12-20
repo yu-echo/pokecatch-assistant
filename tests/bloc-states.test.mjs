@@ -36,6 +36,7 @@ function loadBloc(world = {}) {
       if (selector === "[data-bb-go]") return world.go ?? null;
       if (selector === "[data-bb-team]") return world.teamButton ?? null;
       if (selector === ".mp-go") return world.doneButton ?? null;
+      if (selector === ".pg-empty") return world.empty ? { textContent: world.empty } : null;
       return null;
     },
   };
@@ -151,6 +152,26 @@ test("a page that renders no button at all fails loudly instead of silently", as
   const api = loadBloc({});
   await assert.rejects(() => api.tick(), /宝可方块页没渲染出按钮/);
   assert.equal(api.settings.blocRunDay, "", "a half-rendered page must not be recorded as done");
+});
+
+test("零点刚换日、今日节目还在云端加载（.pg-empty）：不抛错、不记完成，等会儿再来", async () => {
+  // 真机 2026-12-20 07:02（巴黎 00:02）：「宝可方块页没渲染出按钮」——游戏整页只有
+  // `.pg-empty`「Le programme du jour arrive dans quelques minutes.」，旧代码干等 8 秒抛错，
+  // 三次失败后 blocSkipDay 把今天整天跳过。
+  for (const text of [
+    "Le programme du jour arrive dans quelques minutes.",
+    "Chargement…",
+    "Le boss du jour n'a pas pu être chargé. Réessaie dans quelques minutes.",
+  ]) {
+    const api = loadBloc({ empty: text });
+    assert.equal(await api.tick(), false, "不抛错（exclusive 记成 worked，下一次 2 分钟后再看）");
+    assert.equal(api.settings.blocRunDay, "", "加载中不能当成今天打完了");
+    assert.equal(api.settings.blocSkipDay, "", "不能记成今天跳过");
+    assert.equal(api.clicks.length, 0);
+    assert.ok(api.logs.some((line) => line.includes("今日节目还没出来") && line.includes(text)),
+      "日志带出游戏原文，下次一眼能看出是排期没到还是别的");
+    assert.ok(api.notes.bloc.includes("还没加载出来"));
+  }
 });
 
 test("a running battle short-circuits before the page is touched", async () => {
