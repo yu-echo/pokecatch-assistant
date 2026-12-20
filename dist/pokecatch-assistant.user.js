@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261220.1
+// @version      261220.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261220.1";
+  const VERSION = "261220.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -4265,13 +4265,34 @@
       await jitter(180, 420);
     }
 
-    let current = [...readSave().team];
-    for (const uid of current.filter((item) => !desiredUids.includes(item))) {
-      const slot = document.querySelector(`#team-slots [data-team-uid="${CSS.escape(uid)}"]`);
+    // 移除不在目标名单里的成员：每次重新读存档再找，别拿一开始的快照（真机 2026-12-20 15:40：
+    // 换队时队伍里多留了一只，加到最后一只「烈焰猴」时 6 个槽全满 → 找不到空槽直接抛错并安全暂停 6 小时）。
+    for (let guard = 0; guard < 12; guard += 1) {
+      const extra = [...readSave().team].find((item) => !desiredUids.includes(item));
+      if (extra == null) break;
+      const slot = document.querySelector(`#team-slots [data-team-uid="${CSS.escape(extra)}"]`);
       const pcGrid = document.querySelector("#pc-grid");
+      // 槽位没画出来（页面重绘途中）：不在这里抛，交给下面加人时的「换下多余成员」兜底。
+      if (!slot || !pcGrid) break;
       await dragPokemon(slot, pcGrid, "移除队伍成员");
-      await waitFor(() => !readSave().team.includes(uid), { label: "移除队伍成员" });
+      await waitFor(() => !readSave().team.includes(extra), { label: "移除队伍成员" });
     }
+
+    const nameOfUid = (uid) => {
+      const found = readSave().mons.find((item) => String(item.uid) === String(uid));
+      return found ? species(found.id)?.n || String(found.id) : String(uid);
+    };
+    // 卡片该拖到哪儿：优先空槽；队伍 6 个槽全满但目标还没进队时，说明队里还留着一个不在目标名单里的，
+    // 直接拖到它的槽位上 —— 游戏 x() 里「电脑 → 已有槽位」就是替换：新成员进这个槽，旧成员回电脑。
+    // 空槽查询前给一次短暂的轮询，容忍上一步落盘后页面还没重绘完的那一下。
+    const dropTargetFor = async () => {
+      const emptySlot = await waitFor(() => document.querySelector("#team-slots .slot.empty"), { timeout: 1_500, label: "空队伍槽位" })
+        .catch(() => null);
+      if (emptySlot) return { target: emptySlot, replaced: null };
+      const extra = [...document.querySelectorAll("#team-slots .slot.filled[data-team-uid]")]
+        .find((slot) => !desiredUids.includes(String(slot.dataset.teamUid || "")));
+      return extra ? { target: extra, replaced: extra.dataset.teamUid } : null;
+    };
 
     for (const uid of desiredUids) {
       if (readSave().team.includes(uid)) continue;
@@ -4287,24 +4308,31 @@
         () => document.querySelector(`#pc-grid .pc-cell[data-uid="${CSS.escape(uid)}"]`),
         { label: `电脑中的${species(mon.id)?.n || mon.id}` },
       );
-      const emptySlot = document.querySelector("#team-slots .slot.empty");
-      await dragPokemon(card, emptySlot, `将${species(mon.id)?.n || mon.id}加入队伍`);
+      const name = species(mon.id)?.n || mon.id;
+      const spot = await dropTargetFor();
+      if (!spot) {
+        const present = readSave().team.map(nameOfUid).join("、");
+        throw new Error(`找不到将${name}加入队伍的拖放位置（队伍已满：${present}）`);
+      }
+      await dragPokemon(card, spot.target, `将${name}加入队伍`);
+      if (spot.replaced) log(`第五队槽位已满，将${name}直接换下${nameOfUid(spot.replaced)}`);
       // 游戏落盘有延迟，6 秒不够用（真机日志里反复出现「等待加入队伍超时」）。
       // 超时先补拖一次，再给一轮更长的等待，别直接判整队失败。
       try {
         await waitFor(() => readSave().team.includes(uid), { label: "加入队伍", timeout: 10_000 });
       } catch {
-        const retrySlot = document.querySelector("#team-slots .slot.empty");
-        if (retrySlot) await dragPokemon(card, retrySlot, `补一次：${species(mon.id)?.n || mon.id}入队`);
+        const retrySpot = await dropTargetFor();
+        if (retrySpot) await dragPokemon(card, retrySpot.target, `补一次：${name}入队`);
         await waitFor(() => readSave().team.includes(uid), { label: "加入队伍", timeout: 10_000 });
       }
     }
 
-    current = [...readSave().team];
+    const current = [...readSave().team];
     for (const uid of current.filter((item) => !desiredUids.includes(item))) {
       if (readSave().team.length <= desiredUids.length) break;
       const slot = document.querySelector(`#team-slots [data-team-uid="${CSS.escape(uid)}"]`);
       const pcGrid = document.querySelector("#pc-grid");
+      if (!slot || !pcGrid) break;
       await dragPokemon(slot, pcGrid, "清理多余成员");
       await waitFor(() => !readSave().team.includes(uid), { label: "清理多余成员" });
     }
@@ -4696,13 +4724,23 @@
   // 于是收集目标锁死在虫宝包上，整晚「重玩本章」空转。
   const SEASON_KEYS = ["spring", "summer", "autumn", "winter"];
 
-  function currentSeason() {
-    if (typeof document === "undefined") return null;
-    try {
-      const value = document.querySelector("#arena")?.dataset?.season;
-      if (SEASON_KEYS.includes(value)) return value;
-    } catch { /* 拿不到就当未知，未知时不做季节排除 */ }
-    return null;
+  // 2026-12-20 真机：`#arena[data-season]` 并不总是有。游戏只在「合众 + 室外节点」才写它
+  // （bundle 里的 `Sa()`：其它地区、洞穴/室内 `DAYTIME.indoorNode` 走 `delete t.dataset.season`）。
+  // 读不到 ≠ 没有季节：在巨人洞窟（室内）读到 null → 季节排除整段失效 → 只在春天出没的虫宝包
+  // 又成了可抓目标 → 切回甲虫徽章（室外，data-season=winter）又立刻「条件已变化」→
+  // 甲虫徽章 ⇄ 巨人洞窟 每 2.5 分钟来回换队，15:25–21:47 空转六个多小时。
+  // 所以：DOM 上有值就信 DOM（能覆盖活动强制季节）；没有就按游戏 `DAYTIME.season()` 同一套公式算：
+  // `SEASONS[Math.floor(天序号 / 3) % 4]`，天序号 = 本地日历日按 UTC 零点换算成天。
+  function currentSeason(timestamp = Date.now()) {
+    if (typeof document !== "undefined") {
+      try {
+        const value = document.querySelector("#arena")?.dataset?.season;
+        if (SEASON_KEYS.includes(value)) return value;
+      } catch { /* 拿不到 DOM 就按日期算 */ }
+    }
+    const date = new Date(timestamp);
+    const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+    return SEASON_KEYS[((Math.floor(day / 3) % 4) + 4) % 4];
   }
 
   function habitatWeights(habitat, phase, weather, season = currentSeason()) {
@@ -6866,11 +6904,41 @@
     }
   }
 
+  // 收集模式的换队失败不再按 6 小时「安全暂停」：真机 2026-12-20 15:40:41 一次
+  // 「规划缺失图鉴：找不到将烈焰猴加入队伍的拖放位置」→ diagnostic → paused，直到 21:43:50 才被人重启，
+  // 中间六个多小时什么都没干。换队是可重试的动作：记一条红字、清掉当前目标、90 秒后重新规划。
+  const COLLECTION_TEAM_RETRY_MS = 90_000;
+
+  function deferCollectionTeamRetry(label, error) {
+    runtime.collectionTeamRetryAt = Date.now() + COLLECTION_TEAM_RETRY_MS;
+    runtime.target = null;
+    runtime.targetPlan = null;
+    runtime.teamPlan = null;
+    runtime.teamStatus = "配队未完成，稍后自动重试";
+    log(`${label}：${String(error?.message || error)}，${Math.round(COLLECTION_TEAM_RETRY_MS / 1000)} 秒后重新规划`, "error");
+    renderStatus();
+  }
+
+  async function applyCollectionTeam(plan, reason, label) {
+    try {
+      await applyRecommendedTeam(plan, reason);
+      return true;
+    } catch (error) {
+      if (error?.uiNotReady) throw error;
+      deferCollectionTeamRetry(label, error);
+      return false;
+    }
+  }
+
   async function collectTick(save, { trackRoamers, collectMissing, prerequisitePlan = null }) {
     if (prerequisitePlan) {
       const old = runtime.targetPlan;
       if (!old?.prerequisiteFor || old.speciesId !== prerequisitePlan.speciesId || old.chapter !== prerequisitePlan.chapter
         || old.zone !== prerequisitePlan.zone) clearCollectionTarget();
+    }
+    if (runtime.collectionTeamRetryAt) {
+      if (Date.now() < runtime.collectionTeamRetryAt) return;
+      runtime.collectionTeamRetryAt = 0;
     }
     const roamers = trackRoamers ? activeRoamers(save).filter((item) => regionInCollectionScope(save, chapter(item.chapter)?.region)) : [];
     if (runtime.chapterReset) {
@@ -7121,7 +7189,7 @@
           targetLevel: chapter(next.chapter)?.ace,
           chapterIndex: next.chapter,
         });
-        await applyRecommendedTeam(plan, species(next.speciesId)?.n || String(next.speciesId));
+        await applyCollectionTeam(plan, species(next.speciesId)?.n || String(next.speciesId), "规划缺失图鉴");
       });
       return;
     }
@@ -7144,7 +7212,7 @@
             targetLevel: chapter(runtime.targetPlan.chapter)?.ace,
             chapterIndex: runtime.targetPlan.chapter,
           });
-          await applyRecommendedTeam(plan, species(runtime.targetPlan.speciesId)?.n || String(runtime.targetPlan.speciesId));
+          await applyCollectionTeam(plan, species(runtime.targetPlan.speciesId)?.n || String(runtime.targetPlan.speciesId), "返回目标章节");
         }
       });
       return;

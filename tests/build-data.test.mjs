@@ -434,14 +434,24 @@ test("season-locked species vanish outside their season", () => {
   assert.ok(sourceFunctionText("collectionQueueSignature").includes("currentSeason()"));
 });
 
-test("currentSeason only trusts the season the game puts on #arena", () => {
-  const read = (node) => sourceFunctions(["currentSeason"], { document: { querySelector: () => node } }).currentSeason();
-  assert.equal(read({ dataset: { season: "autumn" } }), "autumn");
-  assert.equal(read({ dataset: { season: "winter" } }), "winter");
-  assert.equal(read({ dataset: { season: "monsoon" } }), null);
-  assert.equal(read({ dataset: {} }), null);
-  // 页面还没渲染出 #arena 时不能猜。
-  assert.equal(read(null), null);
+test("currentSeason: #arena[data-season] 优先，没有这个属性时按游戏同一套 3 天一季的日历公式算", () => {
+  const read = (node, at) => sourceFunctions(["currentSeason"], {
+    document: { querySelector: () => node },
+  }).currentSeason(at);
+  const at = (month, day) => new Date(2026, month - 1, day, 12).getTime();
+  assert.equal(read({ dataset: { season: "autumn" } }, at(12, 20)), "autumn");
+  assert.equal(read({ dataset: { season: "winter" } }, at(12, 20)), "winter");
+  // 2026-12-20 真机：在巨人洞窟（室内）时游戏 delete 掉 data-season，旧代码返回 null →
+  // 季节排除失效 → 只在春天出没的虫宝包又成可抓目标 → 甲虫徽章 ⇄ 巨人洞窟 每 2.5 分钟来回换队。
+  assert.equal(read({ dataset: {} }, at(12, 20)), "winter");
+  assert.equal(read({ dataset: { season: "monsoon" } }, at(12, 20)), "winter", "不认识的季节值不采信，按日期算");
+  assert.equal(read(null, at(12, 20)), "winter", "#arena 还没渲染出来也按日期算");
+  // 每 3 天一季：12-20 冬 → 12-21 春 → 12-24 夏 → 12-27 秋 → 12-30 冬（与游戏 DAYTIME.season 同一天换季）。
+  assert.equal(read(null, at(12, 21)), "spring");
+  assert.equal(read(null, at(12, 23)), "spring");
+  assert.equal(read(null, at(12, 24)), "summer");
+  assert.equal(read(null, at(12, 27)), "autumn");
+  assert.equal(read(null, at(12, 30)), "winter");
 });
 
 test("Rotom static plans honor ownership, daytime, and route weather", () => {

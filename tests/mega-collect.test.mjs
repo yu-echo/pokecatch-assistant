@@ -22,7 +22,7 @@ const COLLECT = slice("  const MEGA_COLLECT_LABELS = {", "  function berryUseCan
 // 野外超级石要按「路线此刻刷不刷它的家族」算占比 —— 原样带上真实栖息地权重函数，
 // 别在测试里另写一份近似实现（尤其季节排除那段很容易走样）。
 const HABITAT = slice("  function habitatForRoute(route) {", "  function daytimePhaseAt(");
-const SEASON_KEYS = slice("  const SEASON_KEYS = [", "  function currentSeason()");
+const SEASON_KEYS = slice("  const SEASON_KEYS = [", "  function currentSeason(");
 const WEIGHTS = slice("  function habitatWeights(", "  // 这一章刚刚「点进不去」");
 
 const dataMarker = "const DATA = ";
