@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261220.2
+// @version      261222.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261220.2";
+  const VERSION = "261222.1";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -10765,10 +10765,13 @@
   }
 
   // 起点层：优先用用户固定值，否则取已解锁里最高的一层。
+  // 注意判 `wanted > 0` 不是 `wanted > 1`：面板选项 0 = 最高解锁，1 是明确的「固定第 1 层」。
+  // 2026-12-22 issue #1：「起点层设 1，每次还是从最高层出发，手动选 1 也不行」——
+  // 旧写法把 1 当成了没设，回退成最高解锁；派之前又把游戏下拉改回最高，手动选的 1 立刻被盖掉。
   function ugAutoFloor(best) {
     const unlocked = ugStartFloors(best);
     const wanted = Number(settings.ugAutoFloor) || 0;
-    if (wanted > 1 && unlocked.includes(wanted)) return wanted;
+    if (wanted > 0 && unlocked.includes(wanted)) return wanted;
     return unlocked[unlocked.length - 1];
   }
 

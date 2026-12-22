@@ -86,6 +86,12 @@ test("start floor defaults to the deepest unlocked and falls back when locked", 
   assert.equal(pinned.ugAutoFloor(200), 75);
   // 固定层还没解锁时退回最高解锁，不会硬派一个没开的层
   assert.equal(pinned.ugAutoFloor(30), 25);
+
+  // issue #1：设成 1 是「固定第 1 层」，不能当成没设（旧写法 wanted > 1 把 1 回退成最高解锁）
+  const first = loadAutoMath({ ...baseSettings, ugAutoFloor: 1 });
+  assert.equal(first.ugAutoFloor(200), 1);
+  assert.equal(first.ugAutoFloor(30), 1);
+  assert.equal(first.ugAutoFloor(0), 1);
 });
 
 test("underground work only reports when the badge is there and something can be done", () => {
