@@ -1,5 +1,17 @@
 # Changelog
 
+## 261222.2 — 2026-12-22
+
+### 修：隔夜回来点「继续」后离线追赶没跑完就开点 → 培育屋 / 糖果工厂两条超时 → 安全暂停
+
+真机 19:03：`19:03:09 停在标题页，已点「继续」回到游戏` → `19:03:28 培育屋自动：等待培育屋页面超时` → `19:03:34 糖果工厂：等待团体战页面超时` → diagnostic 安全暂停；游戏几秒后自己好了，面板却一直停在「空闲（暂停）」。
+
+游戏包 `34dfb8a4eb` 的启动顺序：点继续 → 标题 DOM 立刻移除 → `Cloud.ready()` / `Clock.ready()` → 离线追赶（`body.launching` + `.cu-veil`「Rattrapage de ton absence…」）→ 最后才给 `#side [data-screen]` 绑点击。`#tabs` 和 `#screen-adventure.active` 是 boot.js 静态壳，点完继续那一刻就「看起来就绪」；隔夜（01:17 → 19:03）追赶要十几秒，8 秒静置不够，点击落在未绑定的按钮上。
+
+- `gameUiMounted()`：`body.launching` 或 `.cu-veil` 在时不算就绪（静置计时清零，追赶结束后重新 8 秒）。
+- `gameOverlayOpen()`：`.cu-veil` 也算遮罩。
+- `tests/startup-ready.test.mjs`：uiHarness 支持 `launching` / `veil`，补「追赶中不就绪」「追赶结束后重新静置 8 秒」。
+
 ## 261222.1 — 2026-12-22
 
 ### 修：地下远征「起点层」设成 1 无效（issue #1）

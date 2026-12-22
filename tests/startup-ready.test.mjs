@@ -66,13 +66,16 @@ test("every #pc-search fill goes through pcSearchTerm, never the raw species nam
 });
 
 // ── gameUiMounted / gameUiSettled ────────────────────────────────────────────
-function uiHarness({ go = false, tabs = true, active = true } = {}) {
+function uiHarness({ go = false, tabs = true, active = true, launching = false, veil = false } = {}) {
   const runtime = {};
+  const state = { go, tabs, active, launching, veil };
   const document = {
+    body: { classList: { contains: (name) => name === "launching" && state.launching } },
     querySelector(selector) {
-      if (selector === ".ti-go") return go ? { fake: true } : null;
-      if (selector === "#tabs [data-screen]") return tabs ? { fake: true } : null;
-      if (selector === '[id^="screen-"].active') return active ? { fake: true } : null;
+      if (selector === ".ti-go") return state.go ? { fake: true } : null;
+      if (selector === ".cu-veil") return state.veil ? { fake: true } : null;
+      if (selector === "#tabs [data-screen]") return state.tabs ? { fake: true } : null;
+      if (selector === '[id^="screen-"].active') return state.active ? { fake: true } : null;
       return null;
     },
   };
@@ -86,7 +89,7 @@ function uiHarness({ go = false, tabs = true, active = true } = {}) {
     `const GAME_UI_SETTLE_MS = 8000;\n${block("gameUiMounted")}\n${block("gameUiSettled")}\nresult = { gameUiMounted, gameUiSettled };`,
     sandbox,
   );
-  return { api: sandbox.result, runtime };
+  return { api: sandbox.result, runtime, state };
 }
 
 test("gameUiMounted needs the title gone, the nav mounted and an active screen", () => {
@@ -95,6 +98,31 @@ test("gameUiMounted needs the title gone, the nav mounted and an active screen",
   assert.equal(uiHarness({ tabs: false }).api.gameUiMounted(), false, "nav not mounted");
   assert.equal(uiHarness({ active: false }).api.gameUiMounted(), false, "no active screen");
   assert.equal(uiHarness({ active: false }).api.gameUiMounted({}), false);
+  // 2026-12-22 19:03：点完继续，游戏还在离线追赶（body.launching + .cu-veil）时静态壳
+  // 的 tabs / screen-adventure.active 已经在了 —— 不能算就绪
+  assert.equal(uiHarness({ launching: true }).api.gameUiMounted(), false, "catch-up launch still running");
+  assert.equal(uiHarness({ veil: true }).api.gameUiMounted(), false, "absence catch-up overlay is up");
+});
+
+test("a post-continue catch-up keeps the gate shut and restarts the 8 s settle once it ends", () => {
+  const { api, runtime, state } = uiHarness();
+  assert.equal(api.gameUiSettled(1000), false);
+  assert.equal(runtime.uiReadyAt, 1000);
+  state.launching = true; // 点完继续：游戏进入离线追赶
+  assert.equal(api.gameUiMounted(), false);
+  assert.equal(api.gameUiSettled(9000), false);
+  assert.equal(runtime.uiReadyAt, 0, "clock is cleared while the game is catching up");
+  state.launching = false;
+  state.veil = true;
+  assert.equal(api.gameUiSettled(9500), false);
+  assert.equal(runtime.uiReadyAt, 0);
+  state.veil = false;
+  assert.equal(api.gameUiSettled(12000), false);
+  assert.equal(runtime.uiReadyAt, 12000, "settle starts over once the catch-up overlay is gone");
+  assert.equal(api.gameUiSettled(19999), false);
+  assert.equal(api.gameUiSettled(20000), true);
+  // 离线追赶遮罩也算遮罩：地下 / 培育屋别隔着它乱点
+  assert.ok(block("gameOverlayOpen").includes(".cu-veil"));
 });
 
 test("gameUiSettled waits a full 8 s after the UI mounts and resets if it disappears", () => {

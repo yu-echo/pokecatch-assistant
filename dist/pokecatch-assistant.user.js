@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261222.1
+// @version      261222.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261222.1";
+  const VERSION = "261222.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -9161,7 +9161,8 @@
 
   function gameOverlayOpen() {
     return Boolean(document.querySelector(
-      ".oc-modal, #evt-pick.open, #modal-root.open, .dexcard-modal, .tip-host.open, .ug-veil-in, .rk-modal",
+      // .cu-veil = 游戏的离线追赶遮罩（"Rattrapage de ton absence…"），盖着时点什么都白点
+      ".oc-modal, #evt-pick.open, #modal-root.open, .dexcard-modal, .tip-host.open, .ug-veil-in, .rk-modal, .cu-veil",
     ));
   }
 
@@ -9373,6 +9374,16 @@
 
   function gameUiMounted() {
     if (document.querySelector(LAUNCH.go)) return false; // 标题页「继续」还在
+    // ★ 点完「继续」≠ 游戏就绪（真机 2026-12-22 19:03，游戏包 34dfb8a4eb 的启动顺序）：
+    //   点继续 → 标题 DOM 立刻移除 → Cloud.ready / Clock.ready →
+    //   **离线追赶** body.launching + .cu-veil（"Rattrapage de ton absence…"）→
+    //   最后才 `#side [data-screen]` 绑点击、init 各屏。
+    //   #tabs 和 screen-adventure.active 是 boot.js 静态壳里就写好的，只看它们会在
+    //   追赶途中误判「就绪」：等 8 秒就去点培育屋 / 糖果工厂，点击没主 → 两条
+    //   「等待培育屋页面 / 等待团体战页面超时」→ diagnostic 安全暂停。
+    //   隔夜回来（01:17 → 19:03）追赶要跑十几秒，正好撞上。
+    if (document.body?.classList?.contains("launching")) return false;
+    if (document.querySelector(".cu-veil")) return false;
     if (!document.querySelector("#tabs [data-screen]")) return false;
     return Boolean(document.querySelector('[id^="screen-"].active'));
   }
