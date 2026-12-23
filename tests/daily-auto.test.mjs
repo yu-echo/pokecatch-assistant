@@ -336,6 +336,16 @@ test("automation selectors still mirror the game's own markup", () => {
     "document.querySelector(`#ug-root [data-ug-go=\"${bayIndex}\"]:not([disabled])`)",
     'dialog.querySelector("#evt-opt")',
     'dialog.querySelector("#evt-go .mp-go")',
+    // 2026-12-23：远征的「正在战斗中…仍然要派出吗？」确认框（ghost=取消 / primary=仍然派出）
+    // 与队伍弹窗里的换人目标（游戏 EventTeam 的同一套 DOM，已在专属队伍编辑器里用着）
+    'document.querySelector("#modal-root.open .modal .modal-actions")',
+    'actions.querySelector(".btn.ghost")',
+    'actions.querySelector(".btn.primary:not([disabled])")',
+    'dialog.querySelectorAll("#evt-team .slot.filled[data-uid]")',
+    'dialog.querySelectorAll("#evt-pc .pc-cell[data-uid]:not(.evt-lock)")',
+    'dialog.querySelector("#evt-team .slot.empty")',
+    'readSave()?.eventTeams',
+    'teams[`under:${bayIndex}`]',
     // 买槽位：游戏用 UI.confirm，确认键是 .modal-actions 里非 ghost 的那个
     'document.querySelector("#modal-root.open .modal-actions button:not(.ghost)")',
     'document.querySelector("[data-ug-buyslot]:not([disabled])")',

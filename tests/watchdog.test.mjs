@@ -25,8 +25,10 @@ function loadWatchdog({ settings = {}, runtime = {}, page = {} } = {}) {
     protocol: page.protocol || "https:",
     title: page.title || "Poke'Catch",
     body: page.body || "冒险 队伍 图鉴",
+    panel: page.panel || "",
   };
   const source = `
+    const PANEL_ID = "pca-panel";
     const log = (message, level) => logs.push({ message, level: level || "info" });
     const notifyUser = (title, body) => notifications.push({ title, body });
     const saveSettings = () => {};
@@ -37,6 +39,7 @@ function loadWatchdog({ settings = {}, runtime = {}, page = {} } = {}) {
     const document = {
       get title() { return state.title; },
       get body() { return { innerText: state.body }; },
+      getElementById: (id) => (id === PANEL_ID && state.panel ? { innerText: state.panel } : null),
     };
     const sessionStorage = { setItem: () => {} };
     ${SOURCE}
@@ -77,6 +80,34 @@ test("a normal game page is not mistaken for a crash", () => {
   assert.equal(api.crashPage(), false);
   const errored = loadWatchdog({ page: { body: "无法连接服务器：蛋会等着你，请稍后再试。" } });
   assert.equal(errored.crashPage(), false, "a game toast is not a browser crash page");
+});
+
+// 2026-12-23 23:22 真机：面板展开时 body.innerText 最前面就是面板里的挂机守护说明，
+// 说明里写着「页面变成「喔唷，崩溃啦」…」当例子 → 一加载就判崩，一分钟内重载 3 次后停手。
+test("the assistant's own panel wording is never mistaken for a crash page", () => {
+  const note = "挂机守护（崩溃页 / 失联超过一小时就重载）\n页面变成「喔唷，崩溃啦」或者脚本失联超过一小时（标签页被冻结 / 休眠 / 挂起）就自动重载一次。十分钟内最多三次，再不行就停手并通知你。";
+  const api = loadWatchdog({
+    page: { body: `Red Pokédex 42 0 ₽\n助手 v261222.2\n${note}\n冒险 队伍 图鉴`, panel: note },
+    runtime: { lastTickAt: Date.now() - 1_000 },
+  });
+  assert.equal(api.crashPage(), false);
+  assert.equal(api.watchdogTick(), false);
+  assert.equal(api.reloads.length, 0);
+  assert.equal(api.logs.length, 0);
+
+  // 英文面板也一样：watchdogNote 里写着 "Aw, snap"。
+  const english = loadWatchdog({
+    page: { body: `PokeCatch\nHelper\nReloads once when the page turns into "Aw, snap" or when the script has been silent`, panel: `Reloads once when the page turns into "Aw, snap"` },
+  });
+  assert.equal(english.crashPage(), false);
+});
+
+test("a crash-looking word buried in a normal long page is ignored", () => {
+  const long = loadWatchdog({ page: { body: `${"冒险 队伍 图鉴 ".repeat(120)}ERR_CONNECTION_RESET` } });
+  assert.equal(long.crashPage(), false, "only short error/crash pages can be judged from body text");
+  // 但真崩溃页整页就几行字，照认。
+  const real = loadWatchdog({ page: { body: "喔唷，崩溃啦！\n显示此网页时出了点问题。\nERR_CONNECTION_RESET" } });
+  assert.equal(real.crashPage(), true);
 });
 
 test("an hour of silence reloads, a minute of throttling does not", () => {

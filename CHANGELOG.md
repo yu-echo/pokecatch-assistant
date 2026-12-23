@@ -1,5 +1,24 @@
 # Changelog
 
+## 261223.1 — 2026-12-23
+
+### 修：面板展开时挂机守护把自己的说明当成崩溃页 → 一分钟重载 3 次后「停手」
+
+真机 23:22 日志：`23:22:26 / 23:22:30 / 23:22:31 挂机守护：页面已经崩了，重载页面（十分钟内第 1/2/3 次）` → `23:22:33 十分钟内已经自动重载 3 次还是不行，先停手`；游戏本身一直正常。
+
+- 根因：`crashPage()` 读 `document.body.innerText.slice(0, 400)`；助手面板挂在 `.topbar .tb-sep`（页面最上面），推图页的 `watchdogNote` 原文就有「页面变成「喔唷，崩溃啦」…」（英文 `Aw, snap`）当例子，面板展开时落在前 400 字里 → 每次加载后约 1 秒判崩；`collapsed` 持久化，重载后仍展开 → 连判 3 次。
+- `crashPage()`：先剔掉 `#pca-panel` 的 `innerText`；标题命中才直接认；正文只在短页面（≤ 800 字）里认，正常游戏页不再因长文本里的一个词误判。
+- `tests/watchdog.test.mjs`：补面板文案回归（中文「喔唷，崩溃啦」/ 英文 `Aw, snap`）、长页面里 `ERR_CONNECTION_RESET` 不认、真崩溃页仍认。
+
+### 修：远征队选中正在出战的队员 → 游戏弹「仍然要派出吗？」确认框，助手卡在框上
+
+游戏包 `9c5cbb99cb` 出发前新检查：远征队与 `save.road`（正在推图 / 收集的出战队）有交集就 `UI.confirm`「…正在战斗中：它会离开你的队伍，探险结束后回到电脑。仍然要派出吗？」（取消 / 仍然派出）。点「优化」优先选最强，多半正是 `road` 里那几只（真机截图：暴鲤龙；超级路卡利欧、请假王、请假王）。
+
+- `ugDispatchBay()`：点完「优化」后读 `#evt-team .slot.filled[data-uid]`，撞上 `road` 的拖回 PC（`dragPokemon`，与专属队伍编辑器同一套），再从 `#evt-pc .pc-cell[data-uid]:not(.evt-lock)` 拖不撞 `road` 的替补补满；换不出来就关弹窗并退避。
+- 绝不点「仍然派出」：一次抽走 3 只当前出战队。真弹出确认框时点 ghost「取消」。
+- 退避：`runtime.ugRoadBlock = { sig: road 签名, until: now + 1 小时 }`；`road` 变了立即解除；退避期间 `undergroundAutoTick` 不再为此开地下通道页、也不买槽位；`ugDispatchBay()` 返回 `false` 时不记 `ugNoteDispatch()`。
+- 已选的出战队伍（`eventTeams["under:<bay>"]`）撞 `road` 时不走直接出发键，改走选队弹窗换人；`tests/daily-auto.test.mjs` 契约补确认框 / 选队 DOM 选择器。
+
 ## 261222.2 — 2026-12-22
 
 ### 修：隔夜回来点「继续」后离线追赶没跑完就开点 → 培育屋 / 糖果工厂两条超时 → 安全暂停

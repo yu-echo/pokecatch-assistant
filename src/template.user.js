@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261222.2
+// @version      261223.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261222.2";
+  const VERSION = "261223.1";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -9901,13 +9901,31 @@
   const WATCHDOG_WINDOW_MS = 10 * 60_000;
   const WATCHDOG_MAX_RELOADS = 3;
 
+  const CRASH_PAGE_TEXT = /喔唷，崩溃啦|喔唷，崩溃了|Aw,\s*snap|This page has crashed|页面已崩溃|ERR_(?:CONNECTION|CONTENT|SOCKET|NETWORK|EMPTY_RESPONSE)/i;
+
+  // 助手自己的面板挂在 .topbar 里（页面最上面），推图页的挂机守护说明就写着
+  // 「页面变成「喔唷，崩溃啦」…」当例子。面板开着时它一定落在 body.innerText 前 400 字里 ——
+  // 真机 2026-12-23 23:22：面板展开 → 助手一加载就判「页面已经崩了」→ 一分钟内自动重载 3 次
+  // → 「十分钟内已经自动重载 3 次还是不行，先停手」；游戏其实一直正常。
+  // 所以先把自己的面板文字从整页文本里剔掉。
+  function crashBodyText() {
+    const body = document.body?.innerText || "";
+    const panel = document.getElementById(PANEL_ID);
+    if (!panel) return body;
+    const own = panel.innerText || "";
+    return own ? body.replace(own, "") : body;
+  }
+
   function crashPage() {
     if (location.protocol === "chrome-error:") return true;
     const title = document.title || "";
-    const body = document.body?.innerText?.slice(0, 400) || "";
-    const text = `${title}\n${body}`;
-    if (!text.trim()) return false;
-    return /喔唷，崩溃啦|喔唷，崩溃了|Aw,\s*snap|This page has crashed|页面已崩溃|ERR_(?:CONNECTION|CONTENT|SOCKET|NETWORK|EMPTY_RESPONSE)/i.test(text);
+    // 标题直接写着崩溃页文案就认（哪怕整页文字很长）。
+    if (CRASH_PAGE_TEXT.test(title)) return true;
+    const body = crashBodyText();
+    // 真正的崩溃页 / 浏览器错误页整页只有几行字；正常游戏页有几千字。
+    // 只在短页面上认，免得游戏里某条正常文字碰巧带 ERR_ 字样就被当成崩溃。
+    if (body.length > 800) return false;
+    return CRASH_PAGE_TEXT.test(body.slice(0, 400));
   }
 
   function watchdogReload(reason) {
@@ -10878,9 +10896,99 @@
     return true;
   }
 
+  // ── 远征队伍别抽走正在出战的队员 ───────────────────────────────────────
+  // 游戏 9c5cbb99cb（2026-12-23）给出发前加了一道确认：远征队里只要有人在战斗队伍
+  // (`save.road`) 里，就弹 `UI.confirm`「…正在战斗中：它会离开你的队伍，探险结束后回到电脑。
+  // 仍然要派出吗？」（按钮：取消 / 仍然派出）。拿游戏自己的「Optimiser」直接点出发时，
+  // 它优先选最强的——往往正是 `road` 里那几只。旧代码点完出发就走人，弹窗没人管：
+  // 真机 23:22 卡在这两个弹窗上（暴鲤龙 / 超级路卡利欧、请假王、请假王）。
+  // 真去点「仍然派出」等于一次抽走正在推图 / 收集的 3 只，当前队伍当场掉档；
+  // 所以先在队伍弹窗里把撞上 `road` 的换成 PC 里没锁的替补（游戏自己的 PC 列表 + 拖拽，
+  // 跟专属队伍编辑器同一条路），换不出来就关掉弹窗、退避一小时，绝不点「仍然派出」。
+  function ugRoadList() {
+    return (readSave()?.road || []).map(String);
+  }
+
+  function ugRoadSig() {
+    return ugRoadList().sort().join(",");
+  }
+
+  function ugRoadBlocked() {
+    const block = runtime.ugRoadBlock;
+    return Boolean(block && block.sig === ugRoadSig() && Date.now() < Number(block.until || 0));
+  }
+
+  function ugBlockRoadDispatch() {
+    // 记下当时的出战队伍签名：队伍一换（推过章 / 换了阵容）就自动再试，不必等满一小时。
+    runtime.ugRoadBlock = { sig: ugRoadSig(), until: Date.now() + UG_QUIET_MS };
+  }
+
+  function ugSavedTeam(bayIndex) {
+    const teams = readSave()?.eventTeams;
+    const list = teams && Array.isArray(teams[`under:${bayIndex}`]) ? teams[`under:${bayIndex}`] : [];
+    return list.map(String);
+  }
+
+  function ugPickerTeam(dialog) {
+    return [...dialog.querySelectorAll("#evt-team .slot.filled[data-uid]")].map((node) => String(node.dataset.uid));
+  }
+
+  async function ugSafeExpeditionTeam(dialog, road) {
+    const team = ugPickerTeam(dialog);
+    const dirty = team.filter((uid) => road.has(uid));
+    if (!dirty.length) return true;
+    const size = team.length;
+    const candidates = () => [...dialog.querySelectorAll("#evt-pc .pc-cell[data-uid]:not(.evt-lock)")]
+      .map((node) => String(node.dataset.uid))
+      .filter((uid) => !road.has(uid) && !ugPickerTeam(dialog).includes(uid));
+    if (candidates().length < dirty.length) return false;
+    const grid = dialog.querySelector("#evt-pc");
+    if (!grid) return false;
+    for (const uid of dirty) {
+      const slot = dialog.querySelector(`#evt-team [data-uid="${CSS.escape(uid)}"]`);
+      if (!slot) continue;
+      await dragPokemon(slot, grid, "撤下出战队员", () => dialog.classList.contains("open"));
+      await waitFor(() => !ugPickerTeam(dialog).includes(uid), { label: "撤下出战队员", timeout: 4_000 });
+    }
+    while (ugPickerTeam(dialog).length < size) {
+      const uid = candidates()[0];
+      const cell = uid && dialog.querySelector(`#evt-pc .pc-cell[data-uid="${CSS.escape(uid)}"]`);
+      const empty = dialog.querySelector("#evt-team .slot.empty");
+      if (!cell || !empty) return false;
+      await dragPokemon(cell, empty, "补进远征队员", () => dialog.classList.contains("open"));
+      await waitFor(() => ugPickerTeam(dialog).includes(uid), { label: "补进远征队员", timeout: 4_000 });
+    }
+    const after = ugPickerTeam(dialog);
+    return after.length === size && !after.some((uid) => road.has(uid));
+  }
+
+  // 点完「出发 / En route」后游戏可能弹「正在战斗中…仍然要派出吗？」确认框。
+  // 认法不靠语言文案：弹窗里同时有 ghost（取消）和 primary（仍然派出）两个按钮的确认框就是它。
+  async function ugBattleConfirm(timeout = 1_500) {
+    const start = Date.now();
+    while (Date.now() - start < timeout) {
+      const actions = document.querySelector("#modal-root.open .modal .modal-actions");
+      if (actions) {
+        const cancel = actions.querySelector(".btn.ghost");
+        const confirm = actions.querySelector(".btn.primary:not([disabled])");
+        if (cancel && confirm) return { cancel, confirm };
+      }
+      await sleep(120);
+    }
+    return null;
+  }
+
+  async function ugCancelBattleConfirm(found) {
+    await pacedClick(found.cancel, "取消带走出战队员");
+    await waitFor(() => !document.querySelector("#modal-root.open"), { label: "关闭出战确认", timeout: 4_000 }).catch(() => {});
+    ugBlockRoadDispatch();
+    log("地下通道：远征队里有正在出战的队员，游戏要确认才肯带走 —— 助手不抽当前出战队伍，这次不派（出战队伍换了或一小时后自动再试）", "error");
+  }
+
   async function ugDispatchBay(bayIndex) {
     const bay = document.querySelector(`${UG_BAY}[data-bay="${bayIndex}"]`);
     if (!bay) throw new Error("找不到远征槽位");
+    const road = new Set(ugRoadList());
 
     const select = bay.querySelector(`select[data-ug-from="${bayIndex}"]`);
     if (select) {
@@ -10894,12 +11002,17 @@
     }
 
     // 队伍上一次派完就被清空了，所以多数时候要走组队弹窗；
-    // 但如果队已经排好，槽位自带「出发」按钮，一下就走，省掉整个弹窗流程。
+    // 但如果队已经排好（而且没撞上正在出战的队员），槽位自带「出发」按钮，一下就走。
     const direct = document.querySelector(`#ug-root [data-ug-go="${bayIndex}"]:not([disabled])`);
-    if (direct) {
+    if (direct && !ugSavedTeam(bayIndex).some((uid) => road.has(uid))) {
       await pacedClick(direct, "出发");
+      const confirm = await ugBattleConfirm();
+      if (confirm) {
+        await ugCancelBattleConfirm(confirm);
+        return false;
+      }
       await sleep(700);
-      return;
+      return true;
     }
 
     const slot = bay.querySelector(`[data-ug-slot="${bayIndex}.0"]`);
@@ -10912,13 +11025,34 @@
       await pacedClick(optimize, "优化远征队伍");
       await sleep(320);
     }
+    let safe = true;
+    try {
+      safe = await ugSafeExpeditionTeam(dialog, road);
+    } catch (error) {
+      log(`地下通道：把出战队员换出远征队失败（${error.message}）`, "error");
+      safe = false;
+    }
+    if (!safe) {
+      ugBlockRoadDispatch();
+      const close = dialog.querySelector("[data-evt-close]");
+      if (close && dialog.classList.contains("open")) await pacedClick(close, "关闭队伍弹窗");
+      await waitFor(() => !document.querySelector("#evt-pick.open"), { label: "关闭队伍弹窗", timeout: 6_000 }).catch(() => {});
+      log("地下通道：远征队选来选去都撞上正在出战的队员，这次不派（不点「仍然派出」抽走当前队伍）", "error");
+      return false;
+    }
     const go = await waitFor(() => {
       const button = dialog.querySelector("#evt-go .mp-go");
       return button && !button.disabled ? button : null;
     }, { label: "出发按钮", timeout: 6_000 });
     await pacedClick(go, "出发");
     await waitFor(() => !document.querySelector("#evt-pick.open"), { label: "关闭队伍弹窗", timeout: 6_000 });
+    const confirm = await ugBattleConfirm();
+    if (confirm) {
+      await ugCancelBattleConfirm(confirm);
+      return false;
+    }
     await sleep(500);
+    return true;
   }
 
   // 买远征槽位：游戏自己会弹确认，确认键是 .modal-actions 里非 ghost 的那个。
@@ -11049,6 +11183,8 @@
     if (!settings.autoUnderground) return false;
     const work = ugAutoWork(save);
     if (!work) return false;
+    // 上回选队撞上正在出战的队员（save.road）被退避了：这段时间不再为一趟派不出去的远征开页面。
+    if (ugRoadBlocked()) work.dispatch = false;
     const state = ugState(save);
     // 晶洞单独一条触发线：次数用光、槽位空着的时候 ugWatchDecision 永远说 "wait"。
     const geodeLook = ugGeodeWatch(state, {
@@ -11085,14 +11221,16 @@
       // 次数还有、槽位却全都在跑 —— 这时候才值得买一个空位（碎片不够游戏会禁用按钮）。
       // 只在"确实还想派下一趟"时试，别为了买槽位反复开页面。
       const hasIdle = ugBayNodes().some((node) => ugBayPhase(node) === "idle");
-      if (!hasIdle && work.left > 0) await ugBuySlot();
+      if (!hasIdle && work.left > 0 && !ugRoadBlocked()) await ugBuySlot();
       for (let guard = 0; guard < 4; guard += 1) {
+        if (ugRoadBlocked()) break;
         const left = ugAutoWork(readSave())?.left ?? 0;
         if (left <= 0) break;
         const bay = ugBayNodes().find((node) => ugBayPhase(node) === "idle");
         if (!bay) break;
         log(`地下通道：派出第 ${Number(bay.dataset.bay) + 1} 号槽位（今日还肯派 ${left} 趟）`);
-        await ugDispatchBay(bay.dataset.bay);
+        const dispatched = await ugDispatchBay(bay.dataset.bay);
+        if (!dispatched) break;
         ugNoteDispatch();
         sent += 1;
         await jitter(600, 1_200);
