@@ -8,6 +8,10 @@
 // 用法：
 //   node scripts/audit-compat.mjs                        # 用 package.json build 里指定的那份包
 //   node scripts/audit-compat.mjs .cache/live/app.xxx.js # 指定别的包（旁边有 boot.js 会自动带 CSS）
+//   node scripts/audit-compat.mjs .cache/app.3e8639af06.js .cache/app.a80453ecc0.css -
+//                                                        # 按旧基线复跑：显式给配套 CSS；boot 传 - 表示不看
+//   第 3 个参数是 boot.js（可省；传 - 表示不带）。默认总读同目录 boot.js，而 fetch-build 每次都会用最新
+//   boot 覆盖它 —— 拿旧 app 包配新 boot 的 CSS 跑，id 核对会漏掉只存在于旧 CSS 里的锚点。
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -29,10 +33,12 @@ if (!fs.existsSync(path.join(root, jsPath))) {
 const js = read(jsPath);
 
 // 同目录的 boot.js 能给两样东西：CSS 的文件名、壳的 window.BUILD
-const bootPath = path.join(path.dirname(jsPath), "boot.js");
-const boot = fs.existsSync(path.join(root, bootPath)) ? read(bootPath) : "";
+const bootArg = process.argv[4];
+const bootPath = bootArg === "-" ? "" : (bootArg || path.join(path.dirname(jsPath), "boot.js"));
+const boot = bootPath && fs.existsSync(path.join(root, bootPath)) ? read(bootPath) : "";
 const cssName = (boot.match(/bundle\/(app\.[0-9a-f]+\.css)/) || [])[1];
-const cssPath = cssName ? path.join(path.dirname(jsPath), cssName) : null;
+const cssArg = process.argv[3] && process.argv[3] !== "-" ? process.argv[3] : "";
+const cssPath = cssArg || (cssName ? path.join(path.dirname(jsPath), cssName) : null);
 const css = cssPath && fs.existsSync(path.join(root, cssPath)) ? read(cssPath) : "";
 const haystack = js + "\n" + css;
 
@@ -46,8 +52,9 @@ const ids = [...new Set([...template.matchAll(/querySelector(?:All)?\(\s*"#([A-Z
 // ② 按 data-* 找的节点（筛掉助手面板自己的 data-act / data-setting 之类）
 const ownAttrs = ["act", "setting", "status", "tab", "tabpanel", "grp", "region", "berry-stock",
   "select-setting", "number-setting", "roamer", "auto-hint", "guide-hint", "zone",
-  // 助手自己的更新提示：横幅 / 徽章 / 折叠栏标记，游戏包里当然没有
-  "update-bar", "update-text", "update-native"];
+  // 助手自己的更新提示：横幅 / 徽章 / 折叠栏标记 / 检查更新里的状态与历史 / 超级石筛选按钮，
+  // 以及面板自己用到的 data-mega-filter 等，游戏包里当然没有。
+  "update-bar", "update-text", "update-native", "update-status", "update-history", "mega-filter"];
 const dataAttrs = [...new Set([...template.matchAll(/\[data-([a-z0-9-]+)/g)].map((m) => m[1]))]
   .filter((name) => !ownAttrs.includes(name));
 
@@ -79,7 +86,8 @@ row(count("gachamon-save-v1") > 0, "存档键", `x${count("gachamon-save-v1")}`)
 row(count("dataset.season") > 0, "季节（动态属性）", `dataset.season x${count("dataset.season")}`);
 row(count("pc-nav-open") > 0, "侧栏折叠状态", `pc-nav-open x${count("pc-nav-open")}`);
 const shellBuild = (boot.match(/window\.BUILD="([0-9a-f]+)"/) || [])[1];
-row(Boolean(shellBuild), "壳构建 window.BUILD", shellBuild || "同目录没有 boot.js，跳过");
+if (shellBuild) row(true, "壳构建 window.BUILD", shellBuild);
+else console.log(`${"·"} ${"壳构建 window.BUILD".padEnd(28)} （没带 boot.js，跳过）`);
 
 console.log(`\n结论：${bad === 0 ? "全部命中，脚本与这份包对得上" : `${bad} 条对不上，需要逐个确认`}`);
 process.exitCode = bad === 0 ? 0 : 1;

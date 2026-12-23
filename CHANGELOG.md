@@ -1,5 +1,20 @@
 # Changelog
 
+## 261223.2 — 2026-12-23
+
+### 修：兼容性自检（`scripts/audit-compat.mjs`）的三条假缺失 + 支持按旧基线复跑
+
+按 DATA 基线 `3e8639af06`（配套 CSS `app.a80453ecc0.css`）复跑自检时，报 3 条「✗」：
+
+- `[data-update-status]` / `[data-update-history]`：面板「检查更新」区块自己的元素；
+- `[data-mega-filter]`：超级石筛选按钮自己的属性。
+
+这三条都不是游戏锚点，是脚本 `ownAttrs` 没把助手自己的 `data-*` 列全。补进白名单后，基线包 102 条全过。
+
+- 用法扩展：`node scripts/audit-compat.mjs [app.js] [app.css] [boot.js]`，第 3/4 个参数显式给配套 CSS 与 boot（boot 传 `-` 表示不带）。旧写法默认读同目录 `boot.js`，而 `fetch-build` 每次都用最新 boot 覆盖它 → 旧 app 会配到新 CSS，只存在于旧 CSS 里的 `#id` 会被漏查。
+- 同目录没有 boot.js 时「壳构建 window.BUILD」只提示跳过，不再算失败。
+- 核对：基线 `3e8639af06` + `a80453ecc0.css` 102/102 命中；默认（基线 + 当前 boot 的 CSS）103/103；当前线上 `9c5cbb99cb` + `c9d44bcad6.css` 103/103。DATA 基线仍为 `3e8639af06`，玩家脚本逻辑无改动。
+
 ## 261223.1 — 2026-12-23
 
 ### 修：面板展开时挂机守护把自己的说明当成崩溃页 → 一分钟重载 3 次后「停手」
