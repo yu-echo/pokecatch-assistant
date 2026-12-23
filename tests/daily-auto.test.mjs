@@ -893,3 +893,94 @@ test("finishing a region stops push mode and says why", () => {
   assert.ok(stop.includes('function stopMode(reason = "")'), "stopMode must accept a reason");
   assert.ok(stop.includes('reason || "点了「停止」"'), "an automatic stop must not claim a button was pressed");
 });
+
+// 真机 2026-12-23 23:46:03 → 00:18:03：地下通道派第 2 号槽位时选队弹窗卡了 32 分钟 ——
+// 弹窗里只剩 1 只、出发键灰着、runtime.busy 不释放、日志一条不出。原因是标签页切到后台，
+// 浏览器把 setTimeout 节流到分钟级，而补员走 dragPokemon（每条 5 个计时器 + 落点几何），
+// 撤人 + 补人被拉成半小时；回到前台 waitFor 超时才抛出来。
+// 现在：补员改成点一下 PC 卡片（ugTapPokemon，游戏 pointerup 判定没移动就是点选加入），
+// 循环带上限，后台不开选队弹窗、不派；半路切后台的走「关弹窗、不退避」那条收尾。
+test("expedition team repair taps to add, is capped, and never opens the picker in a background tab", async () => {
+  const source = template.slice(
+    template.indexOf("  const UG_TEAM_ADD_TRIES = 6;"),
+    template.indexOf("  async function ugBattleConfirm("),
+  );
+  assert.ok(source.length > 0, "ugSafeExpeditionTeam block not found");
+
+  function loadSafeTeam({ hidden = false, dragEffect = "remove", tapEffect = "add" } = {}) {
+    const deps = `
+      let team = ["100", "101"];
+      const calls = { drags: [], taps: [] };
+      const pcCells = ["100", "101", "102", "103", "104"].map((uid) => ({ dataset: { uid } }));
+      const dialog = {
+        querySelectorAll(selector) {
+          if (selector === "#evt-team .slot.filled[data-uid]") return team.map((uid) => ({ dataset: { uid } }));
+          if (selector === "#evt-pc .pc-cell[data-uid]:not(.evt-lock)") return pcCells;
+          return [];
+        },
+        querySelector(selector) {
+          if (selector === "#evt-pc") return {};
+          const onTeam = selector.match(/^#evt-team \\[data-uid="(.+)"\\]$/);
+          if (onTeam) return team.includes(onTeam[1]) ? { dataset: { uid: onTeam[1] } } : null;
+          const onPc = selector.match(/^#evt-pc \\.pc-cell\\[data-uid="(.+)"\\]$/);
+          if (onPc) return pcCells.find((cell) => cell.dataset.uid === onPc[1]) || null;
+          return null;
+        },
+        classList: { contains: () => true },
+      };
+      const document = { hidden: ${hidden} };
+      const CSS = { escape: (value) => String(value) };
+      const ugPickerTeam = () => [...team];
+      const dragPokemon = async (slot, grid, label, allowed) => {
+        if (!allowed()) return;
+        calls.drags.push(slot.dataset.uid);
+        ${dragEffect === "remove" ? "team = team.filter((uid) => uid !== slot.dataset.uid);" : ""}
+      };
+      const ugTapPokemon = async (cell) => {
+        calls.taps.push(cell.dataset.uid);
+        ${tapEffect === "add" ? "if (!team.includes(cell.dataset.uid)) team.push(cell.dataset.uid);" : ""}
+        ${tapEffect === "replace" ? "team = [cell.dataset.uid];" : ""}
+      };
+      const waitFor = async (getter) => {
+        const value = getter();
+        if (!value) throw new Error("等待超时");
+        return value;
+      };
+    `;
+    return new Function(`
+      ${deps}
+      ${source}
+      return { ugSafeExpeditionTeam, UG_TEAM_ADD_TRIES, calls, dialog, teamNow: () => [...team] };
+    `)();
+  }
+
+  // 正常：撤掉正在出战的 100（拖），再点一下 102 补回 2 只（点选），返回 true。
+  const ok = loadSafeTeam();
+  const okResult = await ok.ugSafeExpeditionTeam(ok.dialog, new Set(["100"]));
+  assert.equal(okResult, true, "the repaired team must be accepted");
+  assert.deepEqual(ok.calls.drags, ["100"], "only the road member gets dragged out");
+  assert.deepEqual(ok.calls.taps, ["102"], "one tap per refill — the team only needed one more");
+  assert.deepEqual(ok.teamNow(), ["101", "102"]);
+
+  // 点进去被顶掉（长度不涨）：循环必须封顶并返回 false，交给 ugDispatchBay 关弹窗。
+  const stuck = loadSafeTeam({ tapEffect: "replace" });
+  const stuckResult = await stuck.ugSafeExpeditionTeam(stuck.dialog, new Set(["100"]));
+  assert.equal(stuckResult, false, "a refill that never grows the team must fail, not loop");
+  assert.equal(stuck.calls.taps.length, stuck.UG_TEAM_ADD_TRIES, "the refill loop is capped by UG_TEAM_ADD_TRIES");
+
+  // 后台标签页：一开始就认输，不拖也不点。
+  const hidden = loadSafeTeam({ hidden: true });
+  const hiddenResult = await hidden.ugSafeExpeditionTeam(hidden.dialog, new Set(["100"]));
+  assert.equal(hiddenResult, false);
+  assert.deepEqual(hidden.calls, { drags: [], taps: [] }, "nothing may be touched while the tab is hidden");
+
+  // 静态契约：无上限 while 已删；点选加入 + 后台闸门 + 切后台收尾都在；全文件仍只有一处 .click()。
+  assert.ok(!template.includes("while (ugPickerTeam(dialog).length < size)"), "the unbounded refill loop must be gone");
+  assert.ok(template.includes("async function ugTapPokemon(cell)"), "tap-to-add must exist");
+  assert.ok(template.includes("if (document.hidden) break;"), "the dispatch loop must stand down in background tabs");
+  assert.ok(template.includes('log("地下通道：切到后台被浏览器降速，选队弹窗先关上，回到前台再派")'),
+    "a mid-flow switch to background must close the picker without blocking for an hour");
+  assert.ok(source.includes("if (document.hidden) return false;"), "the repair itself bails out when the tab goes hidden");
+  assert.equal(template.match(/\.click\(\)/g).length, 1, "still a single .click() in the whole file");
+});
+

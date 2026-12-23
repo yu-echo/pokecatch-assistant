@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261223.2
+// @version      261223.3
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261223.2";
+  const VERSION = "261223.3";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -4192,6 +4192,31 @@
     document.dispatchEvent(event("pointermove", toX, toY, 1));
     await jitter(35, 85);
     document.dispatchEvent(event("pointerup", toX, toY, 0));
+    runtime.lastAutomatedActionAt = Date.now();
+    await jitter(450, 1_100);
+  }
+
+  // 点一下 PC 卡片 = 把它加进当前的事件队伍（游戏 EventTeam 的 pointerup 判定：
+  // 没移动就是「点选」→ 走 Ae(ra, uid, null)）；拖拽要 5 个计时器 + 落点几何，点选只要 1 个。
+  // 真机 2026-12-23 23:46→00:18：后台标签页把计时器节流到分钟级，拖拽补员三只被拉成 32 分钟。
+  async function ugTapPokemon(cell) {
+    const rect = cell.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const pointerId = syntheticPointerId += 1;
+    const event = (type, buttons) => new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId,
+      pointerType: "mouse",
+      button: 0,
+      buttons,
+      clientX: x,
+      clientY: y,
+    });
+    cell.dispatchEvent(event("pointerdown", 1));
+    await jitter(35, 85);
+    document.dispatchEvent(event("pointerup", 0));
     runtime.lastAutomatedActionAt = Date.now();
     await jitter(450, 1_100);
   }
@@ -10933,6 +10958,10 @@
     return [...dialog.querySelectorAll("#evt-team .slot.filled[data-uid]")].map((node) => String(node.dataset.uid));
   }
 
+  // 补员试几次封顶：点进去可能被「同组只能一只」（mega 换 mega）顶掉而队伍长度不变，
+  // 没有上限就会一直换人；试满还没凑齐就交给 ugDispatchBay 关弹窗、这次不派。
+  const UG_TEAM_ADD_TRIES = 6;
+
   async function ugSafeExpeditionTeam(dialog, road) {
     const team = ugPickerTeam(dialog);
     const dirty = team.filter((uid) => road.has(uid));
@@ -10944,18 +10973,22 @@
     if (candidates().length < dirty.length) return false;
     const grid = dialog.querySelector("#evt-pc");
     if (!grid) return false;
+    // 撤人仍走拖拽（队内槽位点一下能否删人取决于 uid 类型，不赌）；中途切后台就直接认输。
     for (const uid of dirty) {
+      if (document.hidden) return false;
       const slot = dialog.querySelector(`#evt-team [data-uid="${CSS.escape(uid)}"]`);
       if (!slot) continue;
       await dragPokemon(slot, grid, "撤下出战队员", () => dialog.classList.contains("open"));
       await waitFor(() => !ugPickerTeam(dialog).includes(uid), { label: "撤下出战队员", timeout: 4_000 });
     }
-    while (ugPickerTeam(dialog).length < size) {
+    // 补员只点一下 PC 卡片（ugTapPokemon）：一次动作一个计时器，不吃落点坐标，
+    // 被浏览器节流时也不会像拖拽那样一步一分钟。
+    for (let tries = 0; tries < UG_TEAM_ADD_TRIES && ugPickerTeam(dialog).length < size; tries += 1) {
+      if (document.hidden) return false;
       const uid = candidates()[0];
       const cell = uid && dialog.querySelector(`#evt-pc .pc-cell[data-uid="${CSS.escape(uid)}"]`);
-      const empty = dialog.querySelector("#evt-team .slot.empty");
-      if (!cell || !empty) return false;
-      await dragPokemon(cell, empty, "补进远征队员", () => dialog.classList.contains("open"));
+      if (!uid || !cell) return false;
+      await ugTapPokemon(cell);
       await waitFor(() => ugPickerTeam(dialog).includes(uid), { label: "补进远征队员", timeout: 4_000 });
     }
     const after = ugPickerTeam(dialog);
@@ -10988,6 +11021,9 @@
   async function ugDispatchBay(bayIndex) {
     const bay = document.querySelector(`${UG_BAY}[data-bay="${bayIndex}"]`);
     if (!bay) throw new Error("找不到远征槽位");
+    // 后台标签页里 setTimeout 会被浏览器节流（秒级，几分钟后分钟级）：选队弹窗要撤人 + 补人
+    // 好几步，在后台开只会把弹窗和 runtime.busy 一起吊住（真机 2026-12-23 23:46→00:18 实测）。
+    if (document.hidden) return false;
     const road = new Set(ugRoadList());
 
     const select = bay.querySelector(`select[data-ug-from="${bayIndex}"]`);
@@ -11029,12 +11065,20 @@
     try {
       safe = await ugSafeExpeditionTeam(dialog, road);
     } catch (error) {
-      log(`地下通道：把出战队员换出远征队失败（${error.message}）`, "error");
+      // 后台节流下 waitFor 的超时是虚的：别记成「换人失败」，走下面「切后台」那条收尾。
+      if (!document.hidden) log(`地下通道：把出战队员换出远征队失败（${error.message}）`, "error");
       safe = false;
     }
     if (!safe) {
-      ugBlockRoadDispatch();
       const close = dialog.querySelector("[data-evt-close]");
+      if (document.hidden) {
+        // 流程做到一半被切到后台：不是撞上出战队员，不退避；把弹窗关了，回到前台再派。
+        if (close && dialog.classList.contains("open")) await pacedClick(close, "关闭队伍弹窗");
+        await waitFor(() => !document.querySelector("#evt-pick.open"), { label: "关闭队伍弹窗", timeout: 6_000 }).catch(() => {});
+        log("地下通道：切到后台被浏览器降速，选队弹窗先关上，回到前台再派");
+        return false;
+      }
+      ugBlockRoadDispatch();
       if (close && dialog.classList.contains("open")) await pacedClick(close, "关闭队伍弹窗");
       await waitFor(() => !document.querySelector("#evt-pick.open"), { label: "关闭队伍弹窗", timeout: 6_000 }).catch(() => {});
       log("地下通道：远征队选来选去都撞上正在出战的队员，这次不派（不点「仍然派出」抽走当前队伍）", "error");
@@ -11065,6 +11109,8 @@
 
   async function ugBuySlot() {
     if (!ugSlotBuyLeft()) return false;
+    // 后台标签页计时器被节流：买槽位要点按钮 + 等确认框，等回到前台再买。
+    if (document.hidden) return false;
     const buy = document.querySelector("[data-ug-buyslot]:not([disabled])");
     if (!buy) {
       runtime.ugBuyBlockUntil = Date.now() + UG_QUIET_MS;
@@ -11224,6 +11270,9 @@
       if (!hasIdle && work.left > 0 && !ugRoadBlocked()) await ugBuySlot();
       for (let guard = 0; guard < 4; guard += 1) {
         if (ugRoadBlocked()) break;
+        // 后台标签页先别派：选队弹窗要撤人 + 补人好几步，被浏览器节流后会把弹窗吊住
+        // （真机 2026-12-23 23:46→00:18 实测 32 分钟），回到前台再派。
+        if (document.hidden) break;
         const left = ugAutoWork(readSave())?.left ?? 0;
         if (left <= 0) break;
         const bay = ugBayNodes().find((node) => ugBayPhase(node) === "idle");

@@ -1,5 +1,17 @@
 # Changelog
 
+## 261223.3 — 2026-12-23
+
+### 修：远征选队弹窗卡 32 分钟（只剩 1 只、出发灰、`busy` 不释放、无日志）
+
+真机 23:46:03 派出第 2 号槽位后，弹窗停在「烈咬陆鲨 + 2 空位」、`出发` 禁用、`runtime.busy` 一直 `true`、日志停在 23:46:03；00:18:03 才冒出 `把出战队员换出远征队失败（等待补进远征队员超时）` → `这次不派` → 恢复跑图。期间标签页在后台。
+
+- 根因：`ugSafeExpeditionTeam` 补员走 `dragPokemon`（一次 5 个 `setTimeout` + 落点几何），后台标签页被 Chromium 节流到秒级、几分钟后到分钟级，撤两只 + 补两只被拉成半小时；`while (ugPickerTeam(dialog).length < size)` 又没有上限，`等 4 秒` 的 `waitFor` 也是被节流后的计时器才醒过来。回到前台/点掉弹窗那一刻超时才抛出来。
+- 补员改成点一下 PC 卡片：新增 `ugTapPokemon(cell)`，对 `.pc-cell` 派发 `pointerdown` → `pointerup`（同坐标、不移动）。游戏 `EventTeam` 的 `pointerup` 判定「没移动 = 点选」→ `Ae(ra, uid, null)` 直接进队；一次动作只要 1 个计时器，也不吃落点坐标。撤人仍走拖拽（队内槽位点选删人依赖 uid 类型，不赌）。
+- 循环封顶：`UG_TEAM_ADD_TRIES = 6`（被「同组只能一只」顶掉时长度不涨 → 试满就交 `ugDispatchBay` 关弹窗、这次不派，不再无限换人）。
+- 后台闸门：`document.hidden` 时不派（`undergroundAutoTick` 的派出循环 `break`、`ugDispatchBay` / `ugBuySlot` 开头直接 `return false`），不再在后台开选队弹窗。流程中途切后台的：`ugDispatchBay` 走「关弹窗、不记撞车、不退避」那条，日志 `切到后台被浏览器降速，选队弹窗先关上，回到前台再派`。
+- `tests/daily-auto.test.mjs` 新增：`ugSafeExpeditionTeam` 沙盒回归（正常撤 1 只 + 点 1 只补回 → `true`；点进去被顶掉 → 试满 6 次返回 `false`；`document.hidden` → 一下都不碰）；静态契约：无上限 `while` 已删、`ugTapPokemon` 在、后台闸门在、全文件仍只 1 处 `.click()`。
+
 ## 261223.2 — 2026-12-23
 
 ### 修：兼容性自检（`scripts/audit-compat.mjs`）的三条假缺失 + 支持按旧基线复跑
