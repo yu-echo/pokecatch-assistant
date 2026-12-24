@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261224.1
+// @version      261224.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261224.1";
+  const VERSION = "261224.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -76,6 +76,21 @@
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
+  // 页签分四组：导航只剩 4 个大标签 + 组内子页签，组内仍是原来的 10 个 data-tabpanel / tab key
+  // （selectPanelTab 的白名单、各测试与存档里的 activeTab 语义都不变，只改「怎么摆」）。
+  const TAB_GROUPS = [
+    { key: "adventure", tabs: ["push", "collect"] },
+    { key: "grow", tabs: ["training", "berries", "pension"] },
+    { key: "play", tabs: ["underground", "mega", "casino", "raid"] },
+    { key: "system", tabs: ["diagnostics"] },
+  ];
+  const TAB_GROUP_LABEL_KEYS = {
+    adventure: "groupAdventure", grow: "groupGrow", play: "groupPlay", system: "groupSystem",
+  };
+
+  function tabGroupKey(tab) {
+    return TAB_GROUPS.find((group) => group.tabs.includes(tab))?.key || TAB_GROUPS[0].key;
+  }
   const COLLECTION_QUEUE_LIMIT = 5;
   const DEFAULT_LEVEL_WEIGHT = 0.22;
   // 整章配队的候选池上限。12 只时坐标下降一轮只要 72 次模拟，但候选是**按当前地区**
@@ -443,6 +458,20 @@
       managedRoamer: "徘徊神兽，由下方优先级管理", caughtSkip: "已捕获，不会加入", noWildPlace: "当前范围没有可用野外地点", legendaryWild: "神兽/幻兽 · 可作为野外目标",
       kanto: "关都", johto: "城都", hoenn: "丰缘", sinnoh: "神奥", unova: "合众", kalos: "卡洛斯",
       waitingRoamers: "等待神兽出现或固定地点解锁", paused: "暂停", working: "操作中", cumulative: "累计", suggestion: "建议", game: "游戏", data: "数据",
+      groupAdventure: "冒险", groupGrow: "养成", groupPlay: "玩法", groupSystem: "系统",
+      chapterCatchTitle: "本章能抓什么", chapterCatchHeading: "{region} · {name} · 上限 Lv.{cap}",
+      chapterCatchWild: "{w} 个野生点", chapterCatchEmpty: "这章没有野生路线",
+      chapterCatchNote: "按当前时段 / 天气 / 季节把栖息地权重折算成每场遇敌的概率；橙色是还没抓到的。",
+      sourceTitle: "获取途径", sourcePlaceholder: "输入编号或名称，看它在哪抓（例：25 / 皮卡丘）", sourceClear: "清空",
+      sourceHint: "搜索后点候选，查看野外地点、固定地点与特殊条件。", sourceNoMatch: "没有对应的宝可梦", sourcePick: "匹配",
+      sourceCaught: "已捕获", sourceMissing: "未捕获",
+      sourceWild: "野外（按当前时段 / 天气 / 季节，越靠前越好遇）", sourceFixed: "固定地点", sourceSpecial: "特殊地点 / 神兽区",
+      sourceRoaming: "游走神兽：在对应地区地图上随机出现，解锁后在「收集 → 徘徊神兽」里追踪",
+      sourceElsewhere: "现在遇不到：图鉴里有出没记录，换个时段 / 天气 / 季节再查。",
+      sourceNone: "已解锁章节里没有野生或固定途径（可能靠进化、赠礼、蛋或交换）。",
+      sourceMore: "还有 {n} 处", sourceRate: "约 {n} 场一遇 · 一轮（{w} 个野生点）约 {r} 轮",
+      sourceWeatherOnly: "仅此天气", sourceMet: "条件已满足", sourceUnmet: "条件未满足：{why}",
+      sourceNote: "只读：按已解锁章节和你现在的游戏时钟估算（概率 = 该种权重 ÷ 该路线当次全部权重之和），不点游戏任何东西。",
     },
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", progress: "Progress",
@@ -719,6 +748,20 @@
       managedRoamer: "Roaming legendary; managed by the priority list below", caughtSkip: "Already caught; will not be added", noWildPlace: "No available wild location in the current scope", legendaryWild: "Legendary/Mythical · available as a wild target",
       kanto: "Kanto", johto: "Johto", hoenn: "Hoenn", sinnoh: "Sinnoh", unova: "Unova", kalos: "Kalos",
       waitingRoamers: "Waiting for active roamers or open Legendary locations", paused: "Paused", working: "Working", cumulative: "Cumulative", suggestion: "Suggestion", game: "Game", data: "Data",
+      groupAdventure: "Adventure", groupGrow: "Growth", groupPlay: "Play", groupSystem: "System",
+      chapterCatchTitle: "What this chapter can catch", chapterCatchHeading: "{region} · {name} · cap Lv.{cap}",
+      chapterCatchWild: "{w} wild spots", chapterCatchEmpty: "No wild routes in this chapter",
+      chapterCatchNote: "Habitat weights turned into per-encounter odds for the current time, weather and season; orange means not caught yet.",
+      sourceTitle: "Where to find", sourcePlaceholder: "Enter a number or name (e.g. 25 / Pikachu)", sourceClear: "Clear",
+      sourceHint: "Search, then pick a match to see wild spots, fixed spots and special requirements.", sourceNoMatch: "No matching Pokémon", sourcePick: "Matches",
+      sourceCaught: "Caught", sourceMissing: "Not caught",
+      sourceWild: "Wild (current time / weather / season, easiest first)", sourceFixed: "Fixed spot", sourceSpecial: "Special zone",
+      sourceRoaming: "Roaming legendary: wanders the region map; once unlocked, track it under Collect → Roaming legendaries",
+      sourceElsewhere: "Not available right now: it does spawn at other times, weather or seasons.",
+      sourceNone: "No wild or fixed source in the unlocked chapters (evolution, gift, egg or trade may be the way).",
+      sourceMore: "{n} more", sourceRate: "about 1 in {n} battles · ~{r} runs ({w} wild spots per run)",
+      sourceWeatherOnly: "only in this weather", sourceMet: "requirement met", sourceUnmet: "not met: {why}",
+      sourceNote: "Read-only: estimated from unlocked chapters and the current game clock (odds = this species' weight ÷ every weight on that route right now). Nothing in the game gets clicked.",
     },
   };
 
@@ -747,6 +790,8 @@
     gameBuild: "",
     language: "auto",
     activeTab: "push",
+    // 每个页签组上次停在哪一子页（分组按钮点回去时用；没记着就落到组内第一页）。
+    lastTabs: {},
     // 超级石掉落预测的筛选（地区 / 来源 / 远近 / 下一颗成色 / 名称搜索），只影响面板显示。
     megaFilter: { region: "all", kind: "all", dist: "all", variant: "all", q: "" },
     lockTeam5: false,
@@ -4864,9 +4909,12 @@
     ));
   }
 
-  function plansForSpecies(save, speciesId, timestamp = Number(save.lastTick) || Date.now()) {
+  // options.chapters：情报卡（获取途径）要查「全部已解锁章节」，不受收集范围筛选影响；
+  // 不传就仍是 availableChapters(save)，自动规划的老行为不变。
+  function plansForSpecies(save, speciesId, timestamp = Number(save.lastTick) || Date.now(), options = {}) {
     const plans = [];
-    for (const item of availableChapters(save)) {
+    const pool = Array.isArray(options?.chapters) ? options.chapters : availableChapters(save);
+    for (const item of pool) {
       for (const route of item.routes) {
         const phase = daytimePhaseAt(timestamp, Boolean(item.day && !(save.adv.unlocked > item.index)));
         const weather = currentWeatherForRoute(save, item, route, timestamp, phase);
@@ -12171,6 +12219,273 @@
     perf.weeklyRuns += 1;
   }
 
+  // ── 获取途径 / 本章能抓什么（只读情报）────────────────────────────────
+  // 数据全部来自 DATA.habitats / DATA.encounters / DATA.chapters 与既有 plansForSpecies：
+  // 不改存档、不点游戏控件。
+  //
+  // 权重是相对值，不是百分比：同一时刻这条路线所有可遇种的权重加起来才是分母
+  // （habitatWeights 把 base / 时段 / 天气 / 季节桶按覆盖合并，见上）。
+  // 所以「几场一遇」= 1 ÷ (该种权重 ÷ 当次全部权重之和)；一轮有 wild 个野生点，
+  // 按独立重复折算成「几轮一遇」。
+  const SOURCE_WEATHER_LABELS = {
+    rain: ["雨天", "rain"], storm: ["雷雨", "storm"], sun: ["晴天", "sun"], sand: ["沙暴", "sandstorm"],
+    snow: ["下雪", "snow"], ash: ["火山灰", "ash"], fog: ["雾", "fog"], blizzard: ["暴风雪", "blizzard"],
+    breeze: ["微风", "breeze"], gale: ["强风", "gale"],
+  };
+  const SOURCE_PHASE_LABELS = { day: ["白天", "day"], morning: ["早晨", "morning"], night: ["夜间", "night"] };
+
+  function sourcePairLabel(pair, fallback = "") {
+    return pair ? pair[language() === "en" ? 1 : 0] : fallback;
+  }
+
+  function sourceWeatherLabel(key) {
+    return key ? sourcePairLabel(SOURCE_WEATHER_LABELS[key], String(key)) : "";
+  }
+
+  function sourcePhaseLabel(phase) {
+    return sourcePairLabel(SOURCE_PHASE_LABELS[phase], phase ? String(phase) : "");
+  }
+
+  function weightTotal(weights) {
+    let total = 0;
+    for (const value of Object.values(weights || {})) total += Math.max(0, Number(value) || 0);
+    return total;
+  }
+
+  // 单场野生遇敌碰到目标的大约概率（0~1）；权重非正或分母为 0 时算 0。
+  function encounterChance(weight, total) {
+    const w = Number(weight) || 0;
+    const t = Number(total) || 0;
+    if (w <= 0 || t <= 0) return 0;
+    return Math.min(1, w / t);
+  }
+
+  // 平均还要几场遇敌 / 几轮（一轮 = 这条路线 wild 个野生点，每点独立抽一次）。
+  function encounterWait(chance, wild = 1) {
+    const p = Number(chance) || 0;
+    if (!(p > 0)) return { battles: 0, rounds: 0 };
+    const points = Math.max(1, Math.floor(Number(wild) || 1));
+    const perRound = p >= 1 ? 1 : 1 - (1 - p) ** points;
+    return { battles: 1 / p, rounds: perRound > 0 ? 1 / perRound : 0 };
+  }
+
+  // < 10 留一位小数，>= 10 取整（50 场一遇写成 50 就够了）。
+  function formatWait(value) {
+    const n = Number(value) || 0;
+    if (!(n > 0)) return "—";
+    return n < 10 ? (Math.round(n * 10) / 10).toFixed(1) : String(Math.round(n));
+  }
+
+  function formatChancePercent(chance) {
+    const pct = (Number(chance) || 0) * 100;
+    if (!(pct > 0)) return "0";
+    if (pct >= 10) return String(Math.round(pct));
+    return String(Math.round(pct * 10) / 10);
+  }
+
+  // 编号 / #编号 / 中文名（含子串）匹配；精确编号与全名排前面。
+  function matchSpeciesQuery(query, limit = 8) {
+    const raw = String(query ?? "").trim();
+    if (!raw) return [];
+    const digits = raw.replace(/^#/, "");
+    const hits = [];
+    for (const key of Object.keys(DATA.species || {})) {
+      const id = Number(key);
+      const info = DATA.species[key] || {};
+      const name = String(info.n || "");
+      let rank = -1;
+      if (/^\d+$/.test(digits) && Number(digits) === id) rank = 0;
+      else if (name && name === raw) rank = 1;
+      else if (name && name.includes(raw)) rank = 2;
+      if (rank >= 0) hits.push({ id, name: name || `#${id}`, rank });
+    }
+    return hits.sort((a, b) => a.rank - b.rank || a.id - b.id).slice(0, limit);
+  }
+
+  // 一条路线 × 一只宝可梦在当前时刻的遇敌参数（供情报卡与单测直接用）。
+  function routeWaitForSpecies(save, item, route, speciesId, timestamp) {
+    const phase = daytimePhaseAt(timestamp, Boolean(item.day && !(save.adv.unlocked > item.index)));
+    const weather = currentWeatherForRoute(save, item, route, timestamp, phase);
+    const weights = routeWeights(route, phase, weather);
+    const total = weightTotal(weights);
+    const weight = Number(weights[speciesId]) || 0;
+    const chance = encounterChance(weight, total);
+    const wildPoints = Math.max(1, Number(route.wild) || 1);
+    const wait = encounterWait(chance, wildPoints);
+    const dry = Number(routeWeights(route, phase, null)[speciesId]) || 0;
+    return {
+      phase, weather, weight, total, chance, wildPoints,
+      battles: wait.battles, rounds: wait.rounds,
+      weatherLimited: Boolean(weather) && weight > 0 && dry <= 0,
+    };
+  }
+
+  // 某只宝可梦「能去哪儿抓」：已解锁章节的全部地区（不受收集范围筛选影响），
+  // 分野外（带概率与等几场）、固定地点（staticEncounters）、特殊地点、游走神兽。
+  function speciesSourceReport(save, speciesId, timestamp = Number(save?.lastTick) || Date.now()) {
+    const id = Number(speciesId);
+    const info = species(id);
+    if (!info || !save?.adv) return null;
+    const chapters = DATA.chapters.filter((item) => item.index <= Number(save.adv.unlocked || 0));
+    const plans = plansForSpecies(save, id, timestamp, { chapters });
+    const wild = [];
+    const fixed = [];
+    for (const plan of plans) {
+      if (plan.static) {
+        fixed.push(plan);
+        continue;
+      }
+      const item = chapter(plan.chapter);
+      const route = (item?.routes || []).find((row) => row.name === plan.zone && row.sourceName === plan.sourceZone)
+        || (item?.routes || []).find((row) => row.name === plan.zone);
+      const wait = route ? routeWaitForSpecies(save, item, route, id, timestamp) : null;
+      wild.push({
+        ...plan,
+        chance: wait?.chance || 0,
+        wildPoints: wait?.wildPoints || Math.max(1, Number(route?.wild) || 1),
+        battles: wait?.battles || 0,
+        rounds: wait?.rounds || 0,
+        weatherLimited: Boolean(wait?.weatherLimited),
+      });
+    }
+    const specials = (DATA.specialZones || [])
+      .filter((zone) => Number(zone.id) === id || (zone.forms || []).map(Number).includes(id))
+      .map((zone) => {
+        const status = specialConditionStatus(save, zone.condition, zone);
+        return { zone: zone.zone, region: zone.region, met: Boolean(status?.met), reason: String(status?.reason || "") };
+      });
+    const roaming = ROAMING_LEGENDARIES.map(Number).includes(id);
+    const hiddenElsewhere = !wild.length && !fixed.length && !specials.length && !roaming
+      && chapters.some((item) => (item.routes || []).some((route) => routeCanContainSpecies(route, id)));
+    return { id, name: info.n || `#${id}`, caught: isCaught(save, id), wild, fixed, specials, roaming, hiddenElsewhere };
+  }
+
+  // 当前章节每条野生路线此刻能抓什么（按权重归一化成遇敌概率，降序）。
+  function chapterCatchReport(save, chapterIndex = save?.adv?.chapter, timestamp = Number(save?.lastTick) || Date.now()) {
+    const item = chapter(chapterIndex);
+    if (!item || !save?.adv) return null;
+    const rows = [];
+    for (const route of item.routes || []) {
+      const phase = daytimePhaseAt(timestamp, Boolean(item.day && !(save.adv.unlocked > item.index)));
+      const weather = currentWeatherForRoute(save, item, route, timestamp, phase);
+      const weights = routeWeights(route, phase, weather);
+      const total = weightTotal(weights);
+      const list = Object.entries(weights)
+        .map(([id, weight]) => {
+          const mon = Number(id);
+          return {
+            id: mon,
+            name: species(mon)?.n || `#${mon}`,
+            weight: Number(weight) || 0,
+            chance: encounterChance(weight, total),
+            caught: isCaught(save, mon),
+          };
+        })
+        .filter((row) => row.weight > 0)
+        .sort((a, b) => b.weight - a.weight || a.id - b.id);
+      if (list.length) rows.push({ zone: route.name, wildPoints: Math.max(1, Number(route.wild) || 0), phase, weather, list });
+    }
+    return { chapter: item.index, name: item.name, region: item.region, levelCap: item.levelCap, rows };
+  }
+
+  function sourceConditionText(entry) {
+    const parts = [];
+    if (entry.phase === "night") parts.push(sourcePhaseLabel("night"));
+    else if (entry.phase === "morning") parts.push(sourcePhaseLabel("morning"));
+    if (entry.weather) {
+      const label = sourceWeatherLabel(entry.weather);
+      parts.push(entry.weatherLimited ? `${label} ${t("sourceWeatherOnly")}` : label);
+    }
+    return parts.join(" · ");
+  }
+
+  function sourceWhereText(region, chapterName, zone) {
+    return [region ? t(region) : "", chapterName, zone].filter(Boolean).join(" · ");
+  }
+
+  function speciesSourceHtml(report) {
+    const rows = [];
+    rows.push(`<div class="pca-src-head"><b>#${escapeHtml(String(speciesDisplayNumber(report.id)))} ${escapeHtml(report.name)}</b><span class="pca-src-state ${report.caught ? "caught" : ""}">${t(report.caught ? "sourceCaught" : "sourceMissing")}</span></div>`);
+    if (report.wild.length) {
+      rows.push(`<div class="pca-src-sub">${escapeHtml(t("sourceWild"))}</div>`);
+      for (const entry of report.wild.slice(0, 6)) {
+        const region = entry.region || chapter(entry.chapter)?.region || "";
+        const meta = [
+          entry.chance > 0
+            ? t("sourceRate").replace("{n}", formatWait(entry.battles)).replace("{w}", String(entry.wildPoints)).replace("{r}", formatWait(entry.rounds))
+            : "",
+          sourceConditionText(entry),
+        ].filter(Boolean).join(" · ");
+        rows.push(`<div class="pca-src-row"><span class="pca-src-where">${escapeHtml(sourceWhereText(region, entry.chapterName, entry.zone))}</span><span class="pca-src-meta">${escapeHtml(meta)}</span></div>`);
+      }
+      if (report.wild.length > 6) rows.push(`<div class="pca-note">${escapeHtml(t("sourceMore").replace("{n}", String(report.wild.length - 6)))}</div>`);
+    }
+    if (report.fixed.length) {
+      rows.push(`<div class="pca-src-sub">${escapeHtml(t("sourceFixed"))}</div>`);
+      for (const entry of report.fixed.slice(0, 6)) {
+        const region = entry.region || chapter(entry.chapter)?.region || "";
+        const meta = [t("sourceFixed"), entry.level ? `Lv.${entry.level}` : ""].filter(Boolean).join(" · ");
+        rows.push(`<div class="pca-src-row"><span class="pca-src-where">${escapeHtml(sourceWhereText(region, entry.chapterName, entry.zone))}</span><span class="pca-src-meta">${escapeHtml(meta)}</span></div>`);
+      }
+      if (report.fixed.length > 6) rows.push(`<div class="pca-note">${escapeHtml(t("sourceMore").replace("{n}", String(report.fixed.length - 6)))}</div>`);
+    }
+    if (report.specials.length) {
+      rows.push(`<div class="pca-src-sub">${escapeHtml(t("sourceSpecial"))}</div>`);
+      for (const zone of report.specials) {
+        const state = zone.met ? t("sourceMet") : t("sourceUnmet").replace("{why}", zone.reason || t("specialConditionLocked"));
+        rows.push(`<div class="pca-src-row"><span class="pca-src-where">${escapeHtml([zone.region ? t(zone.region) : "", zone.zone].filter(Boolean).join(" · "))}</span><span class="pca-src-meta">${escapeHtml(state)}</span></div>`);
+      }
+    }
+    if (report.roaming) rows.push(`<div class="pca-src-row"><span class="pca-src-meta">${escapeHtml(t("sourceRoaming"))}</span></div>`);
+    if (report.hiddenElsewhere) rows.push(`<div class="pca-note">${escapeHtml(t("sourceElsewhere"))}</div>`);
+    if (!report.wild.length && !report.fixed.length && !report.specials.length && !report.roaming && !report.hiddenElsewhere) {
+      rows.push(`<div class="pca-note">${escapeHtml(t("sourceNone"))}</div>`);
+    }
+    return rows.join("");
+  }
+
+  function renderSourcePanel() {
+    const out = document.querySelector("#pca-source-out");
+    if (out) {
+      out.dataset.srcReady = "1";
+      let save = null;
+      try { save = readSave(); } catch { save = null; }
+      const query = String(runtime.sourceQuery ?? "").trim();
+      const chips = query ? matchSpeciesQuery(query) : [];
+      let html = "";
+      if (query && !chips.length) html += `<div class="pca-note">${escapeHtml(t("sourceNoMatch"))}</div>`;
+      if (chips.length) {
+        html += `<div class="pca-chip-row"><span class="pca-chip-lab">${escapeHtml(t("sourcePick"))}</span>${chips.map((hit) => `<button class="pca-chip${hit.id === runtime.sourceId ? " on" : ""}" type="button" data-source-pick="${hit.id}">#${escapeHtml(String(speciesDisplayNumber(hit.id)))} ${escapeHtml(hit.name)}</button>`).join("")}</div>`;
+      }
+      const report = runtime.sourceId != null && save ? speciesSourceReport(save, runtime.sourceId) : null;
+      if (report) html += speciesSourceHtml(report);
+      if (!report && !query) html += `<div class="pca-note">${escapeHtml(t("sourceHint"))}</div>`;
+      if (out.innerHTML !== html) out.innerHTML = html;
+    }
+    renderChapterCatch();
+  }
+
+  function renderChapterCatch() {
+    const host = document.querySelector("#pca-chapter-catch");
+    if (!host) return;
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const report = save ? chapterCatchReport(save) : null;
+    if (!report) {
+      host.innerHTML = `<div class="pca-note">—</div>`;
+      return;
+    }
+    const heading = `<div class="pca-cc-head"><b>${escapeHtml(t("chapterCatchHeading").replace("{region}", t(report.region || "")).replace("{name}", report.name).replace("{cap}", String(report.levelCap ?? "—")))}</b></div>`;
+    const blocks = report.rows.map((row) => {
+      const conds = [row.weather ? sourceWeatherLabel(row.weather) : "", row.phase === "night" ? sourcePhaseLabel("night") : ""].filter(Boolean).join(" · ");
+      const chips = row.list.slice(0, 8).map((mon) => `<span class="pca-cc-mon${mon.caught ? " caught" : ""}" title="${escapeHtml(formatChancePercent(mon.chance) + "%")}">${escapeHtml(mon.name)}<i>${escapeHtml(formatChancePercent(mon.chance))}%</i></span>`).join("");
+      const more = row.list.length > 8 ? `<span class="pca-cc-more">+${row.list.length - 8}</span>` : "";
+      return `<div class="pca-cc-row"><div class="pca-cc-zone"><b>${escapeHtml(row.zone)}</b><small>${escapeHtml(t("chapterCatchWild").replace("{w}", String(row.wildPoints)))}${conds ? ` · ${escapeHtml(conds)}` : ""}</small></div><div class="pca-cc-list">${chips}${more}</div></div>`;
+    }).join("");
+    const html = heading + (blocks || `<div class="pca-note">${escapeHtml(t("chapterCatchEmpty"))}</div>`);
+    if (host.innerHTML !== html) host.innerHTML = html;
+  }
+
   function renderPanel() {
     document.getElementById(PANEL_ID)?.remove();
     document.getElementById(`${PANEL_ID}-style`)?.remove();
@@ -12186,6 +12501,36 @@
       .pca-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#ffffff;border-bottom:1px solid #e3e8f0;user-select:none}.pca-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pca-head button{cursor:pointer}.pca-head .pca-select{flex:0 0 auto;max-width:34vw}.pca-ver{color:#8a93a6;font-size:11px}.pca-project-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid #cfd6e4;border-radius:8px;color:#2b3242;background:#ffffff;text-decoration:none}.pca-project-icon:hover{background:#eef3ff}.pca-project-icon svg{width:17px;height:17px;fill:currentColor}.pca-link-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
       .pca-body{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0}.pca-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;padding:8px 12px;background:#f5f7fb;border-bottom:1px solid #e3e8f0}.pca-summary span{color:#6b7488;min-width:0}.pca-summary b{color:#1f2430;margin-left:5px}.pca-summary-main{display:contents}.pca-summary-extra{display:contents}
       .pca-tabs{display:flex;overflow-x:auto;background:#f5f7fb;border-bottom:1px solid #e3e8f0;padding:0 6px}.pca-tab{flex:0 0 auto;border:0;border-bottom:2px solid transparent;background:transparent;color:#7a8399;padding:9px 8px;cursor:pointer}.pca-tab:hover{color:#2b3242}.pca-tab.active{color:#1f2430;border-bottom-color:#3b6fe0;background:#eef3ff}
+      /* 页签分组：导航 4 个大标签 + 组内子页签（组内仍是原来的 10 个 data-tabpanel）。 */
+      .pca-groups{gap:2px;padding:4px 6px 0;border-bottom:1px solid #e8ecf3}
+      .pca-group{flex:1;border:0;border-bottom:2px solid transparent;border-radius:8px 8px 0 0;background:transparent;color:#7a8399;padding:7px 4px;font-size:13px;font-weight:600;cursor:pointer}
+      .pca-group:hover{color:#2b3242}
+      .pca-group.active{color:#1f2430;border-bottom-color:#3b6fe0;background:#ffffff}
+      .pca-subtabs{background:#f5f7fb;border-bottom:1px solid #e3e8f0}
+      .pca-subtab-row{display:none;overflow-x:auto;padding:0 6px}
+      .pca-subtab-row.active{display:flex}
+      .pca-subtab-row[data-single="1"]{display:none}
+      /* 只读情报卡：本章能抓什么 / 获取途径 */
+      .pca-cc{display:grid;gap:6px}
+      .pca-cc-head{display:flex;align-items:baseline;gap:6px;font-size:12px;color:#2b3242}
+      .pca-cc-head small{margin-left:auto;color:#8a93a6}
+      .pca-cc-row{display:grid;gap:3px;padding:5px 6px;border:1px solid #eef1f6;border-radius:8px;background:#fbfcfe}
+      .pca-cc-zone{display:flex;align-items:baseline;gap:6px;font-size:12px;color:#2b3242}
+      .pca-cc-zone small{color:#8a93a6;font-size:11px}
+      .pca-cc-list{display:flex;flex-wrap:wrap;gap:4px}
+      .pca-cc-mon{display:inline-flex;align-items:baseline;gap:3px;font-size:11px;padding:1px 5px;border:1px solid #e3e8f0;border-radius:5px;background:#ffffff;color:#59617a}
+      .pca-cc-mon i{font-style:normal;color:#98a0b3;font-size:10px}
+      .pca-cc-mon:not(.caught){border-color:#f0c08a;background:#fff8ee;color:#8a5310}
+      .pca-cc-mon:not(.caught) i{color:#b4630a}
+      .pca-cc-more{font-size:11px;color:#8a93a6;align-self:center}
+      .pca-src{display:grid;gap:4px;margin-top:4px}
+      .pca-src-head{display:flex;align-items:baseline;gap:6px;font-size:13px}
+      .pca-src-state{font-size:11px;padding:0 5px;border-radius:5px;background:#fff8ee;border:1px solid #f0c08a;color:#b4630a}
+      .pca-src-state.caught{background:#eef6f0;border-color:#cfe6d8;color:#2f8f57}
+      .pca-src-sub{font-size:11px;color:#7a8399;margin-top:4px}
+      .pca-src-row{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;padding:3px 6px;border:1px solid #eef1f6;border-radius:6px;background:#fbfcfe}
+      .pca-src-where{font-size:12px;color:#2b3242}
+      .pca-src-meta{margin-left:auto;font-size:11px;color:#6b7488}
       .pca-tabpanel{display:none;padding:10px 12px;min-height:0}
       #pca-panel{color-scheme:light}
       #pca-panel input[type=checkbox],#pca-panel input[type=radio]{accent-color:#3b6fe0;width:14px;height:14px;margin:0;vertical-align:-2px}
@@ -12326,14 +12671,19 @@
     const panel = document.createElement("section");
     panel.id = PANEL_ID;
     panel.className = `${settings.collapsed ? "collapsed" : ""}`;
+    // 10 个子页签的文案表（组内按 TAB_GROUPS 的 key 取；单页组只靠分组按钮）。
+    const tabLabels = Object.fromEntries([["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["mega",t("megaTab")],["casino",t("casinoTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]]);
     panel.innerHTML = `
       <button type="button" class="pca-native-bar" data-act="collapse" aria-expanded="${!settings.collapsed}" aria-label="${t("expand")}"><span class="pca-native-brand">PokéCatch</span><span class="pca-native-item">${t("task")}<b data-status="mode">${t("idle")}</b></span><span class="pca-native-item pca-native-target">${t("target")}<b data-status="target">—</b></span><span class="pca-native-item pca-native-progress">${t("progress")}<b data-status="attempts">0</b></span><span class="pca-native-item pca-native-update" data-update-native hidden></span><span class="pca-native-open">${t("expand")}</span></button>
       <div class="pca-modal"><button type="button" class="pca-modal-shade" data-act="collapse" aria-label="${t("collapse")}"></button><section class="pca-dialog" role="dialog" aria-modal="true" aria-label="${t("assistant")}">
       <div class="pca-head"><b>${t("assistant")}</b><select class="pca-select pca-lang" data-select-setting="language" aria-label="Language"><option value="auto" ${settings.language === "auto" ? "selected" : ""}>${t("auto")}</option><option value="zh" ${settings.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${settings.language === "en" ? "selected" : ""}>English</option></select><span class="pca-ver" title="${t("data")} ${DATA.appBuild}">v${VERSION}</span><span class="pca-update-slot">${updateBadgeHtml()}</span><a class="pca-project-icon" href="${PROJECT_URL}" target="_blank" rel="noopener noreferrer" title="yu-echo/pokecatch-assistant" aria-label="yu-echo/pokecatch-assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.77 2.72 1.26 3.38.96.1-.75.4-1.26.74-1.55-2.57-.29-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg></a><button class="pca-btn" data-act="collapse">${t("collapse")}</button></div>
       <div class="pca-update-bar" data-update-bar hidden><span data-update-text>${t("updateBanner").replace("{v}", "—").replace("{c}", VERSION)}</span><button class="pca-btn pca-mini" data-act="update-now">${t("updateNow")}</button><button class="pca-btn pca-mini" data-act="update-later">${t("updateLater")}</button></div>
       ${statusSummaryHtml()}<div class="pca-body">
-        <div class="pca-tabs" role="tablist" aria-label="${t("assistant")}">
-          ${[["push",t("pushTab")],["collect",t("collectTab")],["training",t("trainingTab")],["berries",t("berriesTab")],["pension",t("pensionTab")],["underground",t("ugTab")],["mega",t("megaTab")],["casino",t("casinoTab")],["raid",t("raidTab")],["diagnostics",t("diagnosticsTab")]].map(([key,label]) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${label}</button>`).join("")}
+        <div class="pca-tabs pca-groups" role="tablist" aria-label="${t("assistant")}">
+          ${TAB_GROUPS.map((group) => `<button class="pca-group ${tabGroupKey(settings.activeTab) === group.key ? "active" : ""}" type="button" role="tab" aria-selected="${tabGroupKey(settings.activeTab) === group.key}" data-group="${group.key}">${t(TAB_GROUP_LABEL_KEYS[group.key])}</button>`).join("")}
+        </div>
+        <div class="pca-subtabs">
+          ${TAB_GROUPS.map((group) => `<div class="pca-subtab-row ${tabGroupKey(settings.activeTab) === group.key ? "active" : ""}" role="tablist" data-subgroup="${group.key}"${group.tabs.length === 1 ? ' data-single="1"' : ""}>${group.tabs.map((key) => `<button class="pca-tab ${settings.activeTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${settings.activeTab === key}" data-tab="${key}">${tabLabels[key] || key}</button>`).join("")}</div>`).join("")}
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "push" ? "active" : ""}" role="tabpanel" data-tabpanel="push">
           <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="push">${t("startPush")}</button><button class="pca-btn pca-grow" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
@@ -12377,6 +12727,15 @@
             <div class="pca-task-grid"><button class="pca-btn primary pca-task-btn" data-act="collect">${t("dexCollection")}</button><button class="pca-btn primary pca-task-btn" data-act="roaming">${t("roamOnly")}</button><button class="pca-btn primary pca-task-btn" data-act="combined">${t("combined")}</button></div>
             <div class="pca-row pca-controls"><button class="pca-btn" data-act="pause">${t("pauseResume")}</button><button class="pca-btn danger" data-act="stop">${t("stop")}</button></div>
             <div class="pca-note">${t("collectionNote")}</div>
+          </div>
+          <div class="pca-card"><h4>${t("chapterCatchTitle")}</h4>
+            <div id="pca-chapter-catch" class="pca-cc"><div class="pca-note">—</div></div>
+            <div class="pca-note">${t("chapterCatchNote")}</div>
+          </div>
+          <div class="pca-card"><h4>${t("sourceTitle")}</h4>
+            <div class="pca-row"><input id="pca-source-search" class="pca-select pca-grow" type="search" autocomplete="off" placeholder="${t("sourcePlaceholder")}" value="${escapeHtml(runtime.sourceQuery || "")}"><button class="pca-btn" data-act="source-clear">${t("sourceClear")}</button></div>
+            <div id="pca-source-out" class="pca-src"><div class="pca-note">${t("sourceHint")}</div></div>
+            <div class="pca-note">${t("sourceNote")}</div>
           </div>
           <div class="pca-card"><h4>${t("ordinaryTargets")}</h4>
             <div class="pca-row"><span>${t("region")}</span><select class="pca-select pca-grow" data-select-setting="regionScope"><option value="current" ${settings.regionScope === "current" ? "selected" : ""}>${t("currentRegion")}</option><option value="all" ${settings.regionScope === "all" ? "selected" : ""}>${t("allRegions")}</option><option value="custom" ${settings.regionScope === "custom" ? "selected" : ""}>${t("customRegions")}</option></select></div>
@@ -12514,14 +12873,28 @@
     applyDockPosition(panel);
 
     panel.addEventListener("click", (event) => {
+      // 分组按钮：回到这组上次停的子页，没记着就组内第一页（单页组直接就是它）。
+      const groupKey = event.target.closest("[data-group]")?.dataset.group;
+      if (groupKey) {
+        const def = TAB_GROUPS.find((group) => group.key === groupKey);
+        if (def) {
+          const remembered = settings.lastTabs?.[def.key];
+          const next = def.tabs.includes(remembered) ? remembered : def.tabs[0];
+          selectPanelTab(panel, next);
+          runTabPanelRender(next);
+        }
+        return;
+      }
+      const pick = event.target.closest("[data-source-pick]");
+      if (pick) {
+        runtime.sourceId = Number(pick.dataset.sourcePick) || null;
+        renderSourcePanel();
+        return;
+      }
       const tab = event.target.closest("[data-tab]")?.dataset.tab;
       if (tab) {
         selectPanelTab(panel, tab);
-        if (tab === "training") renderCandidatePool();
-        if (tab === "pension") renderPensionPanel();
-        if (tab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
-        if (tab === "mega") renderMegaPanel();
-        if (tab === "casino") renderCasinoPanel();
+        runTabPanelRender(tab);
         return;
       }
       // 超级石筛选按钮：只改筛选设置然后重绘，不碰游戏。
@@ -12560,6 +12933,13 @@
       else if (action === "targets") applyManualTargets();
       else if (action === "roam-up") moveRoamingPriority(Number(event.target.closest("[data-roamer]")?.dataset.roamer), -1);
       else if (action === "roam-down") moveRoamingPriority(Number(event.target.closest("[data-roamer]")?.dataset.roamer), 1);
+      else if (action === "source-clear") {
+        runtime.sourceQuery = "";
+        runtime.sourceId = null;
+        renderSourcePanel();
+        const box = panel.querySelector("#pca-source-search");
+        if (box) box.focus();
+      }
       else if (action === "copydiag") navigator.clipboard.writeText(JSON.stringify(runtime.error || { status: t("noError"), build: gameBuild() }, null, 2));
       else if (action === "selfcheck") {
         renderSelfCheck();
@@ -12623,6 +13003,12 @@
     });
 
     panel.addEventListener("input", (event) => {
+      if (event.target.id === "pca-source-search") {
+        runtime.sourceQuery = event.target.value;
+        runtime.sourceId = null; // 重新输入就收起旧结果，只留候选
+        renderSourcePanel();
+        return;
+      }
       if (event.target.id === "pca-mega-search") {
         settings.megaFilter = { ...megaFilterOf(), q: event.target.value };
         saveSettings();
@@ -12840,6 +13226,8 @@
     const allowed = new Set(["push", "collect", "training", "berries", "pension", "underground", "mega", "casino", "raid", "diagnostics"]);
     if (!allowed.has(tab)) return;
     settings.activeTab = tab;
+    const groupKey = tabGroupKey(tab);
+    settings.lastTabs = { ...(settings.lastTabs || {}), [groupKey]: tab };
     saveSettings();
     panel.querySelectorAll("[data-tab]").forEach((button) => {
       const active = button.dataset.tab === tab;
@@ -12847,6 +13235,22 @@
       button.setAttribute("aria-selected", String(active));
     });
     panel.querySelectorAll("[data-tabpanel]").forEach((tabpanel) => tabpanel.classList.toggle("active", tabpanel.dataset.tabpanel === tab));
+    panel.querySelectorAll("[data-group]").forEach((button) => {
+      const active = button.dataset.group === groupKey;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+    });
+    panel.querySelectorAll("[data-subgroup]").forEach((row) => row.classList.toggle("active", row.dataset.subgroup === groupKey));
+  }
+
+  // 切到某个页签后要跑的面板重绘（点分组按钮和点子页签共用一份）。
+  function runTabPanelRender(tab) {
+    if (tab === "training") renderCandidatePool();
+    if (tab === "pension") renderPensionPanel();
+    if (tab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
+    if (tab === "mega") renderMegaPanel();
+    if (tab === "casino") renderCasinoPanel();
+    if (tab === "collect") renderSourcePanel();
   }
 
   function applyDockPosition(panel) {
@@ -15212,6 +15616,12 @@
     renderCollectionScope(save);
     renderDexProgress(save);
     renderCollectionQueue();
+    // 情报卡只在「切到收集页」时渲染一次（renderPanel 重建 / 首次打开在此补一次），
+    // 不跟着每拍重算 —— 上面那些面板每拍都要跑，搜索框正打字时更不能被重砌。
+    if (settings.activeTab === "collect") {
+      const sourceOut = panel.querySelector("#pca-source-out");
+      if (sourceOut && sourceOut.dataset.srcReady !== "1") renderSourcePanel();
+    }
     if (settings.activeTab === "pension") renderPensionPanel();
     if (settings.activeTab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
     if (settings.activeTab === "mega") renderMegaPanel();

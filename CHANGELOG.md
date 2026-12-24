@@ -1,5 +1,30 @@
 # Changelog
 
+## 261224.2 — 2026-12-24
+
+### 界面：十个页签收成「冒险 / 养成 / 玩法 / 系统」四组 + 组内子页签
+
+- 从同级脚本（ZGRay00/Catch、SeaL773 工具箱、队伍优化器、推关助手）调研回来，先把面板导航理顺：`TAB_GROUPS` 把原来的 10 个 `data-tabpanel` / tab key 分成四组（冒险 = 推图/收集，养成 = 培养/果子/培育屋，玩法 = 地下/超级进化/游戏城/活动，系统 = 诊断）；单页组（系统）隐藏子行，分组按钮直接落到诊断。
+- `selectPanelTab` 仍守原白名单，另记 `settings.lastTabs[组] = 子页`：再点分组按钮回到上次那页，没记着就组内第一页；组按钮 / 子页签的激活态与子行显隐都在这一处同步。
+- 点击分组按钮与点击子页签共走 `runTabPanelRender(tab)`（training / pension / underground+mega / casino / collect 的面板重绘）。原有 `if (tab === …)` 与 `if (settings.activeTab === …)` 相关测试依赖的字面串都保留。
+- 样式：四个等宽分组标签 + 组内子页签行（`.pca-groups / .pca-group / .pca-subtabs / .pca-subtab-row`）。
+
+### 只读情报：本章能抓什么 + 获取途径（谁在哪抓、几场一遇）
+
+- **本章能抓什么**（收集页）：`chapterCatchReport(save)` 读当前章节每条路线的 `routeWeights(route, phase, weather)`，按「该种权重 ÷ 该路线当次全部权重之和」折算成每场遇敌概率，降序列出；未捕获的标橙；时段（夜间）与天气括在路线行里。
+- **获取途径**（收集页）：输入编号 / `#编号` / 中文名（`matchSpeciesQuery`）→ 点候选 → `speciesSourceReport(save, id)`：
+  - 野外：走 `plansForSpecies(save, id, ts, { chapters })`（新可选参数：已解锁章节全部地区，不受「收集范围」筛选），每条路线用 `routeWaitForSpecies` 补上概率、约几场一遇、一轮（`route.wild` 个野生点）约几轮、仅特定天气才出现；
+  - 固定地点：`chapter.staticEncounters` 的条目（含等级）；
+  - 特殊地点：`DATA.specialZones` 命中（含条件是否已满足与缺什么，复用 `specialConditionStatus`）；
+  - 游走神兽：`ROAMING_LEGENDARIES` 命中时给指引；已解锁路线有栖息记录但当前时段/天气/季节遇不到的，给「换个时段再查」提示；都没有则说明可能靠进化/赠礼/蛋/交换。
+- 纯函数：`weightTotal / encounterChance / encounterWait / formatWait / formatChancePercent`；中英 `TEXT` 两边都加了 `group*`、`chapterCatch*`、`source*` 文案。
+- 只读：不碰存档、不点游戏控件；`#pca-source-out` 只在切到收集页 / 点候选 / 输入时重绘（`renderStatus` 仅在未渲染过时补一次），不跟每拍刷新。
+- 测试：新增 `tests/source-guide.test.mjs`（纯函数归一化与等待场次、名称/编号搜索、`routeWaitForSpecies` 用真实 `DATA`、`speciesSourceReport` 与 `chapterCatchReport` 的拼装、四组覆盖全部 10 个页签、源码结构与双语文案）。全量 `596 pass`。
+
+### 待办（下一版继续，不在这版）
+
+任务队列（排队 / 跳过 / 存进度续跑）；刷钱·练级每分钟收益排行与换图门槛；路闪预测（剩余场次 / 分钟）；独立孵蛋页三列；指定道具刷取；追捕队列（重玩本章直到抓到）；地下全天计划；对战「最值得练的」；培养方向边际收益（升级 / 一步进化 / 进化后升级）；分段模板；家族图鉴 / 特殊形态说明；迷你条拖动记忆。
+
 ## 261224.1 — 2026-12-24
 
 ### 修：对战塔「没认出可用状态（unknown）」—— 塔已搬出「活动」页，助手还在活动页找旧卡片
