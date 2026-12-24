@@ -1,5 +1,15 @@
 # Changelog
 
+## 261224.4 — 2026-12-24
+
+### 第二批 · 养成效率：收益排行 / 路闪预测 / 孵蛋三列 / 地下全天计划
+
+- **刷图收益排行**（收集页，`farmRankReport / farmRankHtml`）：已解锁章节逐条取野生点最多的路线，算「收益指数/分 = 等级 × 野生点 ÷ 预估一轮分钟」（每场 20 秒、每步路程 4 秒估）；降序列前 8，标出当前图（●）、与最优图的指数差、本地区下一张图的换图门槛（未解锁带 🔒）。
+- **路闪预测**（收集页，`wildShinyRate / routeShinyReport / shinyForecastHtml`）：每场异色概率 = `1/2048 × 地区异色图鉴（dexRegionMap + dex[id].shiny，完成 ×2）× 星桃果 buff（activeBuffAt(save,"shiny")，×2）`；给出期望场次、纯野战分钟数、整章一轮（含非野生节点）分钟数、吃星桃果后的场次与分钟。只读。
+- **孵蛋三列**（`pensionPanelHtml` 末尾追加 `pensionColumnsHtml`）：已生成蛋（序号 + 倒计时 / 可孵化 + 闪标）｜下一枚自然蛋（亲本 / 概率 / 预计分钟）｜吃靛莓果加成的蛋（接下来几颗、加成后概率、没有加成时还差几颗 Charges）；下面跟「接下来 16 颗蛋」小格（橙色 = 吃靛莓果加成）。样式 `.pca-egg-cols / .pca-egg-col / .pca-egg-grid / .pca-egg-cell`。
+- **地下全天计划**（地下页，`ugDayPlan / ugDayPlanHtml`，追加在 `ugPanelHtml` 末尾）：用 `ugAutoWork(save, { dryRun: true })` 只读推算今日剩余次数 / 栏位 / 待敲晶洞；列出正在跑的槽位进度与剩余时间、接下来每一趟派到哪个槽位 + 主题 + 层数区间 + 预计耗时、这批趟数预计开出的四档晶洞数。
+- 新双语 `TEXT`（`farm* / shiny* / pensionCol* / pensionNextGrid / ugPlan*`）；新增测试 `tests/batch2-efficiency.test.mjs`。
+
 ## 261224.3 — 2026-12-24
 
 ### 第一批 · 自动挂机：任务队列 / 追捕队列 / 指定道具刷取 / 游走传说

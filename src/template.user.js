@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261224.3
+// @version      261224.4
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261224.3";
+  const VERSION = "261224.4";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -490,6 +490,21 @@
       roamAuto: "开始追踪（神兽收集）", roamMasterBall: "包里还有大师球（{n} 颗）：先把大师球用完或存起来，再启动游走传说自动追踪",
       roamStopChapter: "检测到手动切换章节，游走传说追踪已停", roamWeatherNeed: "刷 {weather} 天气", roamAt: "{chapter}{zone} · 还剩 {min} 分",
       roamStatusLocked: "先通关 {region} 联盟", roamStatusOut: "不在所选地区范围", roamStatusWaiting: "等待出现",
+      farmTitle: "刷图收益排行（练级 / 刷钱）", farmHeadPlace: "地点", farmHeadLevel: "等级", farmHeadWild: "野生点", farmHeadScore: "收益指数/分", farmHeadGate: "换图门槛",
+      farmScoreLine: "Lv.{level} · {wild} 点 · 约 {sec} 秒/轮", farmGateNext: "下一张：{name}", farmGateLast: "本地区最后一张",
+      farmNow: "当前图：{name}（第 {rank} 名）", farmBest: "收益最高：{name}（第 {rank} 名 · 指数 {score}）", farmStay: "已在收益最高的图", farmSwitch: "换到 {name} 收益指数 {from} → {to}",
+      farmNote: "指数 = 该图野生点最高路线的 等级 × 野生点数 ÷ 预估一轮分钟（每场按 20 秒、每步路程 4 秒估）。只读，只统计已解锁章节；换图门槛写的是本地区下一张图（打完当前前沿解锁）。",
+      shinyTitle: "路闪预测（当前地图）", shinyPerBattle: "平均 {n} 场出一只异色", shinyRates: "当前每场 {now} · 星桃果 {berry}",
+      shinyDexDone: "地区异色图鉴已完成（×2）", shinyDexTodo: "地区异色图鉴未完成（基础 1/2048）", shinyBuff: "星桃果 buff 生效中（×2）",
+      shinyPure: "纯野战：约 {battles} 场 · 约 {minutes}", shinyMap: "整章一轮（含 {extra} 个非野生节点）：约 {minutes}",
+      shinyStarf: "星桃果：约 {battles} 场 · 纯野战约 {minutes} · 整章约 {map}", shinyRound: "一轮 {w} 个野生点",
+      shinyNote: "按 1/2048 × 地区异色图鉴（完成 ×2）× 星桃果（异色 buff ×2）算每场异色概率；场次与分钟是期望值，每场按 20 秒估算。只读。",
+      pensionColsTitle: "孵蛋三列", pensionColReady: "已生成蛋（倒计时）", pensionColReadyNow: "可孵化", pensionColNext: "下一枚自然蛋", pensionColBerry: "喂靛莓果才闪的蛋",
+      pensionColBerryCount: "接下来 {n} 颗吃靛莓果加成（异色率 ×2）", pensionColBerryRate: "加成后每颗 {rate}%", pensionColBerryNone: "靛莓果加成已用完（还能喂到 {n} 颗）",
+      pensionNextGrid: "接下来 {n} 颗蛋（橙色 = 吃靛莓果加成）",
+      ugPlanTitle: "地下全天计划", ugPlanLeft: "今日剩余次数", ugPlanRunning: "正在跑", ugPlanGeodes: "待敲晶洞",
+      ugPlanNoDispatch: "今天没次数再派（或栏位已满）：等跑完再收。", ugPlanTrip: "第 {i} 趟 → 槽位 {bay} · {theme} · {from} → {to} · 约 {min}",
+      ugPlanGeodeExpect: "接下来 {n} 趟预计开出晶洞：", ugPlanNote: "只读计划：按当前最佳层数、今日剩余次数和栏位算；每趟的时间是整趟所有层跑完的耗时，不代打。",
     },
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", progress: "Progress",
@@ -798,6 +813,21 @@
       roamAuto: "Start tracking (Legendary hunt)", roamMasterBall: "You still hold a Master Ball ({n}): use it or stash it before starting auto roaming tracking",
       roamStopChapter: "Manual chapter switch detected; roaming tracking stopped", roamWeatherNeed: "needs {weather}", roamAt: "{chapter}{zone} · {min} min left",
       roamStatusLocked: "Beat the {region} League first", roamStatusOut: "Outside the selected regions", roamStatusWaiting: "Waiting to appear",
+      farmTitle: "Map yield ranking (XP / money)", farmHeadPlace: "Place", farmHeadLevel: "Level", farmHeadWild: "Wild spots", farmHeadScore: "Yield index/min", farmHeadGate: "Next gate",
+      farmScoreLine: "Lv.{level} · {wild} spots · ~{sec} s per run", farmGateNext: "Next: {name}", farmGateLast: "Last map of this region",
+      farmNow: "Current map: {name} (#{rank})", farmBest: "Best yield: {name} (#{rank} · index {score})", farmStay: "Already on the best map", farmSwitch: "Switch to {name}: yield index {from} → {to}",
+      farmNote: "Index = level × wild spots ÷ estimated run minutes for the best wild route of each map (20 s per battle, 4 s per step). Read-only; unlocked chapters only. Next gate names the next map in this region.",
+      shinyTitle: "Route shiny forecast (current map)", shinyPerBattle: "About 1 shiny per {n} battles", shinyRates: "Current per battle {now} · Starf Berry {berry}",
+      shinyDexDone: "Regional shiny dex complete (×2)", shinyDexTodo: "Regional shiny dex incomplete (base 1/2048)", shinyBuff: "Starf Berry buff active (×2)",
+      shinyPure: "Wild only: about {battles} battles · ~{minutes}", shinyMap: "Full chapter run (incl. {extra} non-wild nodes): ~{minutes}",
+      shinyStarf: "Starf Berry: about {battles} battles · wild only ~{minutes} · full chapter ~{map}", shinyRound: "{w} wild spots per run",
+      shinyNote: "Chance per battle = 1/2048 × regional shiny dex (×2 when complete) × Starf Berry (shiny buff ×2); battles and minutes are expected values, 20 s per battle. Read-only.",
+      pensionColsTitle: "Egg columns", pensionColReady: "Eggs laid (countdown)", pensionColReadyNow: "Ready to hatch", pensionColNext: "Next natural egg", pensionColBerry: "Eggs that need the Liechi-style Berry",
+      pensionColBerryCount: "Next {n} eggs get the berry bonus (shiny ×2)", pensionColBerryRate: "Boosted rate {rate}% each", pensionColBerryNone: "Berry bonus used up ({n} more charges available)",
+      pensionNextGrid: "Next {n} eggs (orange = berry bonus)",
+      ugPlanTitle: "Underground day plan", ugPlanLeft: "Dispatches left today", ugPlanRunning: "Running", ugPlanGeodes: "Geodes to crack",
+      ugPlanNoDispatch: "No dispatch left today (or bays are full): wait for them to finish.", ugPlanTrip: "Trip {i} → bay {bay} · {theme} · {from} → {to} · ~{min}",
+      ugPlanGeodeExpect: "Geodes expected from the next {n} trips:", ugPlanNote: "Read-only plan from the current best floor, dispatches left and bays. The time per trip is the full run; nothing is played for you.",
     },
   };
 
@@ -8787,7 +8817,7 @@
       <div class="pca-note">${t("pensionCompareNote")}</div>
       <div style="margin-top:6px;color:#dbe5ff">${adviceText}</div></div>`;
 
-    return summary + members + current + future + compare;
+    return summary + members + current + future + compare + pensionColumnsHtml(save, now);
   }
 
   function renderPensionPanel() {
@@ -9260,7 +9290,7 @@
       }).join("")
     }</div><div class="pca-note">${t("ugNote")}</div></div>`;
 
-    return summary + running + forecastCard + teamCard + miles;
+    return summary + running + forecastCard + teamCard + miles + ugDayPlanHtml(save);
   }
 
   function renderUndergroundPanel() {
@@ -12659,6 +12689,205 @@
     return true;
   }
 
+  // ───────────────────────── 261224.4：养成效率（收益排行 / 路闪预测 / 孵蛋三列 / 地下全天计划） ─────────────────────────
+  const FARM_BATTLE_SEC = 20;
+  const FARM_STEP_SEC = 4;
+  const SHINY_BASE_RATE = 1 / 2048;
+  const SHINY_BUFF_MULT = 2;
+
+  function farmRankReport(save, now = Date.now()) {
+    const rows = [];
+    for (const item of availableChapters(save)) {
+      const routes = (item.routes || []).filter((route) => Number(route.wild) > 0);
+      if (!routes.length) continue;
+      const route = [...routes].sort((a, b) => Number(b.wild) - Number(a.wild) || Number(b.levelBand?.[1] || 0) - Number(a.levelBand?.[1] || 0))[0];
+      const level = Math.max(1, Number(route.levelBand?.[1] || item.ace || 1));
+      const wild = Math.max(1, Number(route.wild) || 1);
+      const steps = Math.max(0, Number(route.stepIndex) || 0);
+      const seconds = wild * FARM_BATTLE_SEC + steps * FARM_STEP_SEC;
+      const next = chapter(item.index + 1);
+      const nextSame = next && next.region === item.region ? next : null;
+      rows.push({
+        chapter: item.index, name: item.name, region: item.region, zone: route.name, sourceZone: route.sourceName,
+        level, wild, steps, seconds, score: (level * wild) / (seconds / 60),
+        current: Number(save?.adv?.chapter) === item.index,
+        gate: nextSame ? nextSame.name : "", gateLocked: Boolean(nextSame && nextSame.index > Number(save?.adv?.unlocked ?? -1)),
+      });
+    }
+    rows.sort((a, b) => b.score - a.score || b.level - a.level || a.chapter - b.chapter);
+    const top = rows[0] || null;
+    const current = rows.find((row) => row.current) || null;
+    return { rows, top, current, topRank: top ? 1 : 0, currentRank: current ? rows.indexOf(current) + 1 : 0 };
+  }
+
+  function farmRankHtml(save, now = Date.now()) {
+    const report = farmRankReport(save, now);
+    if (!report.rows.length) return `<div class="pca-note">${escapeHtml(t("farmNote"))}</div>`;
+    const summary = report.current && report.top
+      ? (report.current.chapter === report.top.chapter
+        ? t("farmStay")
+        : t("farmSwitch").replace("{name}", report.top.name).replace("{from}", report.current.score.toFixed(1)).replace("{to}", report.top.score.toFixed(1)))
+      : "";
+    const rows = report.rows.slice(0, 8).map((row) => `<tr><td>#${row.chapter} ${escapeHtml(row.name)}${row.current ? " ●" : ""}<br><small class="pca-note">${escapeHtml(row.zone)} · ${escapeHtml(t("farmScoreLine").replace("{level}", String(row.level)).replace("{wild}", String(row.wild)).replace("{sec}", String(Math.round(row.seconds))))}</small></td><td>Lv.${row.level}</td><td>${row.wild}</td><td>${row.score.toFixed(1)}</td><td>${escapeHtml(row.gate ? `${t("farmGateNext").replace("{name}", row.gate)}${row.gateLocked ? " 🔒" : ""}` : t("farmGateLast"))}</td></tr>`).join("");
+    return `<div class="pca-note">${escapeHtml(summary)}</div>
+      <div class="pca-egg-host"><table class="pca-egg-table"><thead><tr><th>${t("farmHeadPlace")}</th><th>${t("farmHeadLevel")}</th><th>${t("farmHeadWild")}</th><th>${t("farmHeadScore")}</th><th>${t("farmHeadGate")}</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="pca-note">${escapeHtml(t("farmNote"))}</div>`;
+  }
+
+  function renderFarmRank() {
+    const root = document.querySelector("#pca-farm-rank");
+    if (!root) return;
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const html = save ? farmRankHtml(save) : `<div class="pca-note">—</div>`;
+    if (root.dataset.sig === html) return;
+    root.dataset.sig = html;
+    root.innerHTML = html;
+  }
+
+  // 地区异色图鉴：dexRegionMap 给出每只种的归属地区；存档里 dex[id].shiny > 0 记作异色已收。
+  function shinyDexComplete(save, region) {
+    const map = dexRegionMap();
+    const ids = Object.keys(DATA.species).map(Number).filter((id) => map.get(id) === region);
+    if (!ids.length) return false;
+    return ids.every((id) => Number(save?.dex?.[id]?.shiny || 0) > 0);
+  }
+
+  function wildShinyRate(save, region, now = Date.now()) {
+    const dexDone = shinyDexComplete(save, region);
+    const buff = Boolean(activeBuffAt(save, "shiny", now));
+    const base = SHINY_BASE_RATE * (dexDone ? 2 : 1);
+    return { base, dexDone, buff, berry: base * SHINY_BUFF_MULT, rate: Math.min(1, base * (buff ? SHINY_BUFF_MULT : 1)) };
+  }
+
+  function routeShinyReport(save, chapterIndex = Number(save?.adv?.chapter), now = Date.now()) {
+    const item = chapter(Number(chapterIndex));
+    if (!item) return null;
+    const routes = (item.routes || []).filter((route) => Number(route.wild) > 0);
+    const route = routes.length ? [...routes].sort((a, b) => Number(b.wild) - Number(a.wild))[0] : null;
+    const wildPoints = Math.max(1, Number(route?.wild || 1));
+    const extraNodes = Math.max(0, (item.steps || []).length - (item.routes || []).length);
+    const rates = wildShinyRate(save, item.region, now);
+    const wait = encounterWait(rates.rate, wildPoints);
+    const berryWait = encounterWait(rates.berry, wildPoints);
+    const minutesOf = (rounds, nodes) => (rounds * nodes * FARM_BATTLE_SEC) / 60;
+    return {
+      chapter: item.index, name: item.name, region: item.region, zone: route?.name || "",
+      wildPoints, extraNodes, ...rates,
+      battles: wait.battles, rounds: wait.rounds,
+      minutes: minutesOf(wait.rounds, wildPoints), mapMinutes: minutesOf(wait.rounds, wildPoints + extraNodes),
+      berryBattles: berryWait.battles, berryRounds: berryWait.rounds,
+      berryMinutes: minutesOf(berryWait.rounds, wildPoints), berryMapMinutes: minutesOf(berryWait.rounds, wildPoints + extraNodes),
+    };
+  }
+
+  function shinyForecastHtml(save, now = Date.now()) {
+    const report = routeShinyReport(save, undefined, now);
+    if (!report) return `<div class="pca-note">—</div>`;
+    const pct = (value) => `${(value * 100).toFixed(3)}%`;
+    return `<div class="pca-kv">
+        <span>${escapeHtml(t("shinyRates").replace("{now}", pct(report.rate)).replace("{berry}", pct(report.berry)))}</span><span>${escapeHtml(t("shinyRound").replace("{w}", String(report.wildPoints)))}</span>
+        <span>${escapeHtml(report.dexDone ? t("shinyDexDone") : t("shinyDexTodo"))}</span><span>${escapeHtml(report.buff ? t("shinyBuff") : "")}</span>
+      </div>
+      <div class="pca-note">${escapeHtml(`#${report.chapter} ${report.name} · ${report.zone}`)}</div>
+      <div class="pca-note">${escapeHtml(t("shinyPerBattle").replace("{n}", formatWait(report.battles)))}</div>
+      <div class="pca-note">${escapeHtml(t("shinyPure").replace("{battles}", formatWait(report.battles)).replace("{minutes}", pensionMinutes(report.minutes * 60000)))}</div>
+      <div class="pca-note">${escapeHtml(t("shinyMap").replace("{extra}", String(report.extraNodes)).replace("{minutes}", pensionMinutes(report.mapMinutes * 60000)))}</div>
+      <div class="pca-note">${escapeHtml(t("shinyStarf").replace("{battles}", formatWait(report.berryBattles)).replace("{minutes}", pensionMinutes(report.berryMinutes * 60000)).replace("{map}", pensionMinutes(report.berryMapMinutes * 60000)))}</div>
+      <div class="pca-note">${escapeHtml(t("shinyNote"))}</div>`;
+  }
+
+  function renderShinyForecast() {
+    const root = document.querySelector("#pca-shiny-forecast");
+    if (!root) return;
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const html = save ? shinyForecastHtml(save) : `<div class="pca-note">—</div>`;
+    if (root.dataset.sig === html) return;
+    root.dataset.sig = html;
+    root.innerHTML = html;
+  }
+
+  // 孵蛋三列：已生成蛋（倒计时）/ 下一枚自然蛋 / 吃靛莓果加成的蛋；下面接「接下来 16 颗蛋」。
+  function pensionColumnsHtml(save, now = Date.now()) {
+    if (!save?.pension) return "";
+    const forecast = pensionForecast(save, 16);
+    if (!forecast.eggs.length) return "";
+    const incubator = Array.isArray(save.pension.eggs) ? save.pension.eggs : [];
+    const eta0 = Math.max(0, EGG_RULES.eggGoalMs - (Number(save.pension.egg) || 0));
+    const readyRows = incubator.map((egg, index) => {
+      const left = Number(egg.hatchAt) ? Number(egg.hatchAt) - now : 0;
+      const shiny = pensionEggIsShiny(save, egg);
+      return `<div>#${index + 1} ${escapeHtml(species(egg.id)?.n || String(egg.id))} · ${left > 0 ? pensionMinutes(left) : t("pensionColReadyNow")}${shiny === true ? " ✨" : ""}</div>`;
+    }).join("") || `<div class="pca-note">${escapeHtml(t("pensionNoCurrentEggs"))}</div>`;
+    const next = forecast.eggs[0];
+    const nextHtml = `<div>#${next.k} ${next.shinyParent ? "✨ " : ""}${escapeHtml(next.parent)} · ${(next.rate * 100).toFixed(2)}%</div><div class="pca-note">${escapeHtml(pensionMinutes(eta0))}</div>`;
+    const need = Math.max(0, EGG_RULES.maxShinyCharges - forecast.charges);
+    const berryEggs = forecast.eggs.filter((egg) => egg.berry);
+    const berryHtml = berryEggs.length
+      ? `<div>${escapeHtml(t("pensionColBerryCount").replace("{n}", String(berryEggs.length)))}</div><div class="pca-note">${berryEggs.slice(0, 4).map((egg) => `#${egg.k}`).join(" ")}${berryEggs.length > 4 ? " …" : ""}</div><div class="pca-note">${escapeHtml(t("pensionColBerryRate").replace("{rate}", (berryEggs[0].rate * 100).toFixed(2)))}</div>`
+      : `<div class="pca-note">${escapeHtml(t("pensionColBerryNone").replace("{n}", String(need)))}</div>`;
+    const grid = forecast.eggs.map((egg) => `<span class="pca-egg-cell${egg.berry ? " on" : ""}" title="${escapeHtml(egg.parent)}">#${egg.k} <i>${(egg.rate * 100).toFixed(2)}%</i></span>`).join("");
+    return `<div class="pca-card"><h4>${t("pensionColsTitle")}</h4>
+      <div class="pca-egg-cols">
+        <div class="pca-egg-col"><b>${t("pensionColReady")}</b>${readyRows}</div>
+        <div class="pca-egg-col"><b>${t("pensionColNext")}</b>${nextHtml}</div>
+        <div class="pca-egg-col"><b>${t("pensionColBerry")}</b>${berryHtml}</div>
+      </div>
+      <div class="pca-note">${escapeHtml(t("pensionNextGrid").replace("{n}", String(forecast.eggs.length)))}</div>
+      <div class="pca-egg-grid">${grid}</div>
+    </div>`;
+  }
+
+  // 地下全天计划：今日剩余几次、正在跑的栏位、每次派哪一栏/主题/层数、预计开出多少晶洞。
+  function ugDayPlan(save, now = Date.now()) {
+    const state = ugState(save);
+    if (!state) return null;
+    const work = ugAutoWork(save, { dryRun: true });
+    if (!work) return null;
+    const slots = Array.isArray(state.slots) ? state.slots : [];
+    const running = slots.map((slot, index) => {
+      const progress = ugSlotProgress(slot, now);
+      return { bay: index + 1, theme: ugThemeLabel(ugTheme(slot?.theme)), floor: progress.floor, total: progress.total, leftMs: progress.left, done: progress.done };
+    });
+    const cap = ugSlotCap(state);
+    const best = Number(state.best) || 0;
+    const starts = ugStartFloors(best);
+    const from = starts[starts.length - 1] || 1;
+    const to = [50, 100, 200, 300, 500].includes(Number(settings.ugTo)) ? Number(settings.ugTo) : 300;
+    const forecast = ugForecastCompute(from, to);
+    const count = Math.min(work.left, 8);
+    const trips = [];
+    for (let i = 0; i < count; i += 1) {
+      const bay = cap > 0 ? ((slots.length + i) % cap) + 1 : 1;
+      const theme = UG.themes[(slots.length + i) % UG.themes.length];
+      trips.push({ index: i + 1, bay, theme: ugThemeLabel(theme), from, to, seconds: forecast.seconds, minutes: forecast.seconds / 60 });
+    }
+    return { work, running, trips, forecast, totalGeodes: forecast.geodes.map((value) => value * count), perDay: ugPerDay(state), from, to };
+  }
+
+  function ugDayPlanHtml(save, now = Date.now()) {
+    const plan = ugDayPlan(save, now);
+    if (!plan) return "";
+    const state = ugState(save);
+    const gold = (value) => `<b style="color:#ffe08a">${escapeHtml(String(value))}</b>`;
+    const runningRows = plan.running.length
+      ? plan.running.map((row) => `<div class="pca-note">${escapeHtml(`槽位 ${row.bay} · ${row.theme} · ${t("ugFloor")} ${row.floor}/${row.total}${row.done ? ` · ${t("ugDone")}` : ` · ${t("ugLeft")} ${pensionMinutes(row.leftMs)}`}`)}</div>`).join("")
+      : `<div class="pca-note">${escapeHtml(t("ugNoRunning"))}</div>`;
+    const tripRows = plan.trips.length
+      ? plan.trips.map((row) => `<div class="pca-note">${escapeHtml(t("ugPlanTrip").replace("{i}", String(row.index)).replace("{bay}", String(row.bay)).replace("{theme}", row.theme).replace("{from}", String(row.from)).replace("{to}", String(row.to)).replace("{min}", pensionMinutes(row.minutes * 60000)))}</div>`).join("")
+      : `<div class="pca-note">${escapeHtml(t("ugPlanNoDispatch"))}</div>`;
+    const geodes = UG.geodes.map((geode, tier) => `${language() === "en" ? geode.en : geode.zh} ${plan.totalGeodes[tier].toFixed(2)}`).join(" ｜ ");
+    return `<div class="pca-card"><h4>${t("ugPlanTitle")}</h4>
+      <div class="pca-kv"><span>${t("ugPlanLeft")}</span><span>${gold(`${plan.work.left} / ${plan.perDay}`)}</span>
+        <span>${t("ugPlanRunning")}</span><span>${gold(String(plan.running.length))}</span>
+        <span>${t("ugPlanGeodes")}</span><span>${gold(ugGeodeText(state?.geodes))}</span></div>
+      ${runningRows}${tripRows}
+      <div class="pca-note">${escapeHtml(t("ugPlanGeodeExpect").replace("{n}", String(plan.trips.length)))} ${escapeHtml(geodes)}</div>
+      <div class="pca-note">${escapeHtml(t("ugPlanNote"))}</div>
+    </div>`;
+  }
+
   function weeklyRows(save, now = Date.now()) {
     const kalosOpen = regionChampionDone(save, "kalos");
     const week = towerWeekKey(now);
@@ -13155,6 +13384,14 @@
       .pca-egg-table th,.pca-egg-table td{padding:4px 6px;border-bottom:1px solid #e8ecf3;text-align:left;white-space:nowrap}
       .pca-egg-table th{color:#6b7488;font-weight:500;position:sticky;top:0;background:#ffffff}
       .pca-egg-table tr.shiny td{background:#fff6da;color:#9a6b00}
+      .pca-egg-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+      .pca-egg-col{border:1px solid #e8ecf3;border-radius:6px;padding:5px 7px;background:#f7f9fc;font-size:12px;line-height:1.5;min-width:0}
+      .pca-egg-col b{display:block;margin-bottom:2px;color:#2b3242}
+      .pca-egg-grid{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+      .pca-egg-cell{display:inline-flex;align-items:baseline;gap:3px;font-size:11px;padding:1px 5px;border:1px solid #e3e8f0;border-radius:5px;background:#ffffff;color:#59617a}
+      .pca-egg-cell i{font-style:normal;color:#98a0b3;font-size:10px}
+      .pca-egg-cell.on{border-color:#f0c08a;background:#fff8ee;color:#8a5310}
+      .pca-egg-cell.on i{color:#b4630a}
       .pca-ug-run{border:1px solid #e8ecf3;border-radius:6px;padding:5px 7px;margin-top:6px;background:#f7f9fc}
       .pca-ug-theme{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#2b3242}
       .pca-ug-bar{position:relative;height:5px;border-radius:3px;background:#e4e8f0;overflow:hidden;margin:4px 0}
@@ -13250,6 +13487,12 @@
           </div>
           <div class="pca-card"><h4>${t("itemFarmTitle")}</h4>
             <div id="pca-item-farm-out" class="pca-src"></div>
+          </div>
+          <div class="pca-card"><h4>${t("farmTitle")}</h4>
+            <div id="pca-farm-rank" class="pca-src"></div>
+          </div>
+          <div class="pca-card"><h4>${t("shinyTitle")}</h4>
+            <div id="pca-shiny-forecast" class="pca-src"></div>
           </div>
           <div class="pca-card"><h4>${t("ordinaryTargets")}</h4>
             <div class="pca-row"><span>${t("region")}</span><select class="pca-select pca-grow" data-select-setting="regionScope"><option value="current" ${settings.regionScope === "current" ? "selected" : ""}>${t("currentRegion")}</option><option value="all" ${settings.regionScope === "all" ? "selected" : ""}>${t("allRegions")}</option><option value="custom" ${settings.regionScope === "custom" ? "selected" : ""}>${t("customRegions")}</option></select></div>
@@ -13801,7 +14044,7 @@
     if (tab === "mega") renderMegaPanel();
     if (tab === "casino") renderCasinoPanel();
     if (tab === "collect") renderSourcePanel();
-    if (tab === "collect") { renderItemFarm(); renderHuntQueue(); renderRoamers(); }
+    if (tab === "collect") { renderItemFarm(); renderFarmRank(); renderShinyForecast(); renderHuntQueue(); renderRoamers(); }
     if (tab === "push") renderTaskQueue();
   }
 
@@ -16175,6 +16418,8 @@
       if (sourceOut && sourceOut.dataset.srcReady !== "1") renderSourcePanel();
       const farmOut = panel.querySelector("#pca-item-farm-out");
       if (farmOut && farmOut.dataset.sig === undefined) renderItemFarm();
+      renderFarmRank();
+      renderShinyForecast();
       renderHuntQueue();
       renderRoamers();
     }
