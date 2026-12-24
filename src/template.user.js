@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261224.4
+// @version      261224.5
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261224.4";
+  const VERSION = "261224.5";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -505,6 +505,29 @@
       ugPlanTitle: "地下全天计划", ugPlanLeft: "今日剩余次数", ugPlanRunning: "正在跑", ugPlanGeodes: "待敲晶洞",
       ugPlanNoDispatch: "今天没次数再派（或栏位已满）：等跑完再收。", ugPlanTrip: "第 {i} 趟 → 槽位 {bay} · {theme} · {from} → {to} · 约 {min}",
       ugPlanGeodeExpect: "接下来 {n} 趟预计开出晶洞：", ugPlanNote: "只读计划：按当前最佳层数、今日剩余次数和栏位算；每趟的时间是整趟所有层跑完的耗时，不代打。",
+      worthTitle: "最值得练的", worthTeam: "第五队战力 {team} · 最弱 {name} Lv.{lv}（{power}）",
+      worthEmpty: "第五队为空或没有可练的候选。", worthJoin: "已在队里", worthReplace: "换下 {name}",
+      worthRow: "{name} Lv.{lv} → {cap} · {who} · 战力 {from} → {to}（+{gain}）",
+      worthSpeed: "全队 +{team}%，平均清场约快 {fast}%", worthLevels: "还需 {n} 级",
+      worthNote: "只读测算：战力 = 血量×0.5 + 攻 + 防 + 特攻 + 特防 + 速度（含异色 / 升星倍率），把候选练到当前等级上限后换掉队里战力最低的一只；清场提速按全队战力反比线性估算。不代练、不换队。",
+      growthTitle: "培养方向", growthEmpty: "没有可评估的队伍成员。",
+      growthHead: "{name} Lv.{lv}/{cap} · 现在 {now}",
+      growthLevel: "只升级到上限：{power}（+{gain}）",
+      growthStep: "一步进化 {name} Lv.{lv}：{power}（{gain}）· {cond}",
+      growthMax: "进化后练满 {name} Lv.{cap}：{power}（+{gain}，比只升级多 {more}）",
+      growthCondOk: "条件已满足", growthCondItem: "缺 {item}（现有 {have}）", growthCondLevel: "要先练到 Lv.{lv}",
+      growthNoEvo: "没有进化形态", growthSame: "≈ 只升级，不单独列",
+      growthNote: "只读测算：每项是独立假设，收益不能相加。一步进化按该形态在当前等级（不足进化等级取进化等级）算，进化后练满按等级上限算；比只升级多出的部分 ≤1% 记作 ≈（与不培养相近）。交换等特殊条件以游戏内为准。",
+      segmentTitle: "分段模板（按回复点切分）", segmentNone: "这一章没有可用的战斗序列。",
+      segmentHead: "第 {ch} 章 {name} · {n} 段 · 共 {battles} 场",
+      segmentRow: "第 {i} 段 · {battles} 场（野 {wild} / 训 {trainers} / 首领 {bosses}）{heal}",
+      segmentHeal: " · 之后回复：{name}", segmentLast: " · 末尾（无回复点）",
+      segmentSaved: "模板：{battles} 场 ✓", segmentSavedDiff: "模板 {battles} 场 ≠ 现在", segmentUnsaved: "未保存模板",
+      segmentTeamOk: "模板队伍与当前一致", segmentTeamDiff: "模板队伍与当前不同",
+      segmentOk: "模板与当前章节一致", segmentStale: "章节已变，模板对不上（重新保存）", segmentNoSaved: "这一章还没保存分段模板",
+      segmentSave: "保存并核对", segmentCheck: "重新核对", segmentClear: "清除模板",
+      segmentNote: "按游戏战斗序列里的回复点把本章切成若干段（每段列出战斗场次与类型）；模板存在助手设置里，只记录段落结构和当时的第五队，不改存档、不自动换队。",
+      miniReset: "重置迷你条位置", miniResetNote: "把顶部迷你条放回顶栏原位；直接拖动迷你条可贴左 / 右边缘（留 6px），松手后记住位置；拖动不会误触展开。",
     },
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", progress: "Progress",
@@ -828,6 +851,29 @@
       ugPlanTitle: "Underground day plan", ugPlanLeft: "Dispatches left today", ugPlanRunning: "Running", ugPlanGeodes: "Geodes to crack",
       ugPlanNoDispatch: "No dispatch left today (or bays are full): wait for them to finish.", ugPlanTrip: "Trip {i} → bay {bay} · {theme} · {from} → {to} · ~{min}",
       ugPlanGeodeExpect: "Geodes expected from the next {n} trips:", ugPlanNote: "Read-only plan from the current best floor, dispatches left and bays. The time per trip is the full run; nothing is played for you.",
+      worthTitle: "Best to train", worthTeam: "Team 5 power {team} · weakest {name} Lv.{lv} ({power})",
+      worthEmpty: "Team 5 is empty, or there is nothing left to train.", worthJoin: "already on the team", worthReplace: "replaces {name}",
+      worthRow: "{name} Lv.{lv} → {cap} · {who} · power {from} → {to} (+{gain})",
+      worthSpeed: "team +{team}%, clears about {fast}% faster", worthLevels: "{n} levels to go",
+      worthNote: "Read-only estimate: power = HP×0.5 + Atk + Def + SpA + SpD + Spe (shiny / rank multipliers included). Each candidate is trained to the current level cap and replaces the weakest team member; clear speed is extrapolated from the team power ratio. Nothing is trained or swapped for you.",
+      growthTitle: "Where to grow", growthEmpty: "No team members to evaluate.",
+      growthHead: "{name} Lv.{lv}/{cap} · now {now}",
+      growthLevel: "Level only to cap: {power} (+{gain})",
+      growthStep: "One-step evolve to {name} Lv.{lv}: {power} ({gain}) · {cond}",
+      growthMax: "Evolve, then max out {name} Lv.{cap}: {power} (+{gain}, {more} over levelling alone)",
+      growthCondOk: "ready", growthCondItem: "missing {item} (have {have})", growthCondLevel: "needs Lv.{lv} first",
+      growthNoEvo: "no evolution", growthSame: "≈ levelling alone, not listed",
+      growthNote: "Read-only estimate: each line is an independent what-if, gains do not add up. One-step evolve is scored at the current level (or the evolution level), evolved-and-maxed at the level cap; anything within 1% of levelling alone is marked ≈. Trade-style conditions still depend on the game.",
+      segmentTitle: "Segment template (split at heal points)", segmentNone: "No battle sequence for this chapter.",
+      segmentHead: "Chapter {ch} {name} · {n} segments · {battles} battles",
+      segmentRow: "Segment {i} · {battles} battles (wild {wild} / trainer {trainers} / boss {bosses}){heal}",
+      segmentHeal: " · heals after: {name}", segmentLast: " · tail (no heal point)",
+      segmentSaved: "template: {battles} battles ✓", segmentSavedDiff: "template {battles} ≠ now", segmentUnsaved: "no template saved",
+      segmentTeamOk: "template team matches the current one", segmentTeamDiff: "template team differs from the current one",
+      segmentOk: "Template matches this chapter", segmentStale: "Chapter changed, template is stale (save again)", segmentNoSaved: "No template saved for this chapter yet",
+      segmentSave: "Save & verify", segmentCheck: "Verify again", segmentClear: "Clear template",
+      segmentNote: "Splits the current chapter at the heal points of the game's battle sequence (battles and kinds per segment). The template lives in the assistant settings and only records the segment layout and the team 5 of that moment — it never edits the save or swaps teams.",
+      miniReset: "Reset mini bar position", miniResetNote: "Puts the top mini bar back in the header. Drag the mini bar to snap it to the left / right edge (6 px); the spot is remembered after release, and dragging never expands the panel.",
     },
   };
 
@@ -933,6 +979,10 @@
     taskQueueRun: { active: false, paused: false, index: 0, currentId: "", spentMs: 0, startedAt: 0 },
     // 指定道具刷取（roadItemSources 的 key；空 = 不指定）。
     itemFarmKey: "",
+    // 迷你条拖动记忆：side 非空 = 已拖离顶栏并贴边（left / right，留 6px）；空 = 顶栏原位。
+    miniPos: { side: "", x: 0, y: 0 },
+    // 分段模板：{ [章节号]: { name, sig, total, segments:[...], team:[uid], savedAt } }。
+    segmentTemplates: {},
     roamingPriority: [...ROAMING_LEGENDARIES],
     berries: Object.fromEntries(Object.keys(BERRIES).map((key) => [key, { enabled: false, reserve: 0 }])),
   };
@@ -1033,6 +1083,8 @@
     // 追捕队列 / 游走传说 自动追踪：上一次记过的收工原因，避免同一句反复写日志。
     huntLastDone: "",
     roamGuard: null,
+    // 迷你条：刚拖完松手的一次 click 要吞掉（不然松手就当单击展开）；0 = 不在冷却。
+    miniSuppressClickUntil: 0,
     dailyRaidDate: null,
     dailyRaidCompletedDate: null,
     dailyRaidActiveRegion: null,
@@ -12888,6 +12940,389 @@
     </div>`;
   }
 
+  // ───────────────────────── 261224.5：模拟测算（最值得练 / 培养方向 / 分段模板 / 迷你条拖动记忆） ─────────────────────────
+  // 全部只读：战力、进化、分段结构都从 DATA + 存档快照现算，不写存档、不点游戏控件；
+  // 唯一落盘的是助手自己的 settings（分段模板、迷你条位置）。
+  const GROWTH_LEVEL_CAP = Number(DATA?.battle?.maxLevel) || 100;
+  const MINI_EDGE = 6;
+  const MINI_DRAG_THRESHOLD = 6;
+
+  // 战力 = 血量×0.5 + 五项；与 battleStats 同一套（含异色 / 升星倍率、等级缩放）。
+  function monBattlePower(stats) {
+    if (!stats) return 0;
+    return Math.round(stats.hp * 0.5 + stats.atk + stats.def + stats.spa + stats.spd + stats.spe);
+  }
+
+  function monPowerAt(mon, speciesId = mon.id, level = mon.level) {
+    return monBattlePower(battleStats(mon, speciesId, Math.max(1, Number(level) || 1)));
+  }
+
+  // 这只当前能练到的等级上限：buddyLevelCap（link 模式按归属地区 / 普通按 regionLevelCap）再夹到 maxLevel。
+  function growthLevelCap(save, mon) {
+    const raw = Number(buddyLevelCap(save, mon)) || GROWTH_LEVEL_CAP;
+    return Math.max(Number(mon?.level) || 1, Math.min(GROWTH_LEVEL_CAP, raw));
+  }
+
+  // 第五队（槽位 4）的成员；游戏把第五队同时写在 teamSets.list[4] 与 team。
+  function currentTeamMons(save) {
+    const uids = (Number(save?.teamSets?.on) === 4 ? save.team : save?.teamSets?.list?.[4]) || save?.team || [];
+    const byUid = new Map((save?.mons || []).map((mon) => [String(mon.uid), mon]));
+    return [...new Set(uids.map(String))].map((uid) => byUid.get(uid)).filter(Boolean);
+  }
+
+  function trainingWorthReport(save) {
+    const team = currentTeamMons(save);
+    const teamRows = team.map((mon) => ({
+      uid: String(mon.uid), id: mon.id, name: species(mon.id)?.n || String(mon.id),
+      level: Number(mon.level) || 1, cap: growthLevelCap(save, mon), power: monPowerAt(mon), shiny: Boolean(mon.shiny),
+    }));
+    if (!teamRows.length) return { team: [], rows: [], top: null, weakest: null, teamPower: 0 };
+    const weakest = [...teamRows].sort((a, b) => a.power - b.power || a.level - b.level || a.uid.localeCompare(b.uid))[0];
+    const teamPower = teamRows.reduce((sum, row) => sum + row.power, 0);
+    const inTeam = new Set(teamRows.map((row) => row.uid));
+    const rows = [];
+    for (const mon of availableTeamCandidates(save)) {
+      const uid = String(mon.uid);
+      const row = teamRows.find((item) => item.uid === uid) || null;
+      const cap = growthLevelCap(save, mon);
+      if (cap <= Number(mon.level || 0)) continue;
+      const power = monPowerAt(mon);
+      const projected = monPowerAt(mon, mon.id, cap);
+      if (projected <= power) continue;
+      const replaces = row ? null : weakest;
+      const gain = projected - (replaces ? replaces.power : power);
+      if (gain <= 0) continue;
+      const after = teamPower - (replaces ? replaces.power : power) + projected;
+      rows.push({
+        uid, id: mon.id, name: species(mon.id)?.n || String(mon.id), shiny: Boolean(mon.shiny),
+        level: Number(mon.level) || 1, cap, levels: cap - Number(mon.level || 0),
+        power, projected, gain, replaces, after, teamPower,
+        teamGain: after / Math.max(1, teamPower) - 1,
+        speed: 1 - teamPower / Math.max(1, after),
+      });
+    }
+    rows.sort((a, b) => b.projected - a.projected || a.levels - b.levels || a.id - b.id || a.uid.localeCompare(b.uid));
+    return { team: teamRows, rows, top: rows[0] || null, weakest, teamPower };
+  }
+
+  function trainingWorthHtml(save) {
+    const report = trainingWorthReport(save);
+    if (!report.team.length) return `<div class="pca-note">${escapeHtml(t("worthEmpty"))}</div>`;
+    const head = t("worthTeam").replace("{team}", String(report.teamPower))
+      .replace("{name}", report.weakest.name).replace("{lv}", String(report.weakest.level)).replace("{power}", String(report.weakest.power));
+    const rows = report.rows.slice(0, 5).map((row) => {
+      const who = row.replaces
+        ? t("worthReplace").replace("{name}", row.replaces.name)
+        : t("worthJoin");
+      const line = t("worthRow").replace("{name}", `${row.shiny ? "★ " : ""}${row.name}`).replace("{lv}", String(row.level))
+        .replace("{cap}", String(row.cap)).replace("{who}", who).replace("{from}", String(row.power)).replace("{to}", String(row.projected))
+        .replace("{gain}", String(row.gain));
+      const speed = `${t("worthSpeed").replace("{team}", String(Math.round(row.teamGain * 100))).replace("{fast}", String(Math.round(row.speed * 100)))} · ${t("worthLevels").replace("{n}", String(row.levels))}`;
+      return `<div class="pca-note">${escapeHtml(line)}<br><small>${escapeHtml(speed)}</small></div>`;
+    }).join("") || `<div class="pca-note">${escapeHtml(t("worthEmpty"))}</div>`;
+    return `<div class="pca-note">${escapeHtml(head)}</div>${rows}<div class="pca-note">${escapeHtml(t("worthNote"))}</div>`;
+  }
+
+  // 培养方向：对一只队伍成员，比较 只升级 / 一步进化 / 进化后练满 的结果。
+  // 一步进化 = 进化形态按当前等级（不足进化等级取进化等级）算；进化后练满 = 该形态到等级上限。
+  // 条目条件：level（要先练到）、item（背包 items 里要有，缺就报数量）。
+  function growthOptionsFor(save, mon) {
+    const cap = growthLevelCap(save, mon);
+    const now = monPowerAt(mon);
+    const levelOnly = monPowerAt(mon, mon.id, cap);
+    const options = [];
+    for (const evo of (DATA.evolutions?.[String(mon.id)] || [])) {
+      const to = Number(evo.to);
+      if (!species(to)) continue;
+      const evoLevel = Math.max(Number(mon.level) || 1, Number(evo.level) || 1);
+      const item = evo.item || "";
+      const have = item ? Number(save?.items?.[item] || 0) : 0;
+      const needLevel = evo.level && Number(mon.level) < Number(evo.level) ? Number(evo.level) : 0;
+      const atEvo = monPowerAt(mon, to, evoLevel);
+      const maxed = monPowerAt(mon, to, cap);
+      const marginal = maxed - levelOnly;
+      const cond = item && have <= 0 ? { kind: "item", item, have }
+        : (needLevel ? { kind: "level", level: needLevel } : null);
+      options.push({
+        to, name: species(to)?.n || String(to), evoLevel, item, have, needLevel, cond,
+        ready: !cond, atEvo, maxed, gainEvo: atEvo - now, gainMax: maxed - now,
+        marginal, worth: marginal > Math.max(1, Math.round(levelOnly * 0.01)),
+      });
+    }
+    options.sort((a, b) => b.maxed - a.maxed || b.atEvo - a.atEvo || a.to - b.to);
+    return { cap, now, levelOnly, levelGain: levelOnly - now, levels: cap - (Number(mon.level) || 1), options };
+  }
+
+  function growthDirectionReport(save) {
+    const team = currentTeamMons(save);
+    const rows = team.map((mon) => {
+      const info = growthOptionsFor(save, mon);
+      const best = info.options.find((option) => option.worth) || null;
+      const same = info.options.filter((option) => !option.worth);
+      return {
+        id: mon.id, name: species(mon.id)?.n || String(mon.id), shiny: Boolean(mon.shiny),
+        level: Number(mon.level) || 1, ...info, best, same,
+      };
+    });
+    rows.sort((a, b) => (b.best?.maxed || b.levelOnly) - (a.best?.maxed || a.levelOnly) || a.id - b.id);
+    return { rows, top: rows[0] || null };
+  }
+
+  function growthDirectionHtml(save) {
+    const report = growthDirectionReport(save);
+    if (!report.rows.length) return `<div class="pca-note">${escapeHtml(t("growthEmpty"))}</div>`;
+    const rows = report.rows.map((row) => {
+      const head = t("growthHead").replace("{name}", `${row.shiny ? "★ " : ""}${row.name}`).replace("{lv}", String(row.level))
+        .replace("{cap}", String(row.cap)).replace("{now}", String(row.now));
+      const levelLine = t("growthLevel").replace("{power}", String(row.levelOnly)).replace("{gain}", `+${row.levelGain}`);
+      const lines = [head, levelLine];
+      if (row.best) {
+        const option = row.best;
+        const cond = option.cond
+          ? (option.cond.kind === "item"
+            ? t("growthCondItem").replace("{item}", evoItemName(option.item)).replace("{have}", String(option.have))
+            : t("growthCondLevel").replace("{lv}", String(option.cond.level)))
+          : t("growthCondOk");
+        lines.push(t("growthStep").replace("{name}", option.name).replace("{lv}", String(option.evoLevel))
+          .replace("{power}", String(option.atEvo)).replace("{gain}", `${option.gainEvo >= 0 ? "+" : ""}${option.gainEvo}`).replace("{cond}", cond));
+        lines.push(t("growthMax").replace("{name}", option.name).replace("{cap}", String(row.cap))
+          .replace("{power}", String(option.maxed)).replace("{gain}", `+${option.gainMax}`).replace("{more}", `+${option.marginal}`));
+      } else if (row.same.length) {
+        lines.push(`${row.same[0].name}：${t("growthSame")}`);
+      } else {
+        lines.push(t("growthNoEvo"));
+      }
+      return `<div class="pca-note">${escapeHtml(lines[0])}<br><small>${escapeHtml(lines.slice(1).join(" ｜ "))}</small></div>`;
+    }).join("");
+    return `${rows}<div class="pca-note">${escapeHtml(t("growthNote"))}</div>`;
+  }
+
+  function renderTrainingInsights() {
+    const worth = document.querySelector("#pca-train-worth");
+    const growth = document.querySelector("#pca-growth-dir");
+    if (!worth && !growth) return;
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    if (worth) {
+      const html = save ? trainingWorthHtml(save) : `<div class="pca-note">—</div>`;
+      if (worth.dataset.sig !== html) { worth.dataset.sig = html; worth.innerHTML = html; }
+    }
+    if (growth) {
+      const html = save ? growthDirectionHtml(save) : `<div class="pca-note">—</div>`;
+      if (growth.dataset.sig !== html) { growth.dataset.sig = html; growth.innerHTML = html; }
+    }
+  }
+
+  // 分段模板：按 chapterBattleSequence 里的 heal 节点把本章切成若干段。
+  // 段只记「场次 / 类型计数 / 结尾回复点」，模板再带上保存时的第五队 uid。
+  function chapterSegments(save, chapterIndex = Number(save?.adv?.chapter)) {
+    const item = chapter(Number(chapterIndex));
+    const sequence = chapterBattleSequence(save, Number(chapterIndex));
+    if (!item || !sequence.length) return null;
+    const segments = [];
+    let cur = { index: 1, battles: 0, wild: 0, trainers: 0, bosses: 0, heal: "" };
+    const push = () => { segments.push(cur); cur = { index: segments.length + 1, battles: 0, wild: 0, trainers: 0, bosses: 0, heal: "" }; };
+    for (const encounter of sequence) {
+      if (encounter.kind === "heal") {
+        cur.heal = encounter.name || "";
+        push();
+        continue;
+      }
+      cur.battles += 1;
+      if (encounter.kind === "wild") cur.wild += 1;
+      else if (encounter.kind === "trainer") cur.trainers += 1;
+      else cur.bosses += 1;
+    }
+    if (cur.battles > 0) push();
+    return {
+      chapter: item.index, name: item.name, region: item.region, segments,
+      total: segments.reduce((sum, segment) => sum + segment.battles, 0),
+      tailOpen: !segments.length || !segments[segments.length - 1].heal,
+    };
+  }
+
+  function segmentSignature(model) {
+    return model ? model.segments.map((segment) => `${segment.battles}.${segment.bosses}.${segment.heal}`).join("|") : "";
+  }
+
+  function segmentTemplateRecord(save, chapterIndex = Number(save?.adv?.chapter)) {
+    return settings.segmentTemplates?.[String(chapterIndex)] || null;
+  }
+
+  function segmentTemplateReport(save, chapterIndex = Number(save?.adv?.chapter)) {
+    const idx = Number(chapterIndex);
+    const current = chapterSegments(save, idx);
+    const saved = segmentTemplateRecord(save, idx);
+    const teamNow = currentTeamMons(save).map((mon) => String(mon.uid));
+    if (!current) return { chapter: idx, current: null, saved, rows: [], ok: false, stale: Boolean(saved), teamMatch: false, teamNow };
+    if (!saved) {
+      return {
+        chapter: idx, current, saved: null, ok: false, stale: false, teamMatch: false, teamNow,
+        rows: current.segments.map((segment) => ({ ...segment, savedBattles: null, savedHeal: "", match: null })),
+      };
+    }
+    const oldSegments = Array.isArray(saved.segments) ? saved.segments : [];
+    const rows = current.segments.map((segment, i) => {
+      const old = oldSegments[i];
+      return {
+        ...segment, savedBattles: old ? old.battles : null, savedHeal: old?.heal || "",
+        match: Boolean(old && old.battles === segment.battles && old.bosses === segment.bosses && (old.heal || "") === (segment.heal || "")),
+      };
+    });
+    const ok = saved.sig === segmentSignature(current) && rows.every((row) => row.match);
+    const teamMatch = sameUidSet(saved.team || [], teamNow);
+    return { chapter: idx, current, saved, rows, ok, stale: !ok, teamMatch, teamNow };
+  }
+
+  function segmentTemplateHtml(save) {
+    const report = segmentTemplateReport(save);
+    if (!report.current) return `<div class="pca-note">${escapeHtml(t("segmentNone"))}</div>`;
+    const model = report.current;
+    const head = t("segmentHead").replace("{ch}", String(model.chapter)).replace("{name}", model.name)
+      .replace("{n}", String(model.segments.length)).replace("{battles}", String(model.total));
+    const rows = report.rows.map((row) => {
+      const heal = row.index >= model.segments.length && !row.heal ? t("segmentLast") : (row.heal ? t("segmentHeal").replace("{name}", row.heal) : "");
+      const line = t("segmentRow").replace("{i}", String(row.index)).replace("{battles}", String(row.battles))
+        .replace("{wild}", String(row.wild)).replace("{trainers}", String(row.trainers)).replace("{bosses}", String(row.bosses)).replace("{heal}", heal);
+      const state = row.savedBattles == null
+        ? t("segmentUnsaved")
+        : (row.match ? t("segmentSaved").replace("{battles}", String(row.savedBattles)) : t("segmentSavedDiff").replace("{battles}", String(row.savedBattles)));
+      return `<div class="pca-note">${escapeHtml(line)} · ${escapeHtml(state)}</div>`;
+    }).join("");
+    const status = report.saved
+      ? `${report.ok ? t("segmentOk") : t("segmentStale")} · ${report.teamMatch ? t("segmentTeamOk") : t("segmentTeamDiff")}`
+      : t("segmentNoSaved");
+    return `<div class="pca-note">${escapeHtml(head)}</div>${rows}<div class="pca-note">${escapeHtml(status)}</div><div class="pca-note">${escapeHtml(t("segmentNote"))}</div>`;
+  }
+
+  function renderSegmentTemplate() {
+    const root = document.querySelector("#pca-segment-out");
+    if (!root) return;
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const html = save ? segmentTemplateHtml(save) : `<div class="pca-note">—</div>`;
+    if (root.dataset.sig === html) return;
+    root.dataset.sig = html;
+    root.innerHTML = html;
+  }
+
+  function saveSegmentTemplate(chapterIndex) {
+    let save = null;
+    try { save = readSave(); } catch { return null; }
+    const idx = chapterIndex == null ? Number(save?.adv?.chapter) : Number(chapterIndex);
+    const model = chapterSegments(save, idx);
+    if (!model || !model.segments.length) return null;
+    const record = {
+      chapter: model.chapter, name: model.name, sig: segmentSignature(model), total: model.total,
+      segments: model.segments.map((segment) => ({ battles: segment.battles, wild: segment.wild, trainers: segment.trainers, bosses: segment.bosses, heal: segment.heal })),
+      team: currentTeamMons(save).map((mon) => String(mon.uid)),
+      savedAt: Date.now(),
+    };
+    settings.segmentTemplates = { ...(settings.segmentTemplates || {}), [String(model.chapter)]: record };
+    saveSettings();
+    const report = segmentTemplateReport(save, model.chapter);
+    log(`分段模板已保存并核对：第 ${model.chapter} 章 · ${model.segments.length} 段 · ${report.ok ? "一致" : "有变化"}`);
+    return report;
+  }
+
+  function clearSegmentTemplate(chapterIndex) {
+    let idx = Number(chapterIndex);
+    if (!Number.isFinite(idx)) {
+      try { idx = Number(readSave()?.adv?.chapter); } catch { idx = NaN; }
+    }
+    if (!Number.isFinite(idx) || !settings.segmentTemplates?.[String(idx)]) return false;
+    const next = { ...settings.segmentTemplates };
+    delete next[String(idx)];
+    settings.segmentTemplates = next;
+    saveSettings();
+    log(`已清除第 ${idx} 章的分段模板`);
+    return true;
+  }
+
+  // ── 迷你条拖动记忆：拖动超过 6px 才算拖（不会误展开），松手贴左 / 右边缘留 6px，位置存 settings.miniPos ──
+  function miniPositionOf() {
+    const pos = settings.miniPos || {};
+    const side = pos.side === "left" || pos.side === "right" ? pos.side : "";
+    return { side, x: Number(pos.x) || 0, y: Number.isFinite(Number(pos.y)) ? Number(pos.y) : 0 };
+  }
+
+  function applyMiniPosition(panel) {
+    const node = panel || document.getElementById(PANEL_ID);
+    if (!node) return;
+    const pos = miniPositionOf();
+    if (!pos.side) {
+      node.classList.remove("pca-mini-free");
+      node.style.removeProperty("--pca-mini-x");
+      node.style.removeProperty("--pca-mini-y");
+      return;
+    }
+    const bar = node.querySelector(".pca-native-bar");
+    const width = bar ? bar.getBoundingClientRect().width || 420 : 420;
+    const height = bar ? bar.getBoundingClientRect().height || 44 : 44;
+    const viewWidth = Number(window.innerWidth) || 1280;
+    const viewHeight = Number(window.innerHeight) || 800;
+    const maxX = Math.max(MINI_EDGE, viewWidth - width - MINI_EDGE);
+    const maxY = Math.max(MINI_EDGE, viewHeight - height - MINI_EDGE);
+    const x = pos.side === "left" ? MINI_EDGE : maxX;
+    const y = Math.max(MINI_EDGE, Math.min(maxY, pos.y));
+    node.classList.add("pca-mini-free");
+    node.style.setProperty("--pca-mini-x", `${Math.round(x)}px`);
+    node.style.setProperty("--pca-mini-y", `${Math.round(y)}px`);
+  }
+
+  function resetMiniPosition() {
+    settings.miniPos = { side: "", x: 0, y: 0 };
+    saveSettings();
+    applyMiniPosition(document.getElementById(PANEL_ID));
+    log("迷你条位置已重置（回到顶栏原位）");
+  }
+
+  // 迷你条拖拽：只挂 pointer 事件，不碰 click（展开仍由面板上的 collapse 分支处理）。
+  function bindMiniDrag(panel) {
+    if (!panel || panel.dataset.miniDragBound === "1") return;
+    const bar = panel.querySelector(".pca-native-bar");
+    if (!bar) return;
+    panel.dataset.miniDragBound = "1";
+    let drag = null;
+    bar.addEventListener("pointerdown", (event) => {
+      if (event.button != null && event.button !== 0) return;
+      const rect = bar.getBoundingClientRect();
+      drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, left: rect.left, top: rect.top, width: rect.width, height: rect.height, moved: false, x: rect.left, y: rect.top };
+      try { bar.setPointerCapture(event.pointerId); } catch { /* 拿不到捕获也不影响 */ }
+    });
+    bar.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) < MINI_DRAG_THRESHOLD) return;
+      drag.moved = true;
+      bar.classList.add("pca-mini-dragging");
+      panel.classList.add("pca-mini-free");
+      const viewWidth = Number(window.innerWidth) || 1280;
+      const viewHeight = Number(window.innerHeight) || 800;
+      drag.x = Math.max(MINI_EDGE, Math.min(viewWidth - drag.width - MINI_EDGE, drag.left + dx));
+      drag.y = Math.max(MINI_EDGE, Math.min(viewHeight - drag.height - MINI_EDGE, drag.top + dy));
+      panel.style.setProperty("--pca-mini-x", `${Math.round(drag.x)}px`);
+      panel.style.setProperty("--pca-mini-y", `${Math.round(drag.y)}px`);
+    });
+    const finish = (event) => {
+      if (!drag || (event.pointerId != null && event.pointerId !== drag.id)) return;
+      const current = drag;
+      drag = null;
+      bar.classList.remove("pca-mini-dragging");
+      if (!current.moved) return;
+      const viewWidth = Number(window.innerWidth) || 1280;
+      const side = (Number(event.clientX) || current.x) < viewWidth / 2 ? "left" : "right";
+      settings.miniPos = { side, x: side === "left" ? MINI_EDGE : Math.max(MINI_EDGE, viewWidth - current.width - MINI_EDGE), y: Math.round(current.y) };
+      saveSettings();
+      applyMiniPosition(panel);
+      runtime.miniSuppressClickUntil = Date.now() + 400;
+      log(side === "left" ? "迷你条已贴左边缘 6px，记住这个位置" : "迷你条已贴右边缘 6px，记住这个位置");
+    };
+    bar.addEventListener("pointerup", finish);
+    bar.addEventListener("pointercancel", finish);
+  }
+
   function weeklyRows(save, now = Date.now()) {
     const kalosOpen = regionChampionDone(save, "kalos");
     const week = towerWeekKey(now);
@@ -13392,6 +13827,7 @@
       .pca-egg-cell i{font-style:normal;color:#98a0b3;font-size:10px}
       .pca-egg-cell.on{border-color:#f0c08a;background:#fff8ee;color:#8a5310}
       .pca-egg-cell.on i{color:#b4630a}
+      #${PANEL_ID}.pca-mini-free .pca-native-bar{position:fixed;left:var(--pca-mini-x,6px);top:var(--pca-mini-y,6px);right:auto;z-index:2147483645;width:auto;min-width:240px;max-width:min(560px,calc(100vw - 12px));box-shadow:0 8px 24px #0000001f;touch-action:none;user-select:none}#${PANEL_ID}.pca-mini-free .pca-native-bar.pca-mini-dragging{opacity:.9;cursor:grabbing}
       .pca-ug-run{border:1px solid #e8ecf3;border-radius:6px;padding:5px 7px;margin-top:6px;background:#f7f9fc}
       .pca-ug-theme{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#2b3242}
       .pca-ug-bar{position:relative;height:5px;border-radius:3px;background:#e4e8f0;overflow:hidden;margin:4px 0}
@@ -13433,7 +13869,9 @@
             <div class="pca-note">${t("watchdogNote")}</div>
             <div class="pca-note">${t("autoReloadNote")}</div>
             <label class="pca-row"><input type="checkbox" data-setting="autoTapFx" ${settings.autoTapFx ? "checked" : ""}>${t("autoTapFx")}</label>
-            <div class="pca-note">${t("autoTapFxNote")}</div></div>
+            <div class="pca-note">${t("autoTapFxNote")}</div>
+            <div class="pca-row"><button class="pca-btn pca-mini" type="button" data-act="mini-reset">${t("miniReset")}</button></div>
+            <div class="pca-note">${t("miniResetNote")}</div></div>
           <div class="pca-card"><h4>${t("notifications")}</h4>
             <label class="pca-row"><input type="checkbox" data-setting="soundNotifications" ${settings.soundNotifications ? "checked" : ""}>${t("sound")}</label>
             <label class="pca-row"><input type="checkbox" data-setting="desktopNotifications" ${settings.desktopNotifications ? "checked" : ""}>${t("desktop")}</label>
@@ -13460,6 +13898,10 @@
           <div id="pca-task-queue" class="pca-targets"><div class="pca-note">${t("taskQueueEmpty")}</div></div>
           <div class="pca-row pca-controls"><button class="pca-btn primary" type="button" data-act="task-queue-start">${t("taskQueueStart")}</button><button class="pca-btn" type="button" data-act="task-queue-pause">${t("taskQueuePause")}</button><button class="pca-btn" type="button" data-act="task-queue-skip">${t("taskQueueSkip")}</button><button class="pca-btn danger" type="button" data-act="task-queue-clear">${t("taskQueueClear")}</button></div>
           <div class="pca-note">${t("taskQueueNote")}</div>
+        </div>
+        <div class="pca-card"><h4>${t("segmentTitle")}</h4>
+          <div id="pca-segment-out" class="pca-src"><div class="pca-note">—</div></div>
+          <div class="pca-row pca-controls"><button class="pca-btn primary" type="button" data-act="segment-save">${t("segmentSave")}</button><button class="pca-btn" type="button" data-act="segment-check">${t("segmentCheck")}</button><button class="pca-btn danger" type="button" data-act="segment-clear">${t("segmentClear")}</button></div>
         </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "collect" ? "active" : ""}" role="tabpanel" data-tabpanel="collect">
@@ -13533,6 +13975,8 @@
             <div id="pca-training-list" class="pca-training-list"></div><div id="pca-training-summary" class="pca-note"></div>
             <div class="pca-row"><button class="pca-btn primary pca-grow" data-act="training-save">${t("trainingSave")}</button><button class="pca-btn" data-act="training-reset">${t("trainingReset")}</button></div>
           </div><div id="pca-training-active" class="pca-note"></div>
+          <div class="pca-card"><h4>${t("worthTitle")}</h4><div id="pca-train-worth" class="pca-src"><div class="pca-note">—</div></div></div>
+          <div class="pca-card"><h4>${t("growthTitle")}</h4><div id="pca-growth-dir" class="pca-src"><div class="pca-note">—</div></div></div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "berries" ? "active" : ""}" role="tabpanel" data-tabpanel="berries">
           <div class="pca-card"><h4>${t("berryTitle")}</h4><div class="pca-berries">
@@ -13632,6 +14076,8 @@
     host.classList.add("pca-host");
     host.append(panel);
     applyDockPosition(panel);
+    applyMiniPosition(panel);
+    bindMiniDrag(panel);
 
     panel.addEventListener("click", (event) => {
       // 分组按钮：回到这组上次停的子页，没记着就组内第一页（单页组直接就是它）。
@@ -13669,11 +14115,25 @@
       const action = event.target.closest("[data-act]")?.dataset.act;
       if (!action) return;
       if (action === "collapse") {
+        // 刚把迷你条拖完松手的那一次 click 丢掉，别顺手展开 / 收起。
+        if (Date.now() < Number(runtime.miniSuppressClickUntil || 0)) {
+          runtime.miniSuppressClickUntil = 0;
+          return;
+        }
         settings.collapsed = !settings.collapsed;
         saveSettings();
         panel.classList.toggle("collapsed", settings.collapsed);
         panel.querySelector(".pca-native-bar")?.setAttribute("aria-expanded", String(!settings.collapsed));
         if (!settings.collapsed) requestAnimationFrame(() => applyDockPosition(panel));
+        applyMiniPosition(panel);
+      } else if (action === "mini-reset") resetMiniPosition();
+      else if (action === "segment-save") {
+        if (!saveSegmentTemplate()) log("分段模板：当前章节没有可保存的战斗序列", "error");
+        renderSegmentTemplate();
+      } else if (action === "segment-check") renderSegmentTemplate();
+      else if (action === "segment-clear") {
+        clearSegmentTemplate();
+        renderSegmentTemplate();
       } else if (action === "push") startMode("push");
       else if (action === "collect") startMode("collect");
       else if (action === "roaming") startMode("roaming");
@@ -13997,7 +14457,8 @@
     });
     renderStatus();
     renderLog();
-    if (settings.activeTab === "training") renderCandidatePool();
+    if (settings.activeTab === "training") { renderCandidatePool(); renderTrainingInsights(); }
+    if (settings.activeTab === "push") renderSegmentTemplate();
     if (settings.activeTab === "pension") renderPensionPanel();
     if (settings.activeTab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
     if (settings.activeTab === "mega") renderMegaPanel();
@@ -14005,7 +14466,7 @@
     if (!runtime.dockResizeBound) {
       window.addEventListener("resize", () => {
         const current = document.getElementById(PANEL_ID);
-        if (current) applyDockPosition(current);
+        if (current) { applyDockPosition(current); applyMiniPosition(current); }
       });
       runtime.dockResizeBound = true;
     }
@@ -14039,13 +14500,14 @@
   // 切到某个页签后要跑的面板重绘（点分组按钮和点子页签共用一份）。
   function runTabPanelRender(tab) {
     if (tab === "training") renderCandidatePool();
+    if (tab === "training") renderTrainingInsights();
     if (tab === "pension") renderPensionPanel();
     if (tab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
     if (tab === "mega") renderMegaPanel();
     if (tab === "casino") renderCasinoPanel();
     if (tab === "collect") renderSourcePanel();
     if (tab === "collect") { renderItemFarm(); renderFarmRank(); renderShinyForecast(); renderHuntQueue(); renderRoamers(); }
-    if (tab === "push") renderTaskQueue();
+    if (tab === "push") { renderTaskQueue(); renderSegmentTemplate(); }
   }
 
   function applyDockPosition(panel) {

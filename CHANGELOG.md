@@ -1,5 +1,15 @@
 # Changelog
 
+## 261224.5 — 2026-12-24
+
+### 第三批 · 模拟测算：最值得练 / 培养方向 / 分段模板 / 迷你条拖动记忆
+
+- **最值得练的**（训练页，`trainingWorthReport / trainingWorthHtml`，`#pca-train-worth`）：第五队按 `battleStats` 算综合战力（`血量×0.5 + 攻 + 防 + 特攻 + 特防 + 速度`，含异色 / 升星倍率），找队里最弱的一只；把 `availableTeamCandidates(save)` 里每只候选练到当前等级上限（`buddyLevelCap → regionLevelCap → maxLevel`），排在队外的写「换下谁」，已在队里的写「已在队里」；列出战力前后、全队战力涨幅、按战力反比估的清场提速与还需等级。只读。
+- **培养方向**（训练页，`growthOptionsFor / growthDirectionReport / growthDirectionHtml`，`#pca-growth-dir`）：对每只队伍成员比较 只升级（到上限）/ 一步进化（按当前等级或进化等级 `DATA.evolutions[to/level/item]`）/ 进化后练满；标条件（`已满足` / `缺道具（现有 n）` / `要先练到 Lv.n`）；比只升级多出的部分 ≤1% 记作 ≈ 不单独列。只读，不进化不消费。
+- **分段模板**（推图页，`chapterSegments / segmentTemplateReport / segmentTemplateHtml`，`#pca-segment-out`）：按 `chapterBattleSequence` 里的 `heal` 回复点把当前章切成若干段，列出每段场次与（野生 / 训练家 / 首领）计数；「保存并核对」把段落结构 + `sig` + 当时的第五队 uid 存进 `settings.segmentTemplates[章]`（只存助手设置），再拿当前章节逐段核对、标 一致 / 已变 / 队伍不同。只读存档，不换队。
+- **迷你条拖动记忆**（`bindMiniDrag / applyMiniPosition / resetMiniPosition`）：拖动 `.pca-native-bar` 超过 6px 才算拖（不误触展开，松手后 400ms 内吞掉那次 click），松手按指针左右贴边留 6px、纵向夹在视口内，位置存 `settings.miniPos`；重绘 / 改窗口尺寸都按它复位；顶栏原位时仍是原来的行内布局。推图页第一个卡片有「重置迷你条位置」按钮（`data-act="mini-reset"`）。`applyDockPosition` 未改，停靠与定位各算各的。
+- 新增双语 `TEXT`（`worth* / growth* / segment* / miniReset*`）；新增测试 `tests/batch3-simulate.test.mjs`。
+
 ## 261224.4 — 2026-12-24
 
 ### 第二批 · 养成效率：收益排行 / 路闪预测 / 孵蛋三列 / 地下全天计划
