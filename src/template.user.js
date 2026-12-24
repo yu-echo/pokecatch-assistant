@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261224.6
+// @version      261224.7
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261224.6";
+  const VERSION = "261224.7";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -472,6 +472,16 @@
       sourceMore: "还有 {n} 处", sourceRate: "约 {n} 场一遇 · 一轮（{w} 个野生点）约 {r} 轮",
       sourceWeatherOnly: "仅此天气", sourceMet: "条件已满足", sourceUnmet: "条件未满足：{why}",
       sourceNote: "只读：按已解锁章节和你现在的游戏时钟估算（概率 = 该种权重 ÷ 该路线当次全部权重之和），不点游戏任何东西。",
+      familyTitle: "家族图鉴 · 特殊形态", familyPlaceholder: "输入名字、编号、属性或形态（例：25 / 喷火龙 / 火）", familyClear: "清空",
+      familyHint: "搜索后点候选，或从下方缺的家族里点一只，看整个进化家族、每只的形态与图鉴状态。",
+      familyNoMatch: "没有对应的宝可梦", familyPick: "匹配",
+      familyStatBase: "基础 {c}/{t}", familyStatForms: "特殊形态 {c}/{t}", familyStatShiny: "异色 {n}",
+      familyOverviewBase: "基础物种：已捕获 {c}/{t}", familyOverviewForms: "特殊形态：已捕获 {c}/{t}",
+      familyMissing: "还没抓到的家族（先列前 {n} 个）", familyAllCaught: "基础图鉴已经全部抓到。",
+      familyOwned: "拥有 {n}", familyShiny: "异色", familyEvolvesTo: "进化为",
+      familyKindMega: "超级进化", familyKindSingle: "独占形态", familyKindForm: "特殊形态",
+      familyBaseNote: "普通形态：特殊形态在图鉴里单独记录，抓到普通形态不会自动点亮它们；点上面的形态看说明。",
+      familyNote: "只读：按本地存档的图鉴记录统计；特殊形态编号沿用基础物种的全国编号，不进化、不点游戏控件。",
       taskQueueTitle: "任务队列", taskQueueAdd: "添加", taskQueueEmpty: "队列是空的：选一个任务和预算分钟（0 = 不限时）加进来。",
       taskQueueNote: "按顺序跑下面的任务：一项自己收工或预算到点就接下一项；点「停止」只暂停当前这一项，再点「启动队列」从这一项接着跑。点任务卡上的「停止」等于暂停队列，按「启动队列」继续。",
       taskQueueStart: "启动队列", taskQueuePause: "暂停队列", taskQueueResume: "继续队列", taskQueueSkip: "跳过当前", taskQueueClear: "清空队列",
@@ -818,6 +828,16 @@
       sourceMore: "{n} more", sourceRate: "about 1 in {n} battles · ~{r} runs ({w} wild spots per run)",
       sourceWeatherOnly: "only in this weather", sourceMet: "requirement met", sourceUnmet: "not met: {why}",
       sourceNote: "Read-only: estimated from unlocked chapters and the current game clock (odds = this species' weight ÷ every weight on that route right now). Nothing in the game gets clicked.",
+      familyTitle: "Evolution families · Special forms", familyPlaceholder: "Name, number, type or form (e.g. 25 / Charizard / Fire)", familyClear: "Clear",
+      familyHint: "Search and pick a match, or tap a missing family below, to see its evolution chain, forms and dex status.",
+      familyNoMatch: "No matching Pokémon", familyPick: "Matches",
+      familyStatBase: "Base {c}/{t}", familyStatForms: "Special forms {c}/{t}", familyStatShiny: "Shiny {n}",
+      familyOverviewBase: "Base species: {c}/{t} caught", familyOverviewForms: "Special forms: {c}/{t} caught",
+      familyMissing: "Families not caught yet (first {n})", familyAllCaught: "Every base species is caught.",
+      familyOwned: "{n} owned", familyShiny: "Shiny", familyEvolvesTo: "Evolves to",
+      familyKindMega: "Mega", familyKindSingle: "Single form", familyKindForm: "Special form",
+      familyBaseNote: "Base form: special forms are tracked separately in the dex; catching the base form does not unlock them. Tap a form above for its note.",
+      familyNote: "Read-only: counts come from your local dex. Special forms keep the base National Dex number; nothing is evolved or clicked.",
       taskQueueTitle: "Task queue", taskQueueAdd: "Add", taskQueueEmpty: "The queue is empty: pick a task and a budget in minutes (0 = no limit) and add it.",
       taskQueueNote: "Runs the listed tasks in order: when one finishes by itself or its budget is used up, the next starts. Pressing Stop only pauses the current task; Start queue resumes it from that task. Stop on a task card pauses the queue; Start queue continues.",
       taskQueueStart: "Start queue", taskQueuePause: "Pause queue", taskQueueResume: "Resume queue", taskQueueSkip: "Skip current", taskQueueClear: "Clear queue",
@@ -1080,6 +1100,10 @@
     // 游走传说：只读搜索词 / 选中编号（与「获取途径」同款，不落盘）。
     sourceQuery: "",
     sourceId: null,
+    // 家族图鉴：搜索词 / 选中的物种或形态 / 正在看的特殊形态（只读，不落盘）。
+    familyQuery: "",
+    familyAnchor: null,
+    familyForm: null,
     // 追捕队列 / 游走传说 自动追踪：上一次记过的收工原因，避免同一句反复写日志。
     huntLastDone: "",
     roamGuard: null,
@@ -13614,6 +13638,263 @@
     return rows.join("");
   }
 
+  // ── 家族图鉴 · 特殊形态说明 ─────────────────────────────────────────────
+  // 游戏把「同全国编号的特殊形态」（超级进化、独占形态、地区/天气/季节/花纹变体）
+  // 在图鉴里按独立条目记录：抓普通形态不会自动点亮它们，编号仍沿用基础物种的 No.。
+  // DATA.species[*].d 形如 "6-A"（喷火龙 (Méga X)）；基础物种没有 d（201 未知图腾 A 除外）。
+  function speciesBaseDexNumber(id) {
+    const info = species(id);
+    const raw = String(info?.d || "").trim();
+    if (raw) {
+      const num = Number(raw.split("-")[0]);
+      if (Number.isFinite(num) && num > 0) return num;
+    }
+    const direct = Number(id);
+    if (direct >= 10000) return Number(info?.u) || direct;
+    return direct;
+  }
+
+  // 形态条目的「基础物种 id」：编号本身就是物种 id（201 的字母形态归 201）。
+  function baseSpeciesIdOf(id) {
+    const num = speciesBaseDexNumber(id);
+    return species(num) ? num : (Number(species(id)?.u) || Number(id));
+  }
+
+  function specialFormIdsOf(baseId) {
+    const num = Number(baseId);
+    const result = [];
+    for (const key of Object.keys(DATA.species || {})) {
+      const id = Number(key);
+      if (id !== num && speciesBaseDexNumber(id) === num) result.push(id);
+    }
+    return result.sort((a, b) => a - b);
+  }
+
+  function familyDexSummary(save) {
+    const baseIds = [];
+    const formIds = [];
+    for (const key of Object.keys(DATA.species || {})) {
+      const id = Number(key);
+      if (speciesBaseDexNumber(id) === id) baseIds.push(id);
+      else formIds.push(id);
+    }
+    baseIds.sort((a, b) => a - b);
+    formIds.sort((a, b) => a - b);
+    return {
+      base: { total: baseIds.length, caught: baseIds.filter((id) => isCaught(save, id)).length, missing: baseIds.filter((id) => !isCaught(save, id)) },
+      forms: { total: formIds.length, caught: formIds.filter((id) => isCaught(save, id)).length },
+    };
+  }
+
+  function familyMatchQuery(query, limit = 10) {
+    const raw = String(query ?? "").trim();
+    if (!raw) return [];
+    const digits = raw.replace(/^#/, "");
+    const isNumber = /^\d+$/.test(digits);
+    const wantedNumber = isNumber ? Number(digits) : null;
+    const typeHit = Object.entries(UG_TYPE_ZH || {})
+      .find(([key, label]) => key === raw.toLowerCase() || label === raw)?.[0] || null;
+    const hits = [];
+    for (const key of Object.keys(DATA.species || {})) {
+      const id = Number(key);
+      const info = DATA.species[key] || {};
+      const name = String(info.n || "");
+      let rank = -1;
+      if (isNumber && wantedNumber === id) rank = 0;
+      else if (isNumber && id === wantedNumber && speciesBaseDexNumber(id) === wantedNumber) rank = 1;
+      else if (name && name === raw) rank = 2;
+      else if (name && name.startsWith(raw)) rank = 3;
+      else if (name && name.includes(raw)) rank = 4;
+      else if (typeHit && speciesBaseDexNumber(id) === id && (info.t || []).includes(typeHit)) rank = 5;
+      if (rank >= 0) hits.push({ id, name: name || `#${id}`, rank });
+    }
+    return hits.sort((a, b) => a.rank - b.rank || a.id - b.id).slice(0, limit);
+  }
+
+  function evolutionStepText(step) {
+    const parts = [];
+    if (step.level != null) parts.push(`Lv.${step.level}`);
+    if (step.item) parts.push(evoItemName(step.item));
+    return parts.join(" + ");
+  }
+
+  // 每只特殊形态的「怎么来的、怎么记录」；已知家族补一句游戏内规则。
+  function familyFormNote(formId) {
+    const id = Number(formId);
+    const info = species(id);
+    if (!info) return "";
+    const zh = language() !== "en";
+    const baseNum = speciesBaseDexNumber(id);
+    const baseName = species(baseNum)?.n || `#${baseNum}`;
+    const parts = [];
+    if (info.mega) {
+      const gem = (DATA.mega?.gems || []).find((item) => Number(item.mega) === id);
+      if (gem) parts.push(zh ? `超级进化：用「${gem.name}」从${baseName}超级进化而来` : `Mega Evolution: ${baseName} with ${gem.name}`);
+      else parts.push(zh ? `超级进化：${baseName}的超级进化形态` : `Mega Evolution of ${baseName}`);
+      parts.push(zh ? "独立图鉴记录；一队最多一只超级进化" : "Separate dex entry; at most one Mega per team");
+    } else if (info.u != null) {
+      parts.push(zh ? `独占形态：${baseName}的特殊形态，和同组基础形态占同一个队伍位` : `Single form of ${baseName}; shares one team slot with its base group`);
+      parts.push(zh ? "图鉴单独记录（抓到普通形态不会点亮它）" : "Tracked separately in the dex (catching the base form does not unlock it)");
+    } else {
+      parts.push(zh ? `${baseName}的特殊形态，图鉴单独记录（抓到普通形态不会点亮它）` : `Special form of ${baseName}; tracked separately in the dex (catching the base form does not unlock it)`);
+    }
+    const hints = {
+      201: { zh: "未知图腾的 28 种字母形态各自独立记录。", en: "Each of Unown's 28 letter forms is its own dex entry." },
+      351: { zh: "飘浮泡泡的样子随当前天气改变（太阳 / 雨水 / 雪云）。", en: "Castform's form follows the current weather." },
+      386: { zh: "代欧奇希斯在诞生之岛轮换形态，四种形态各自记录。", en: "Deoxys cycles forms on Birth Island; all four are recorded separately." },
+      412: { zh: "结草儿 / 结草贵妇的蓑衣形态由捕捉地点决定。", en: "Burmy / Wormadam cloak forms depend on where they were caught." },
+      421: { zh: "樱花儿的晴天 / 阴天形态由当前天气决定。", en: "Cherrim's form follows the current weather." },
+      422: { zh: "无壳海兔 / 海兔兽的东海 / 西海形态由地点决定。", en: "Shellos / Gastrodon sea forms depend on the area." },
+      479: { zh: "洛托姆的电器形态来自神奥的固定事件，各形态单独记录。", en: "Rotom's appliance forms come from fixed Sinnoh events and are recorded separately." },
+      493: { zh: "阿尔宙斯携带对应石板切换属性形态，每种属性单独记录。", en: "Arceus changes type form with its plates; each type is recorded separately." },
+      550: { zh: "野蛮鲈鱼的红条纹 / 蓝条纹各自记录。", en: "Basculin's red and blue stripes are recorded separately." },
+      555: { zh: "达摩狒狒的达摩模式在战斗中变换，单独记录。", en: "Darmanitan's Zen mode is a separate dex entry." },
+      585: { zh: "四季鹿 / 萌芽鹿的四季样子随当前季节改变。", en: "Deerling / Sawsbuck seasonal forms follow the current season." },
+      649: { zh: "盖诺赛克特的四种卡带形态来自实验室的独立形态入口。", en: "Genesect's four drive forms come from the lab's form entrance." },
+      666: { zh: "彩粉蝶的花纹由设备时区 / 野外来源决定，各花纹单独记录。", en: "Vivillon's pattern is set by the device timezone / wild sources; each pattern is recorded separately." },
+      669: { zh: "花蓓蓓 / 花叶蒂 / 花洁夫人的花色各自记录。", en: "Flabébé / Floette / Florges flower colors are recorded separately." },
+    };
+    const hint = hints[baseNum];
+    if (hint) parts.push(zh ? hint.zh : hint.en);
+    return parts.join(zh ? "；" : "; ") + (zh ? "。" : ".");
+  }
+
+  function familyDexReport(save, anchorId) {
+    const anchor = Number(anchorId);
+    if (!species(anchor)) return null;
+    const baseId = baseSpeciesIdOf(anchor);
+    const baseInfo = species(baseId);
+    if (!baseInfo) return null;
+    const members = evolutionFamily(baseId);
+    const roots = [...members]
+      .filter((id) => ![...members].some((other) => (DATA.evolutions?.[other] || []).some((step) => Number(step.to) === id)))
+      .sort((a, b) => a - b);
+    const order = [];
+    const seen = new Set();
+    const queue = roots.length ? roots : [baseId];
+    while (queue.length) {
+      const id = queue.shift();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      order.push(id);
+      for (const step of DATA.evolutions?.[id] || []) {
+        const to = Number(step.to);
+        if (members.has(to) && !seen.has(to)) queue.push(to);
+      }
+    }
+    for (const id of [...members].sort((a, b) => a - b)) if (!seen.has(id)) order.push(id);
+    const ownedById = new Map();
+    for (const mon of save?.mons || []) {
+      const id = Number(mon?.id);
+      ownedById.set(id, (ownedById.get(id) || 0) + 1);
+    }
+    const allForms = [];
+    const nodes = order.map((id) => {
+      const info = species(id);
+      const forms = specialFormIdsOf(id).map((formId) => {
+        const formInfo = species(formId);
+        const form = {
+          id: formId,
+          name: formInfo?.n || `#${formId}`,
+          number: String(speciesDisplayNumber(formId)),
+          kind: formInfo?.mega ? "mega" : (formInfo?.u != null ? "single" : "form"),
+          caught: isCaught(save, formId),
+          shiny: Number(save?.dex?.[formId]?.shiny || 0) > 0,
+          owned: Number(ownedById.get(formId) || 0),
+          note: familyFormNote(formId),
+        };
+        allForms.push(form);
+        return form;
+      });
+      return {
+        id,
+        number: String(id).padStart(3, "0"),
+        name: info?.n || `#${id}`,
+        types: Array.isArray(info?.t) ? info.t : [],
+        caught: isCaught(save, id),
+        shiny: Number(save?.dex?.[id]?.shiny || 0) > 0,
+        owned: Number(ownedById.get(id) || 0),
+        evolutions: (DATA.evolutions?.[id] || [])
+          .filter((step) => members.has(Number(step.to)))
+          .map((step) => ({
+            to: Number(step.to),
+            name: species(step.to)?.n || `#${step.to}`,
+            number: String(step.to).padStart(3, "0"),
+            condition: evolutionStepText(step),
+          })),
+        forms,
+      };
+    });
+    return {
+      anchor,
+      baseId,
+      baseName: baseInfo.n || `#${baseId}`,
+      anchorForm: anchor !== baseId ? allForms.find((form) => form.id === anchor) || null : null,
+      nodes,
+      base: { total: nodes.length, caught: nodes.filter((node) => node.caught).length },
+      forms: { total: allForms.length, caught: allForms.filter((form) => form.caught).length },
+      shinyCaught: nodes.filter((node) => node.shiny).length + allForms.filter((form) => form.shiny).length,
+    };
+  }
+
+  function familyKindLabel(kind) {
+    return t(kind === "mega" ? "familyKindMega" : kind === "single" ? "familyKindSingle" : "familyKindForm");
+  }
+
+  function familyOverviewHtml(summary, limit = 12) {
+    const missing = (summary.base.missing || []).slice(0, limit);
+    const list = missing.map((id) => `<button class="pca-chip" type="button" data-family-pick="${id}">#${escapeHtml(String(id).padStart(3, "0"))} ${escapeHtml(species(id)?.n || String(id))}</button>`).join("");
+    return `<div class="pca-note">${escapeHtml(t("familyOverviewBase").replace("{c}", String(summary.base.caught)).replace("{t}", String(summary.base.total)))} · ${escapeHtml(t("familyOverviewForms").replace("{c}", String(summary.forms.caught)).replace("{t}", String(summary.forms.total)))}</div>`
+      + (missing.length
+        ? `<div class="pca-note">${escapeHtml(t("familyMissing").replace("{n}", String(missing.length)))}</div><div class="pca-chip-row">${list}</div>`
+        : `<div class="pca-note">${escapeHtml(t("familyAllCaught"))}</div>`);
+  }
+
+  function familyDexHtml(report, selectedFormId = null) {
+    const selected = Number(selectedFormId) > 0
+      ? report.nodes.flatMap((node) => node.forms).find((form) => form.id === Number(selectedFormId)) || null
+      : null;
+    const activeForm = selected || report.anchorForm || null;
+    const head = `<div class="pca-fd-head"><b>${escapeHtml(report.baseName)}</b>`
+      + `<span class="pca-fd-stat">${escapeHtml(t("familyStatBase").replace("{c}", String(report.base.caught)).replace("{t}", String(report.base.total)))} · ${escapeHtml(t("familyStatForms").replace("{c}", String(report.forms.caught)).replace("{t}", String(report.forms.total)))}${report.shinyCaught ? ` · ${escapeHtml(t("familyStatShiny").replace("{n}", String(report.shinyCaught)))}` : ""}</span></div>`;
+    const rows = report.nodes.map((node) => {
+      const state = `<span class="pca-fd-state${node.caught ? " caught" : ""}">${escapeHtml(t(node.caught ? "sourceCaught" : "sourceMissing"))}${node.shiny ? ` · ${escapeHtml(t("familyShiny"))}` : ""}</span>`;
+      const types = node.types.length ? `<span class="pca-fd-types">${escapeHtml(ugTypeLabels(node.types))}</span>` : "";
+      const owned = node.owned ? `<span class="pca-fd-own">${escapeHtml(t("familyOwned").replace("{n}", String(node.owned)))}</span>` : "";
+      const line = `<div class="pca-fd-line"><span class="pca-fd-no">#${escapeHtml(node.number)}</span><span class="pca-fd-name">${escapeHtml(node.name)}</span>${state}${types}${owned}</div>`;
+      const evo = node.evolutions.length
+        ? `<div class="pca-fd-evos">${escapeHtml(t("familyEvolvesTo"))}：${node.evolutions.map((step) => `#${escapeHtml(step.number)} ${escapeHtml(step.name)}${step.condition ? `（${escapeHtml(step.condition)}）` : ""}`).join("、")}</div>`
+        : "";
+      const chips = node.forms.length
+        ? `<div class="pca-fd-forms">${node.forms.map((form) => `<button type="button" class="pca-fd-form${form.caught ? " caught" : ""}${activeForm?.id === form.id ? " on" : ""}" data-family-form="${form.id}" title="${escapeHtml(form.note)}">${escapeHtml(form.name)} <i>${escapeHtml(familyKindLabel(form.kind))}</i></button>`).join("")}</div>`
+        : "";
+      return `<div class="pca-fd-node">${line}${evo}${chips}</div>`;
+    }).join("");
+    const note = activeForm
+      ? `<div class="pca-fd-note"><b>${escapeHtml(activeForm.name)}</b> · ${escapeHtml(familyKindLabel(activeForm.kind))}：${escapeHtml(activeForm.note)}</div>`
+      : `<div class="pca-fd-note">${escapeHtml(t("familyBaseNote"))}</div>`;
+    return head + rows + note;
+  }
+
+  function renderFamilyPanel() {
+    const out = document.querySelector("#pca-family-out");
+    if (!out) return;
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const query = String(runtime.familyQuery ?? "").trim();
+    const chips = query ? familyMatchQuery(query) : [];
+    let html = "";
+    if (query && !chips.length) html += `<div class="pca-note">${escapeHtml(t("familyNoMatch"))}</div>`;
+    if (chips.length) {
+      html += `<div class="pca-chip-row"><span class="pca-chip-lab">${escapeHtml(t("familyPick"))}</span>${chips.map((hit) => `<button class="pca-chip${hit.id === runtime.familyAnchor ? " on" : ""}" type="button" data-family-pick="${hit.id}">#${escapeHtml(String(speciesDisplayNumber(hit.id)))} ${escapeHtml(hit.name)}</button>`).join("")}</div>`;
+    }
+    const report = runtime.familyAnchor != null && save ? familyDexReport(save, runtime.familyAnchor) : null;
+    if (report) html += familyDexHtml(report, runtime.familyForm);
+    else if (save && !query) html += familyOverviewHtml(familyDexSummary(save));
+    else if (!query) html += `<div class="pca-note">${escapeHtml(t("familyHint"))}</div>`;
+    if (out.innerHTML !== html) out.innerHTML = html;
+  }
+
   function renderSourcePanel() {
     const out = document.querySelector("#pca-source-out");
     if (out) {
@@ -13633,6 +13914,7 @@
       if (out.innerHTML !== html) out.innerHTML = html;
     }
     renderChapterCatch();
+    renderFamilyPanel();
   }
 
   function renderChapterCatch() {
@@ -13701,6 +13983,25 @@
       .pca-src-row{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;padding:3px 6px;border:1px solid #eef1f6;border-radius:6px;background:#fbfcfe}
       .pca-src-where{font-size:12px;color:#2b3242}
       .pca-src-meta{margin-left:auto;font-size:11px;color:#6b7488}
+      /* 家族图鉴 · 特殊形态：进化链节点 + 形态小标签 + 形态说明 */
+      .pca-fd{display:grid;gap:5px;margin-top:4px}
+      .pca-fd-head{display:flex;align-items:baseline;gap:8px;font-size:12px;color:#2b3242}
+      .pca-fd-stat{margin-left:auto;font-size:11px;color:#6b7488}
+      .pca-fd-node{display:grid;gap:3px;padding:5px 7px;border:1px solid #eef1f6;border-radius:8px;background:#fbfcfe}
+      .pca-fd-line{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:12px}
+      .pca-fd-no{color:#8a93a6;font-size:11px}
+      .pca-fd-name{font-weight:600;color:#2b3242}
+      .pca-fd-state{font-size:11px;padding:0 5px;border-radius:5px;border:1px solid #f0c08a;background:#fff8ee;color:#b4630a}
+      .pca-fd-state.caught{border-color:#cfe6d8;background:#eef6f0;color:#2f8f57}
+      .pca-fd-types{font-size:11px;color:#7a8399}
+      .pca-fd-own{margin-left:auto;font-size:11px;color:#6b7488}
+      .pca-fd-evos{font-size:11px;color:#6b7488}
+      .pca-fd-forms{display:flex;flex-wrap:wrap;gap:4px}
+      .pca-fd-form{font-size:11px;padding:1px 6px;border:1px solid #e3e8f0;border-radius:5px;background:#ffffff;color:#59617a;cursor:pointer}
+      .pca-fd-form i{font-style:normal;color:#98a0b3;font-size:10px;margin-left:2px}
+      .pca-fd-form.caught{border-color:#cfe6d8;background:#eef6f0;color:#2f8f57}
+      .pca-fd-form.on{border-color:#3b6fe0;background:#eef3ff;color:#1f2430}
+      .pca-fd-note{padding:5px 7px;border:1px dashed #d7deea;border-radius:8px;background:#fbfcfe;font-size:11px;color:#59617a;line-height:1.5}
       .pca-tabpanel{display:none;padding:10px 12px;min-height:0}
       #pca-panel{color-scheme:light}
       #pca-panel input[type=checkbox],#pca-panel input[type=radio]{accent-color:#3b6fe0;width:14px;height:14px;margin:0;vertical-align:-2px}
@@ -13928,6 +14229,11 @@
             <div id="pca-source-out" class="pca-src"><div class="pca-note">${t("sourceHint")}</div></div>
             <div class="pca-note">${t("sourceNote")}</div>
           </div>
+          <div class="pca-card"><h4>${t("familyTitle")}</h4>
+            <div class="pca-row"><input id="pca-family-search" class="pca-select pca-grow" type="search" autocomplete="off" placeholder="${t("familyPlaceholder")}" value="${escapeHtml(runtime.familyQuery || "")}"><button class="pca-btn" data-act="family-clear">${t("familyClear")}</button></div>
+            <div id="pca-family-out" class="pca-fd"><div class="pca-note">${t("familyHint")}</div></div>
+            <div class="pca-note">${t("familyNote")}</div>
+          </div>
           <div class="pca-card"><h4>${t("huntTitle")}</h4>
             <div id="pca-hunt-queue" class="pca-targets"><div class="pca-note">${t("huntEmpty")}</div></div>
             <div class="pca-row pca-controls"><button class="pca-btn primary" type="button" data-act="hunt-start">${t("huntStart")}</button><button class="pca-btn" type="button" data-act="hunt-clear">${t("huntClear")}</button></div>
@@ -14104,6 +14410,20 @@
         renderSourcePanel();
         return;
       }
+      const familyPick = event.target.closest("[data-family-pick]");
+      if (familyPick) {
+        const picked = Number(familyPick.dataset.familyPick) || null;
+        runtime.familyAnchor = picked;
+        runtime.familyForm = picked != null && speciesBaseDexNumber(picked) !== picked ? picked : null;
+        renderFamilyPanel();
+        return;
+      }
+      const familyForm = event.target.closest("[data-family-form]");
+      if (familyForm) {
+        runtime.familyForm = Number(familyForm.dataset.familyForm) || null;
+        renderFamilyPanel();
+        return;
+      }
       const tab = event.target.closest("[data-tab]")?.dataset.tab;
       if (tab) {
         selectPanelTab(panel, tab);
@@ -14165,6 +14485,14 @@
         runtime.sourceId = null;
         renderSourcePanel();
         const box = panel.querySelector("#pca-source-search");
+        if (box) box.focus();
+      }
+      else if (action === "family-clear") {
+        runtime.familyQuery = "";
+        runtime.familyAnchor = null;
+        runtime.familyForm = null;
+        renderFamilyPanel();
+        const box = panel.querySelector("#pca-family-search");
         if (box) box.focus();
       }
       else if (action === "task-queue-add") {
@@ -14259,6 +14587,13 @@
         runtime.sourceQuery = event.target.value;
         runtime.sourceId = null; // 重新输入就收起旧结果，只留候选
         renderSourcePanel();
+        return;
+      }
+      if (event.target.id === "pca-family-search") {
+        runtime.familyQuery = event.target.value;
+        runtime.familyAnchor = null;
+        runtime.familyForm = null;
+        renderFamilyPanel();
         return;
       }
       if (event.target.id === "pca-item-farm") {
