@@ -62,8 +62,11 @@ const FUNCTIONS = [
 //   confirm         当前开着的确认框（`a.UI.confirm` 的 Lancer 主按钮）
 //   teamOpen        是否弹了配队面板（`#evt-pick.open`）
 //   toast           最近一条提示
+//   autoAllies      新布局（9c5cbb99cb 起，RAID 配置 `LENT:4`）：卡片上不再画盟友槽，
+//                   盟友由游戏自己补（好友借出的 `[data-raid-lend]` + 训练家），点开始不看槽位
 function raidWorld(options = {}) {
   const game = {
+    autoAllies: Boolean(options.autoAllies),
     free: options.free || [true, true],
     save: {
       adv: {},
@@ -111,7 +114,7 @@ function raidWorld(options = {}) {
     }
     if (game.teamPanelOnce) { game.teamPanelOnce = false; game.teamOpen = true; game.seq.push("team-panel"); return; }
     if (!teamReady()) { game.teamOpen = true; game.seq.push("team-panel"); return; }
-    const hole = [0, 1].find((slot) => !allyValid(slot));
+    const hole = game.autoAllies ? null : [0, 1].find((slot) => !allyValid(slot));
     if (hole != null) { openAllyDialog(hole); return; }
     game.save.adv.event = { raid: true, reg: "kanto" };
     game.seq.push("entered");
@@ -148,7 +151,7 @@ function raidWorld(options = {}) {
     root: {
       querySelector: (selector) => {
         const match = /^\[data-raid-slot="kanto\|(\d)"\]$/.exec(selector);
-        if (match) return slotNode(Number(match[1]));
+        if (match) return game.autoAllies ? null : slotNode(Number(match[1]));
         throw new Error(`unexpected root.querySelector(${selector})`);
       },
       querySelectorAll: (selector) => {
@@ -289,4 +292,37 @@ test("点了开始只弹一条提示（被游戏拦下）：报错要带出游�
     /点了开始没反应（游戏提示：Choisis 2 alliés）/,
     "把游戏的 toast 抄进错误，下次一眼能看出拦在哪",
   );
+});
+
+// ── 2026-12-24 真机：游戏 9c5cbb99cb 起（RAID 配置 `LENT:4`，卡片上改成 `[data-raid-lend]`）──
+// 每日异色团体战不再画盟友槽（`[data-raid-slot]` 只剩 fete 活动用），盟友由游戏自己补：
+// 好友借出的宝可梦 + 训练家补空位。助手还按老流程等槽位 → 每条都是「等待团体战盟友槽1超时」，
+// 5 分钟后重来一遍，一整天打不了（20:38:57 / 20:44:08 / 20:49:20 / 20:54:33 连成串）。
+test("新布局没有盟友槽（9c5cbb99cb 起）：盟友不用选，直接点开始进战斗", async () => {
+  const world = raidWorld({ autoAllies: true });
+  const flow = loadRaidFlow(world);
+  assert.equal(await flow.selectFirstDailyRaidAllies(world.root, "kanto"), true);
+  assert.deepEqual(flow.clicks, [], "没有槽位就不许点任何东西（也别点开别人的框）");
+  assert.equal(world.game.dialog, null);
+
+  await flow.launchDailyRaid(world.root, "kanto");
+  assert.equal(world.game.save.adv.event.raid, true, "优化完队伍直接点开始就要进战斗");
+  assert.equal(flow.clicks.some((label) => label.includes("盟友")), false, "新布局下不许再点盟友槽/盟友选择");
+  assert.equal(flow.diagnostics.length, 0, "不能因为等不到槽位就诊断暂停/放弃");
+});
+
+test("新布局 + 开始前的确认框（已有异色 / 还能重抽）：确认框照样点掉，随后进战斗", async () => {
+  const world = raidWorld({ autoAllies: true, confirmEvery: true });
+  const flow = loadRaidFlow(world);
+  await flow.launchDailyRaid(world.root, "kanto");
+  assert.equal(world.game.save.adv.event.raid, true);
+  assert.equal(world.game.seq.filter((item) => item === "confirm-ok").length, 1, "确认框必须被点掉");
+  assert.equal(world.game.seq.includes("entered"), true);
+  assert.equal(flow.clicks.some((label) => label.includes("盟友")), false);
+});
+
+test("源码契约：先看有没有盟友槽，没有就直接放行（别再等 7 秒超时）", () => {
+  const source = extractFunction("selectFirstDailyRaidAllies");
+  assert.ok(source.includes("if (!allySlotButton(root, region, 0)) return true;"), "无槽位 = 新布局，直接跳过选盟友");
+  assert.ok(source.indexOf("if (!allySlotButton(root, region, 0)) return true;") < source.indexOf("for (let slot = 0; slot < 2"), "判定必须在取槽循环之前");
 });

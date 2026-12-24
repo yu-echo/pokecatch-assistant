@@ -1,5 +1,14 @@
 # Changelog
 
+## 261224.6 — 2026-12-24
+
+### 每日团体战：没有盟友槽的新布局直接开打（不再等「盟友槽1」超时）
+
+- 真机 2026-12-24 20:33–20:54：日志每 5 分钟一条「每日团体战没开起来（等待团体战盟友槽1超时）」，团体战一天没打上。对照线上包 `app.d2ae51c7ab.js`（`RAID: {MINE:2, ALLIES:2, LENT:4, LEGENDS:1}`，`9c5cbb99cb` 起就有）：每日异色团体战的队伍区改成 `lentGroups`（好友借出的 `[data-raid-lend]` + 训练家补空位），`buildRun` 直接取它；`[data-raid-slot]` 只剩 fete 活动在用。助手还在 `#raid-root` 等 `[data-raid-slot="地区|0"]` → 7 秒超时。
+- `selectFirstDailyRaidAllies`：`allySlotButton(root, region, 0)` 不存在 = 新布局（盟友由游戏自己补），直接 `return true`、不点任何槽；旧包（`34dfb8a4eb` 及以前）照旧按界面空闲槽（`rc-grp free`）依次补盟友。
+- `prioritizeDailyRaidNote` 双语改成「盟友由游戏自己补齐（好友借出的宝可梦，空位由训练家补上）」。
+- 测试 `tests/daily-raid-launch.test.mjs` 加 3 条（新布局不点盟友直接进战斗 / 新布局 + 确认框 / 源码契约），沙盒 `raidWorld` 加 `autoAllies`。
+
 ## 261224.5 — 2026-12-24
 
 ### 第三批 · 模拟测算：最值得练 / 培养方向 / 分段模板 / 迷你条拖动记忆

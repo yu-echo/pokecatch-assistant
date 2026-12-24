@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261224.5
+// @version      261224.6
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261224.5";
+  const VERSION = "261224.6";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -269,7 +269,7 @@
       pensionAlreadyBest: "现有配置已是最优，换谁都一样。",
       pensionLegendLocked: "传说 / 幻兽不产蛋", pensionParentShiny: "✨ 闪光亲本", pensionMon: "宝可梦", pensionState: "状态",
       prioritizeDailyRaid: "每天优先完成团体战",
-      prioritizeDailyRaidNote: "启动任一自动任务后，每天先完成可用的异色团体战；己方2人队使用游戏原生“优化”，两个盟友槽依次选择列表第一项，不会改动第五队。",
+      prioritizeDailyRaidNote: "启动任一自动任务后，每天先完成可用的异色团体战；己方队伍用游戏原生“优化”，盟友由游戏自己补齐（好友借出的宝可梦，空位由训练家补上），不会改动第五队。",
       autoReloadTitle: "更新与回场",
       autoReloadUpdate: "游戏更新后自动刷新并继续",
       watchdog: "挂机守护（崩溃页 / 失联超过一小时就重载）",
@@ -617,7 +617,7 @@
       pensionAlreadyBest: "The current setup is already optimal; swapping changes nothing.",
       pensionLegendLocked: "Legendary / mythical cannot lay", pensionParentShiny: "✨ Shiny parent", pensionMon: "Pokémon", pensionState: "State",
       prioritizeDailyRaid: "Prioritize the daily raid",
-      prioritizeDailyRaidNote: "Before any automatic task, optimize the raid's two-Pokemon team with the game's own control, choose the first available option for each ally slot, and complete the daily Shiny raid. Team 5 is never changed.",
+      prioritizeDailyRaidNote: "Before any automatic task, complete the daily Shiny raid first: optimize your own side with the game's own control, while the game fills the allies itself (friend-lent Pokemon, trainers for empty spots). Team 5 is never changed.",
       autoReloadTitle: "Updates & relaunch",
       autoReloadUpdate: "Reload and resume when the game ships a new build",
       watchdog: "Idle watchdog (reload on a crash page or after an hour of silence)",
@@ -3626,6 +3626,12 @@
 
   async function selectFirstDailyRaidAllies(root, region) {
     await drainAllyDialogs();
+    // 2026-12-24 真机：游戏 9c5cbb99cb 起给每日异色团体战加了「借来的宝可梦」（RAID 配置
+    // `LENT:4`）—— 卡片上画的是好友借出的（`[data-raid-lend]`，空位由训练家补齐），开打时
+    // `buildRun` 直接取 `lentGroups`，**不再画盟友槽 `[data-raid-slot]`**（槽只剩 fete 活动用）。
+    // 还在这儿等槽位只会一路超时：「每日团体战没开起来（等待团体战盟友槽1超时）」每 5 分钟
+    // 一条、一整天轮空。没有槽位 = 盟友由游戏自己补，不用选，直接去点「开始」。
+    if (!allySlotButton(root, region, 0)) return true;
     for (let slot = 0; slot < 2; slot += 1) {
       const slotLabel = language() === "en" ? `raid ally slot ${slot + 1}` : `团体战盟友槽${slot + 1}`;
       const slotButton = await waitFor(() => allySlotButton(root, region, slot), { label: slotLabel });
