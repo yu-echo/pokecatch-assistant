@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261224.2
+// @version      261224.3
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261224.2";
+  const VERSION = "261224.3";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -472,6 +472,24 @@
       sourceMore: "还有 {n} 处", sourceRate: "约 {n} 场一遇 · 一轮（{w} 个野生点）约 {r} 轮",
       sourceWeatherOnly: "仅此天气", sourceMet: "条件已满足", sourceUnmet: "条件未满足：{why}",
       sourceNote: "只读：按已解锁章节和你现在的游戏时钟估算（概率 = 该种权重 ÷ 该路线当次全部权重之和），不点游戏任何东西。",
+      taskQueueTitle: "任务队列", taskQueueAdd: "添加", taskQueueEmpty: "队列是空的：选一个任务和预算分钟（0 = 不限时）加进来。",
+      taskQueueNote: "按顺序跑下面的任务：一项自己收工或预算到点就接下一项；点「停止」只暂停当前这一项，再点「启动队列」从这一项接着跑。点任务卡上的「停止」等于暂停队列，按「启动队列」继续。",
+      taskQueueStart: "启动队列", taskQueuePause: "暂停队列", taskQueueResume: "继续队列", taskQueueSkip: "跳过当前", taskQueueClear: "清空队列",
+      taskQueueRunAt: "正在跑 {i}/{n}", taskQueuePausedAt: "已暂停在 {i}/{n}", taskQueueIdle: "未启动", taskQueueDone: "全部跑完", taskQueueBudgetUnit: "分钟",
+      taskQueueItem: "{type} · 预算 {m} 分钟", taskQueueItemFree: "{type} · 不限时", taskQueueSkipOne: "跳过", taskQueueRemove: "移除",
+      huntTitle: "追捕队列", huntAdd: "加入追捕", huntRemove: "移出追捕", huntStart: "开始追捕", huntClear: "清空",
+      huntEmpty: "追捕队列是空的：在「获取途径」里点「加入追捕」，或者按图鉴收集的顺序自动抓。",
+      huntNote: "按顺序把队列里的宝可梦排到最前面（优先于手动目标）：收集时会一直走到能抓它的路线反复打，抓到一只就轮到下一只；队列全抓到自动收工。",
+      huntCaught: "已抓到", huntWaiting: "暂时遇不到", huntReady: "可追捕", huntQueued: "队列 {i}", huntEmptyStart: "追捕队列是空的，先加一只",
+      huntStarted: "追捕队列已启动（{n} 只待抓）", huntAdded: "已加入追捕队列：{name}", huntRemoved: "已从追捕队列移出：{name}", huntDoneAll: "追捕队列已清空",
+      itemFarmTitle: "指定道具刷取", itemFarmNone: "不指定（只看缺的前置道具）", itemFarmNote: "选一个道具设为优先刷取：在「神兽收集 / 协同收集」运行时，助手会按最短路程去刷它的掉落节点，拿到即停。下表按路程估的每小时轮次排序（每场按约 15 秒估）。",
+      itemFarmRate: "{step} 步 · 约 {sec} 秒/轮 · 约 {hour} 轮/小时", itemFarmLocked: "章节未解锁", itemFarmBadge: "缺徽章：{badge}", itemFarmOwns: "缺前置神兽",
+      itemFarmHeld: "已持有", itemFarmElite: "精英战 · {zone}", itemFarmMet: "条件已满足", itemFarmUnmet: "条件未满足：{why}", itemFarmChosen: "已设为优先刷取（神兽收集 / 协同收集 时生效）",
+      itemFarmAutoPicked: "已经设为优先刷取：{name}（在神兽收集 / 协同收集里自动刷，拿到即停）",
+      roamersTitle: "游走传说", roamersNote: "8 只游走传说按上面的优先级追踪：显示当前地图位置、剩余时间与需要的天气；「开始追踪」走神兽收集模式（包里带着大师球时不启动，避免自动把大师球扔出去；手动切章会立刻停）。",
+      roamAuto: "开始追踪（神兽收集）", roamMasterBall: "包里还有大师球（{n} 颗）：先把大师球用完或存起来，再启动游走传说自动追踪",
+      roamStopChapter: "检测到手动切换章节，游走传说追踪已停", roamWeatherNeed: "刷 {weather} 天气", roamAt: "{chapter}{zone} · 还剩 {min} 分",
+      roamStatusLocked: "先通关 {region} 联盟", roamStatusOut: "不在所选地区范围", roamStatusWaiting: "等待出现",
     },
     en: {
       assistant: "PokéCatch Assistant", auto: "Follow game", expand: "Open assistant", collapse: "Close", progress: "Progress",
@@ -762,6 +780,24 @@
       sourceMore: "{n} more", sourceRate: "about 1 in {n} battles · ~{r} runs ({w} wild spots per run)",
       sourceWeatherOnly: "only in this weather", sourceMet: "requirement met", sourceUnmet: "not met: {why}",
       sourceNote: "Read-only: estimated from unlocked chapters and the current game clock (odds = this species' weight ÷ every weight on that route right now). Nothing in the game gets clicked.",
+      taskQueueTitle: "Task queue", taskQueueAdd: "Add", taskQueueEmpty: "The queue is empty: pick a task and a budget in minutes (0 = no limit) and add it.",
+      taskQueueNote: "Runs the listed tasks in order: when one finishes by itself or its budget is used up, the next starts. Pressing Stop only pauses the current task; Start queue resumes it from that task. Stop on a task card pauses the queue; Start queue continues.",
+      taskQueueStart: "Start queue", taskQueuePause: "Pause queue", taskQueueResume: "Resume queue", taskQueueSkip: "Skip current", taskQueueClear: "Clear queue",
+      taskQueueRunAt: "Running {i}/{n}", taskQueuePausedAt: "Paused at {i}/{n}", taskQueueIdle: "Not started", taskQueueDone: "All done", taskQueueBudgetUnit: "min",
+      taskQueueItem: "{type} · {m} min budget", taskQueueItemFree: "{type} · no limit", taskQueueSkipOne: "Skip", taskQueueRemove: "Remove",
+      huntTitle: "Hunt queue", huntAdd: "Add to hunt", huntRemove: "Remove from hunt", huntStart: "Start hunt", huntClear: "Clear",
+      huntEmpty: "The hunt queue is empty: use Add to hunt under Where to find, or let Dex collection pick targets as usual.",
+      huntNote: "Puts the listed Pokémon first, ahead of manual targets: collection keeps walking the route where it appears until it is caught, then moves to the next one, and stops once all are caught.",
+      huntCaught: "Caught", huntWaiting: "Not available now", huntReady: "Huntable", huntQueued: "Queue {i}", huntEmptyStart: "Hunt queue is empty; add one first",
+      huntStarted: "Hunt queue started ({n} left)", huntAdded: "Added to hunt queue: {name}", huntRemoved: "Removed from hunt queue: {name}", huntDoneAll: "Hunt queue cleared",
+      itemFarmTitle: "Farm a specific item", itemFarmNone: "Not chosen (only missing prerequisites)", itemFarmNote: "Choose an item to prioritise: while Legendary hunt / Combined runs, the assistant walks the shortest route to its drop nodes and stops once you hold it. Rows are sorted by estimated runs per hour (about 15 s per battle).",
+      itemFarmRate: "{step} steps · ~{sec} s per run · ~{hour} runs/h", itemFarmLocked: "Chapter locked", itemFarmBadge: "Badge needed: {badge}", itemFarmOwns: "Prerequisite legendary missing",
+      itemFarmHeld: "Already held", itemFarmElite: "Elite battle · {zone}", itemFarmMet: "Requirement met", itemFarmUnmet: "Not met: {why}", itemFarmChosen: "Set as priority farm (active during Legendary hunt / Combined)",
+      itemFarmAutoPicked: "Priority farm set: {name} (farmed during Legendary hunt / Combined, stops when obtained)",
+      roamersTitle: "Roaming legendaries", roamersNote: "The 8 roamers follow the priority list above: current map position, time left and required weather. Start tracking uses Legendary hunt mode (it refuses while you hold a Master Ball, so it cannot throw it automatically; a manual chapter switch stops it at once).",
+      roamAuto: "Start tracking (Legendary hunt)", roamMasterBall: "You still hold a Master Ball ({n}): use it or stash it before starting auto roaming tracking",
+      roamStopChapter: "Manual chapter switch detected; roaming tracking stopped", roamWeatherNeed: "needs {weather}", roamAt: "{chapter}{zone} · {min} min left",
+      roamStatusLocked: "Beat the {region} League first", roamStatusOut: "Outside the selected regions", roamStatusWaiting: "Waiting to appear",
     },
   };
 
@@ -860,6 +896,13 @@
     guideRoute: "auto",
     duplicateKeepRegions: [...REGION_ORDER],
     manualTargets: [],
+    // 追捕队列：按顺序排在最前面的目标（树上抓到一只就轮到下一只）。
+    huntQueue: [],
+    // 任务队列：{ id, type, minutes } 顺序执行；taskQueueRun = 第几项 / 当前项 id / 已用毫秒。
+    taskQueue: [],
+    taskQueueRun: { active: false, paused: false, index: 0, currentId: "", spentMs: 0, startedAt: 0 },
+    // 指定道具刷取（roadItemSources 的 key；空 = 不指定）。
+    itemFarmKey: "",
     roamingPriority: [...ROAMING_LEGENDARIES],
     berries: Object.fromEntries(Object.keys(BERRIES).map((key) => [key, { enabled: false, reserve: 0 }])),
   };
@@ -954,6 +997,12 @@
     collectionQueue: [],
     collectionQueueSignature: "",
     waitingPlan: null,
+    // 游走传说：只读搜索词 / 选中编号（与「获取途径」同款，不落盘）。
+    sourceQuery: "",
+    sourceId: null,
+    // 追捕队列 / 游走传说 自动追踪：上一次记过的收工原因，避免同一句反复写日志。
+    huntLastDone: "",
+    roamGuard: null,
     dailyRaidDate: null,
     dailyRaidCompletedDate: null,
     dailyRaidActiveRegion: null,
@@ -5832,7 +5881,18 @@
           && !save.adv.gifts?.[key]) needed.add(key);
       }
     }
+    // 261224.3：用户指定的道具也算「要刷的前置」—— 走同一条 orbFarm 流程（最短章节、拿到即停）。
+    const chosen = itemFarmKey(save);
+    if (chosen) needed.add(chosen);
     return [...needed].map((key) => ({ key }));
+  }
+
+  // 指定道具刷取：只认 ROAD_ITEM_NAMES 里的道路掉落（精英战道具 orbFarm 刷不了，只在面板里标出）。
+  function itemFarmKey(save) {
+    const key = String(settings.itemFarmKey || "");
+    if (!key || !ROAD_ITEM_NAMES[key] || !ROAD_ITEM_SOURCES.some((source) => source.key === key)) return "";
+    if (specialItemHeld(save, key) || save?.adv?.gifts?.[key]) return "";
+    return key;
   }
 
   function inOrbChapter(save, index) {
@@ -6551,9 +6611,11 @@
   }
 
   function planPriority(save, plan) {
+    const huntIndex = (settings.huntQueue || []).indexOf(plan.speciesId);
     const manualIndex = settings.manualTargets.indexOf(plan.speciesId);
     const regionRank = collectionRegionRank(save, plan);
     const efficiency = collectionPlanEfficiency(save, plan);
+    if (huntIndex >= 0) return [-1, huntIndex, regionRank, -efficiency];
     if (manualIndex >= 0) return [0, manualIndex, regionRank, -efficiency];
     if (plan.weatherLimited) return [1, regionRank, weatherFlexibility(save, plan), plan.weight || 0, -efficiency];
     return [2, regionRank, 0, -efficiency];
@@ -6605,7 +6667,7 @@
       .map((region) => `${region}:${collectionTeamLevelForRegion(save, region).toFixed(2)}`)
       .join(",");
     return [Math.floor(now / DATA.weather.slotMs), daytimePhaseAt(now), currentSeason(), caught, settings.regionScope,
-      settings.customRegions.join(","), settings.manualTargets.join(","), roamWeather, unlocks, teamLevels,
+      settings.customRegions.join(","), settings.manualTargets.join(","), (settings.huntQueue || []).join(","), roamWeather, unlocks, teamLevels,
       specialSkipSignature(save), nativeCounters.join(":")].join(";");
   }
 
@@ -8005,7 +8067,16 @@
         return;
       }
       if (!runtime.paused && !runtime.error && berryMomentReady(save)) await manageBerries(save);
+      // 任务队列的单项预算到点：收掉当前任务，指针挪到下一项（下一拍 idle 分支会启动它）。
+      if (!runtime.paused && !runtime.error && taskQueueBudgetTick()) {
+        renderStatus();
+        return;
+      }
       if (runtime.mode === "idle" || runtime.paused) {
+        if (runtime.mode === "idle" && !runtime.paused && !runtime.error && taskQueueTick()) {
+          renderStatus();
+          return;
+        }
         renderStatus();
         return;
       }
@@ -8088,6 +8159,14 @@
       else if (runtime.mode === "roaming") await collectTick(current, { trackRoamers: true, collectMissing: false });
       else if (runtime.mode === "combined") await collectTick(current, { trackRoamers: true, collectMissing: true });
       else if (runtime.mode === "mega") await megaCollectTick(current);
+      else if (runtime.mode === "hunt") {
+        // 追捕队列：按队列顺序当优先目标（planPriority 把队列排最前），全抓到就自动收工。
+        if (!huntPendingIds(current).length) {
+          if (runtime.huntLastDone !== "cleared") { runtime.huntLastDone = "cleared"; stopMode(t("huntDoneAll")); }
+        } else {
+          await collectTick(current, { trackRoamers: false, collectMissing: true });
+        }
+      }
       renderStatus();
     } catch (error) {
       diagnostic("主循环", error);
@@ -8109,8 +8188,22 @@
     if (!compatibility.verified) {
       log(`游戏版本${compatibility.build}尚未验证；关键页面结构正常，继续运行并保留结构安全检查`);
     }
+    if (mode === "hunt") {
+      let pending = null;
+      try { pending = huntPendingIds(readSave()).length; } catch { pending = null; }
+      if (pending === 0) {
+        log(t("huntEmptyStart"), "error");
+        renderStatus();
+        return;
+      }
+    }
     runtime.mode = mode;
     runtime.specialFight = null;
+    runtime.huntLastDone = "";
+    runtime.roamGuard = null;
+    if (mode === "roaming") {
+      try { runtime.roamGuard = { chapter: Number(readSave().adv?.chapter) }; } catch { runtime.roamGuard = { chapter: null }; }
+    }
     runtime.independentBlocks.clear();
     runtime.pushRegion = mode === "push" ? currentRegion(readSave()) : null;
     runtime.paused = false;
@@ -8136,6 +8229,7 @@
       roaming: "神兽收集",
       combined: "普通图鉴与神兽协同收集",
       mega: "收集超级石",
+      hunt: "追捕队列",
     };
     log(`${labels[mode] || mode}已启动`);
     tick();
@@ -8153,9 +8247,10 @@
     // 跟「收集跑完了」在日志里分不出来（真机 2026-12-05 08:48 用户就是这么问的）。
     // reason：助手自己收工时写原因（「本地区已通关」），留空才是人点的「停止」。
     const stopped = {
-      push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集", mega: "超级石收集",
+      push: "推图", collect: "普通图鉴收集", roaming: "神兽收集", combined: "协同收集", mega: "超级石收集", hunt: "追捕队列",
     }[runtime.mode] || "";
     runtime.mode = "idle";
+    runtime.roamGuard = null;
     runtime.specialFight = null;
     runtime.manualFixedTeam = null;
     runtime.paused = false;
@@ -8175,6 +8270,8 @@
     runtime.megaWaitNote = "";
     runtime.megaSpotSig = "";
     localStorage.setItem(SESSION_KEY, JSON.stringify({ mode: "idle", running: false, at: Date.now() }));
+    // 任务队列：人点的「停止」只暂停队列，自动收工才让指针往前走（见 taskQueueHandleStop）。
+    taskQueueHandleStop(reason);
     // 「点了「停止」」只该用在人来点的时候。助手自己收工（比如本地区通关）要把原因写在括号里，
     // 否则日志看起来就像有人偷偷按了按钮 —— 用户 2026-12-07 就是被这句问住的。
     log(stopped ? `${stopped}已停止（${reason || "点了「停止」"}）` : "自动任务已停止");
@@ -12160,6 +12257,408 @@
   //   ③ 每周二 · 传说超级团体战（卡洛斯联盟通关后开放）—— **已接入自动化**（megaRaidAutoTick）
   // 塔的状态全部从存档 + 记账推出来（towerSnapshot），这里**不点任何东西**：
   // 点不点由 manageDailyAuto 里的 towerAutoTick / megaRaidAutoTick 决定。
+  // ───────────────────────── 261224.3：任务队列 / 追捕队列 / 指定道具刷取 / 游走传说 ─────────────────────────
+  const TASK_QUEUE_TYPES = ["push", "collect", "roaming", "combined", "mega", "hunt"];
+  const ELITE_ITEM_NAMES = { "prison-bottle": ["惩戒之瓶", "Prison Bottle"] };
+  // 路程耗时估算：每场按 15 秒算（只用于「每小时轮次」的横向比较，不是实测）。
+  const ITEM_FARM_BATTLE_SEC = 15;
+
+  function taskQueueLabel(type) {
+    const labels = {
+      push: ["推图", "Story"], collect: ["普通图鉴收集", "Dex collection"], roaming: ["神兽收集", "Legendary hunt"],
+      combined: ["协同收集", "Combined"], mega: ["收集超级石", "Mega stones"], hunt: ["追捕队列", "Hunt queue"],
+    };
+    return labels[type]?.[language() === "en" ? 1 : 0] || type;
+  }
+
+  function taskQueueRun() {
+    const raw = settings.taskQueueRun && typeof settings.taskQueueRun === "object" ? settings.taskQueueRun : {};
+    settings.taskQueueRun = {
+      active: Boolean(raw.active), paused: Boolean(raw.paused),
+      index: Math.max(0, Math.trunc(Number(raw.index) || 0)), currentId: String(raw.currentId || ""),
+      spentMs: Math.max(0, Number(raw.spentMs) || 0), startedAt: Math.max(0, Number(raw.startedAt) || 0),
+    };
+    return settings.taskQueueRun;
+  }
+
+  function taskQueueUsedMs(run, now = Date.now()) {
+    return Math.max(0, Number(run.spentMs) || 0) + (run.startedAt ? Math.max(0, now - Number(run.startedAt)) : 0);
+  }
+
+  function taskQueueAdd(type, minutes) {
+    if (!TASK_QUEUE_TYPES.includes(type)) return null;
+    const queue = Array.isArray(settings.taskQueue) ? settings.taskQueue : (settings.taskQueue = []);
+    const task = {
+      id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      type,
+      minutes: Math.max(0, Math.min(1440, Math.trunc(Number(minutes) || 0))),
+    };
+    queue.push(task);
+    saveSettings();
+    return task;
+  }
+
+  function taskQueueRemove(index) {
+    const queue = Array.isArray(settings.taskQueue) ? settings.taskQueue : [];
+    if (index < 0 || index >= queue.length) return;
+    const run = taskQueueRun();
+    const removedCurrent = run.active && index === run.index;
+    queue.splice(index, 1);
+    if (index < run.index) run.index -= 1;
+    else if (removedCurrent) { run.currentId = ""; run.spentMs = 0; run.startedAt = 0; }
+    saveSettings();
+  }
+
+  // 停止时的队列记账：reason 为空 = 人点的「停止」→ 暂停在当前项、已用时间留着；
+  // reason 非空 = 自动收工 / 预算到 / 跳过 → 指针挪到下一项，预算从 0 重算。
+  function taskQueueHandleStop(reason) {
+    const run = taskQueueRun();
+    if (!run.active) return;
+    if (!reason) {
+      run.paused = true;
+      run.spentMs = taskQueueUsedMs(run);
+      run.startedAt = 0;
+      saveSettings();
+      return;
+    }
+    const queue = Array.isArray(settings.taskQueue) ? settings.taskQueue : [];
+    run.index = Math.min(queue.length, run.index + 1);
+    run.currentId = "";
+    run.spentMs = 0;
+    run.startedAt = 0;
+    saveSettings();
+  }
+
+  function taskQueueBudgetTick(now = Date.now()) {
+    const run = taskQueueRun();
+    if (!run.active || run.paused || runtime.mode === "idle") return false;
+    const queue = Array.isArray(settings.taskQueue) ? settings.taskQueue : [];
+    const task = queue[run.index];
+    if (!task || !(Number(task.minutes) > 0)) return false;
+    if (!run.startedAt) { run.startedAt = now; saveSettings(); return false; }
+    if (taskQueueUsedMs(run, now) < Number(task.minutes) * 60000) return false;
+    log(`任务队列：第 ${run.index + 1} 项预算 ${task.minutes} 分钟到，换下一项`);
+    stopMode(`预算 ${task.minutes} 分钟到`);
+    return true;
+  }
+
+  function taskQueueTick(now = Date.now()) {
+    const run = taskQueueRun();
+    if (!run.active || run.paused) return false;
+    const queue = Array.isArray(settings.taskQueue) ? settings.taskQueue : [];
+    if (!queue.length || run.index >= queue.length) {
+      run.active = false; run.paused = false; run.index = 0; run.currentId = ""; run.spentMs = 0; run.startedAt = 0;
+      saveSettings();
+      log(t("taskQueueDone"));
+      return false;
+    }
+    const task = queue[run.index];
+    if (task.type === "hunt") {
+      let left = 0;
+      try { left = huntPendingIds(readSave()).length; } catch { left = 0; }
+      if (!left) {
+        run.index += 1; run.currentId = ""; run.spentMs = 0; run.startedAt = 0;
+        saveSettings();
+        log("任务队列：追捕队列是空的，跳过这一项");
+        return taskQueueTick(now);
+      }
+    }
+    if (run.currentId !== task.id) { run.currentId = task.id; run.spentMs = 0; }
+    if (!run.startedAt) run.startedAt = now;
+    saveSettings();
+    log(`任务队列：第 ${run.index + 1}/${queue.length} 项 · ${taskQueueLabel(task.type)}${Number(task.minutes) > 0 ? ` · 预算 ${task.minutes} 分钟` : ""}`);
+    startMode(task.type);
+    return true;
+  }
+
+  function taskQueueStart() {
+    const run = taskQueueRun();
+    const queue = Array.isArray(settings.taskQueue) ? settings.taskQueue : [];
+    if (!queue.length) { log("任务队列是空的，先添加一项"); return false; }
+    if (!run.active) { run.active = true; run.paused = false; run.index = 0; run.currentId = ""; run.spentMs = 0; run.startedAt = 0; }
+    else run.paused = false;
+    saveSettings();
+    if (runtime.paused && runtime.mode !== "idle") { runtime.paused = false; log("任务已继续"); }
+    log(`任务队列已启动（${queue.length} 项）`);
+    if (runtime.mode === "idle") taskQueueTick();
+    renderTaskQueue();
+    return true;
+  }
+
+  function taskQueuePause() {
+    const run = taskQueueRun();
+    if (!run.active) return false;
+    run.paused = true;
+    if (runtime.mode !== "idle" && !runtime.paused) runtime.paused = true;
+    run.spentMs = taskQueueUsedMs(run);
+    run.startedAt = 0;
+    saveSettings();
+    log("任务队列已暂停");
+    renderTaskQueue();
+    return true;
+  }
+
+  function taskQueueSkip() {
+    const run = taskQueueRun();
+    if (!run.active) { log("任务队列没在跑"); return false; }
+    if (runtime.mode !== "idle") { stopMode("跳过当前项"); return true; }
+    const queue = Array.isArray(settings.taskQueue) ? settings.taskQueue : [];
+    run.index = Math.min(queue.length, run.index + 1);
+    run.currentId = ""; run.spentMs = 0; run.startedAt = 0;
+    saveSettings();
+    log("任务队列：跳过当前项");
+    taskQueueTick();
+    renderTaskQueue();
+    return true;
+  }
+
+  function taskQueueClear() {
+    settings.taskQueue = [];
+    settings.taskQueueRun = { active: false, paused: false, index: 0, currentId: "", spentMs: 0, startedAt: 0 };
+    saveSettings();
+    log("任务队列已清空");
+    renderTaskQueue();
+  }
+
+  function taskQueueHtml() {
+    const run = taskQueueRun();
+    const queue = Array.isArray(settings.taskQueue) ? settings.taskQueue : [];
+    if (!queue.length) return `<div class="pca-note">${escapeHtml(t("taskQueueEmpty"))}</div>`;
+    const head = `<div class="pca-note">${escapeHtml(run.active ? (run.paused ? t("taskQueuePausedAt") : t("taskQueueRunAt")).replace("{i}", String(Math.min(queue.length, run.index + 1))).replace("{n}", String(queue.length)) : t("taskQueueIdle"))}</div>`;
+    const rows = queue.map((task, index) => {
+      const cur = run.active && !run.paused && run.index === index;
+      const done = run.active && index < run.index;
+      const label = Number(task.minutes) > 0
+        ? t("taskQueueItem").replace("{type}", taskQueueLabel(task.type)).replace("{m}", String(task.minutes))
+        : t("taskQueueItemFree").replace("{type}", taskQueueLabel(task.type));
+      return `<div class="pca-target${cur ? " valid" : ""}"><span>${done ? "✓ " : cur ? "▶ " : `${index + 1}. `}${escapeHtml(label)}</span><small><button class="pca-btn pca-mini" type="button" data-act="task-queue-remove" data-task-index="${index}">${escapeHtml(t("taskQueueRemove"))}</button></small></div>`;
+    }).join("");
+    return head + rows;
+  }
+
+  function renderTaskQueue() {
+    const root = document.querySelector("#pca-task-queue");
+    if (!root) return;
+    const html = taskQueueHtml();
+    if (root.dataset.sig === html) return;
+    root.dataset.sig = html;
+    root.innerHTML = html;
+  }
+
+  // ── 追捕队列：把目标排到最前，落地在收集图上反复打直到抓到 ──
+  function huntPendingIds(save) {
+    const list = Array.isArray(settings.huntQueue) ? settings.huntQueue : [];
+    return list.filter((id) => species(id) && !isCaught(save, id));
+  }
+
+  function toggleHuntTarget(id) {
+    const speciesId = Number(id);
+    if (!species(speciesId)) return;
+    const queue = Array.isArray(settings.huntQueue) ? settings.huntQueue : (settings.huntQueue = []);
+    const at = queue.indexOf(speciesId);
+    const added = at < 0;
+    if (added) queue.push(speciesId);
+    else queue.splice(at, 1);
+    saveSettings();
+    runtime.collectionQueueSignature = "";
+    log(t(added ? "huntAdded" : "huntRemoved").replace("{name}", `#${speciesDisplayNumber(speciesId)} ${species(speciesId).n}`));
+    renderSourcePanel();
+    renderHuntQueue();
+  }
+
+  function huntQueueHtml(save) {
+    const queue = Array.isArray(settings.huntQueue) ? settings.huntQueue : [];
+    if (!queue.length) return `<div class="pca-note">${escapeHtml(t("huntEmpty"))}</div>`;
+    return queue.map((id, index) => {
+      const meta = species(id);
+      const caught = save ? isCaught(save, id) : false;
+      let state = t("huntCaught");
+      if (!caught && save) state = plansForSpecies(save, id).length ? t("huntReady") : t("huntWaiting");
+      return `<div class="pca-target${caught ? "" : " valid"}"><span>${index + 1}. #${escapeHtml(String(speciesDisplayNumber(id)))} ${escapeHtml(meta?.n || String(id))}</span><small>${escapeHtml(state)} · <button class="pca-btn pca-mini" type="button" data-act="hunt-remove" data-hunt-id="${id}">${escapeHtml(t("huntRemove"))}</button></small></div>`;
+    }).join("");
+  }
+
+  function renderHuntQueue() {
+    const root = document.querySelector("#pca-hunt-queue");
+    if (!root) return;
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const html = huntQueueHtml(save);
+    if (root.dataset.sig === html) return;
+    root.dataset.sig = html;
+    root.innerHTML = html;
+  }
+
+  function startHuntQueue() {
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const pending = save ? huntPendingIds(save).length : (settings.huntQueue || []).length;
+    if (!pending) { log(t("huntEmptyStart"), "error"); renderStatus(); return false; }
+    runtime.collectionQueueSignature = "";
+    startMode("hunt");
+    return true;
+  }
+
+  // ── 指定道具刷取：道路掉落按步数估每小时轮次；精英战只列条件 ──
+  function itemKeyLabel(key) {
+    if (ROAD_ITEM_NAMES[key]) return roadItemName(key);
+    const elite = ELITE_ITEM_NAMES[key];
+    return elite ? elite[language() === "en" ? 1 : 0] : key;
+  }
+
+  function itemFarmKeys() {
+    const keys = [];
+    for (const source of ROAD_ITEM_SOURCES) if (!keys.includes(source.key)) keys.push(source.key);
+    for (const source of ELITE_ITEM_SOURCES) if (!keys.includes(source.key)) keys.push(source.key);
+    return keys;
+  }
+
+  function itemFarmReport(save, key, now = Date.now()) {
+    const chosen = String(key || "");
+    const road = [];
+    for (const source of ROAD_ITEM_SOURCES) {
+      if (source.key !== chosen) continue;
+      const item = chapter(source.chapter);
+      if (!item) continue;
+      const step = Math.max(0, Number(source.step) || 0);
+      const nodes = Math.max(1, step + 1);
+      const seconds = nodes * ITEM_FARM_BATTLE_SEC;
+      const routes = (item.routes || []).filter((route) => Number(route.stepIndex) >= step);
+      const route = routes[0] || (item.routes || []).at(-1) || null;
+      road.push({
+        kind: "road", chapter: item.index, chapterName: item.name, region: item.region,
+        zone: route?.name || "", sourceZone: route?.sourceName || "",
+        step, nodes, seconds, perHour: seconds > 0 ? 3600 / seconds : 0,
+        unlocked: item.index <= Number(save?.adv?.unlocked ?? -1),
+        badge: source.badge || "",
+        badgeOk: !source.badge || Boolean(save?.adv?.badges?.includes(source.badge)),
+        ownsOk: (source.owns || []).every((id) => ownsSpecialPrerequisite(save, id)),
+        held: specialItemHeld(save, chosen),
+      });
+    }
+    const ready = (entry) => Number(entry.unlocked && entry.badgeOk && entry.ownsOk);
+    road.sort((a, b) => ready(b) - ready(a) || a.step - b.step || a.chapter - b.chapter);
+    const elite = [];
+    for (const source of ELITE_ITEM_SOURCES) {
+      if (source.key !== chosen) continue;
+      const zone = DATA.specialZones.find((item) => Number(item.id) === Number(source.zone)) || null;
+      const condition = zone ? specialConditionStatus(save, zone.condition, zone) : null;
+      elite.push({
+        kind: "elite", zoneId: Number(source.zone), tier: Number(source.tier) || 0,
+        zone: zone?.zone || `#${source.zone}`, region: zone?.region || "",
+        met: Boolean(condition?.met), reason: condition?.reason || "",
+      });
+    }
+    return { key: chosen, label: itemKeyLabel(chosen), held: specialItemHeld(save, chosen), road, elite };
+  }
+
+  function itemFarmHtml(save, now = Date.now()) {
+    const keys = itemFarmKeys();
+    const selected = keys.includes(String(settings.itemFarmKey || "")) ? String(settings.itemFarmKey) : "";
+    const options = [`<option value="" ${selected ? "" : "selected"}>${escapeHtml(t("itemFarmNone"))}</option>`]
+      .concat(keys.map((key) => `<option value="${escapeHtml(key)}" ${selected === key ? "selected" : ""}>${escapeHtml(itemKeyLabel(key))}</option>`)).join("");
+    let body = `<div class="pca-note">${escapeHtml(t("itemFarmNote"))}</div>`;
+    if (!selected) return `<div class="pca-row"><select class="pca-select pca-grow" id="pca-item-farm">${options}</select></div>${body}`;
+    const report = itemFarmReport(save, selected, now);
+    const rows = [];
+    if (report.held) rows.push(`<div class="pca-note">${escapeHtml(`${report.label} · ${t("itemFarmHeld")}`)}</div>`);
+    else rows.push(`<div class="pca-note">${escapeHtml(t("itemFarmChosen").replace("{name}", report.label))}</div>`);
+    for (const entry of report.road) {
+      const flags = [];
+      if (!entry.unlocked) flags.push(t("itemFarmLocked"));
+      if (!entry.badgeOk) flags.push(t("itemFarmBadge").replace("{badge}", entry.badge));
+      if (!entry.ownsOk) flags.push(t("itemFarmOwns"));
+      const meta = `${t("itemFarmRate").replace("{step}", String(entry.step)).replace("{sec}", String(Math.round(entry.seconds))).replace("{hour}", entry.perHour.toFixed(1))}${flags.length ? ` · ${flags.join(" · ")}` : ""}`;
+      rows.push(`<div class="pca-src-row"><span class="pca-src-where">${escapeHtml(sourceWhereText(entry.region, entry.chapterName, entry.zone))}</span><span class="pca-src-meta">${escapeHtml(meta)}</span></div>`);
+    }
+    for (const entry of report.elite) {
+      const state = entry.met ? t("itemFarmMet") : t("itemFarmUnmet").replace("{why}", entry.reason || t("specialConditionLocked"));
+      rows.push(`<div class="pca-src-row"><span class="pca-src-where">${escapeHtml(sourceWhereText(entry.region, t("itemFarmElite").replace("{zone}", entry.zone), ""))}</span><span class="pca-src-meta">${escapeHtml(state)}</span></div>`);
+    }
+    return `<div class="pca-row"><select class="pca-select pca-grow" id="pca-item-farm">${options}</select></div>${body}<div class="pca-src">${rows.join("")}</div>`;
+  }
+
+  function renderItemFarm() {
+    const root = document.querySelector("#pca-item-farm-out");
+    if (!root) return;
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const html = itemFarmHtml(save);
+    if (root.dataset.sig === html) return;
+    root.dataset.sig = html;
+    root.innerHTML = html;
+  }
+
+  // ── 游走传说：8 只游走目标的位置 / 天气 / 解锁，护栏（大师球 / 手动切章） ──
+  function roamersReport(save, now = Date.now()) {
+    return roamingPriorityIds().map((id, index) => {
+      const meta = species(id);
+      const group = (DATA.roamingGroups || []).find((item) => item.ids.includes(id)) || { unlock: "", regions: [] };
+      const state = save?.roam?.at?.[id] || {};
+      const roamingChapter = state.ch ?? state.chapter;
+      const until = Number(state.until ?? state.at ?? 0) || 0;
+      const weather = DATA.roamingWeather?.[id] || "";
+      let status = "waiting";
+      let chapterName = "";
+      let zone = "";
+      let leftMin = 0;
+      if (save && roamingCaughtStatus(save, id).caught) status = "caught";
+      else if (save && group.regions.length && !group.regions.some((region) => regionInCollectionScope(save, region))) status = "out";
+      else if (save && group.unlock && !(save.adv?.badges || []).includes(group.unlock)) status = "locked";
+      else if (Number.isInteger(roamingChapter) && until > now) {
+        status = "active";
+        chapterName = chapter(roamingChapter)?.name || `#${roamingChapter}`;
+        zone = String(state.zone || state.zn || state.place || "");
+        leftMin = Math.max(1, Math.ceil((until - now) / 60000));
+      }
+      return { id, rank: index + 1, name: meta?.n || String(id), caught: status === "caught", status,
+        chapter: roamingChapter, chapterName, zone, leftMin, weather,
+        weatherLabel: weather ? sourceWeatherLabel(weather) : "", unlock: group.unlock || "" };
+    });
+  }
+
+  function roamersHtml(save, now = Date.now()) {
+    const rows = roamersReport(save, now);
+    const masterBalls = Number(save?.items?.["master-ball"] || 0);
+    const head = `<div class="pca-row"><button class="pca-btn" type="button" data-act="roam-auto">${escapeHtml(t("roamAuto"))}</button><span class="pca-note">${escapeHtml(masterBalls > 0 ? t("roamMasterBall").replace("{n}", String(masterBalls)) : t("roamersNote"))}</span></div>`;
+    const body = rows.map((row) => {
+      let state = t("roamStatusWaiting");
+      if (row.status === "caught") state = t("huntCaught");
+      else if (row.status === "out") state = t("roamStatusOut");
+      else if (row.status === "locked") state = t("roamStatusLocked").replace("{region}", t(row.unlock.replace("Maître ", "").toLowerCase()));
+      else if (row.status === "active") state = t("roamAt").replace("{chapter}", row.chapterName).replace("{zone}", row.zone ? ` · ${row.zone}` : "").replace("{min}", String(row.leftMin));
+      const need = row.weatherLabel ? ` · ${t("roamWeatherNeed").replace("{weather}", row.weatherLabel)}` : "";
+      return `<div class="pca-target${row.status === "active" ? " valid" : ""}"><span>${row.rank}. #${escapeHtml(String(speciesDisplayNumber(row.id)))} ${escapeHtml(row.name)}</span><small>${escapeHtml(state + need)}</small></div>`;
+    }).join("");
+    return head + body;
+  }
+
+  function renderRoamers() {
+    const root = document.querySelector("#pca-roamers");
+    if (!root) return;
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const html = roamersHtml(save);
+    root.dataset.sig = html;
+    root.innerHTML = html;
+  }
+
+  function startRoamAuto() {
+    let save = null;
+    try { save = readSave(); } catch { save = null; }
+    const masterBalls = Number(save?.items?.["master-ball"] || 0);
+    if (masterBalls > 0) {
+      const message = t("roamMasterBall").replace("{n}", String(masterBalls));
+      log(message, "error");
+      notifyUser(t("roamersTitle"), message);
+      renderStatus();
+      return false;
+    }
+    runtime.roamGuard = { chapter: Number(save?.adv?.chapter) };
+    startMode("roaming");
+    return true;
+  }
+
   function weeklyRows(save, now = Date.now()) {
     const kalosOpen = regionChampionDone(save, "kalos");
     const week = towerWeekKey(now);
@@ -12405,7 +12904,8 @@
 
   function speciesSourceHtml(report) {
     const rows = [];
-    rows.push(`<div class="pca-src-head"><b>#${escapeHtml(String(speciesDisplayNumber(report.id)))} ${escapeHtml(report.name)}</b><span class="pca-src-state ${report.caught ? "caught" : ""}">${t(report.caught ? "sourceCaught" : "sourceMissing")}</span></div>`);
+    const hunted = Array.isArray(settings.huntQueue) && settings.huntQueue.includes(Number(report.id));
+    rows.push(`<div class="pca-src-head"><b>#${escapeHtml(String(speciesDisplayNumber(report.id)))} ${escapeHtml(report.name)}</b><span class="pca-src-state ${report.caught ? "caught" : ""}">${t(report.caught ? "sourceCaught" : "sourceMissing")}</span><button class="pca-btn pca-mini" type="button" data-act="${hunted ? "hunt-remove" : "hunt-add"}" data-hunt-id="${report.id}">${escapeHtml(t(hunted ? "huntRemove" : "huntAdd"))}</button></div>`);
     if (report.wild.length) {
       rows.push(`<div class="pca-src-sub">${escapeHtml(t("sourceWild"))}</div>`);
       for (const entry of report.wild.slice(0, 6)) {
@@ -12718,6 +13218,12 @@
         <div class="pca-row pca-controls"><button class="pca-btn" data-act="dup-on">${t("enableDuplicateKeeps")}</button><button class="pca-btn" data-act="dup-off">${t("disableDuplicateKeeps")}</button><button class="pca-btn danger" data-act="dup-cancel">${t("cancelDuplicateKeeps")}</button></div>
         <div id="pca-duplicate-keep-status" class="pca-note">${t("duplicateKeepIdle")}</div><div class="pca-note">${t("duplicateKeepNote")}</div>
         </div>
+        <div class="pca-card"><h4>${t("taskQueueTitle")}</h4>
+          <div class="pca-row"><select id="pca-tq-type" class="pca-select pca-grow">${TASK_QUEUE_TYPES.map((key) => `<option value="${key}">${escapeHtml(taskQueueLabel(key))}</option>`).join("")}</select><input id="pca-tq-minutes" class="pca-input" type="number" min="0" max="1440" step="1" value="0" title="${t("taskQueueBudgetUnit")}" style="width:72px"><span class="pca-note">${t("taskQueueBudgetUnit")}</span><button class="pca-btn" type="button" data-act="task-queue-add">${t("taskQueueAdd")}</button></div>
+          <div id="pca-task-queue" class="pca-targets"><div class="pca-note">${t("taskQueueEmpty")}</div></div>
+          <div class="pca-row pca-controls"><button class="pca-btn primary" type="button" data-act="task-queue-start">${t("taskQueueStart")}</button><button class="pca-btn" type="button" data-act="task-queue-pause">${t("taskQueuePause")}</button><button class="pca-btn" type="button" data-act="task-queue-skip">${t("taskQueueSkip")}</button><button class="pca-btn danger" type="button" data-act="task-queue-clear">${t("taskQueueClear")}</button></div>
+          <div class="pca-note">${t("taskQueueNote")}</div>
+        </div>
         </div>
         <div class="pca-tabpanel ${settings.activeTab === "collect" ? "active" : ""}" role="tabpanel" data-tabpanel="collect">
           <div class="pca-card"><h4>${t("dexProgress")}</h4>
@@ -12737,6 +13243,14 @@
             <div id="pca-source-out" class="pca-src"><div class="pca-note">${t("sourceHint")}</div></div>
             <div class="pca-note">${t("sourceNote")}</div>
           </div>
+          <div class="pca-card"><h4>${t("huntTitle")}</h4>
+            <div id="pca-hunt-queue" class="pca-targets"><div class="pca-note">${t("huntEmpty")}</div></div>
+            <div class="pca-row pca-controls"><button class="pca-btn primary" type="button" data-act="hunt-start">${t("huntStart")}</button><button class="pca-btn" type="button" data-act="hunt-clear">${t("huntClear")}</button></div>
+            <div class="pca-note">${t("huntNote")}</div>
+          </div>
+          <div class="pca-card"><h4>${t("itemFarmTitle")}</h4>
+            <div id="pca-item-farm-out" class="pca-src"></div>
+          </div>
           <div class="pca-card"><h4>${t("ordinaryTargets")}</h4>
             <div class="pca-row"><span>${t("region")}</span><select class="pca-select pca-grow" data-select-setting="regionScope"><option value="current" ${settings.regionScope === "current" ? "selected" : ""}>${t("currentRegion")}</option><option value="all" ${settings.regionScope === "all" ? "selected" : ""}>${t("allRegions")}</option><option value="custom" ${settings.regionScope === "custom" ? "selected" : ""}>${t("customRegions")}</option></select></div>
             <div class="pca-row pca-note">${REGION_ORDER.map((key)=>[key,t(key)]).map(([key,label])=>`<label><input type="checkbox" data-region="${key}" ${settings.customRegions.includes(key)?"checked":""}>${label}</label>`).join(" ")}</div>
@@ -12748,6 +13262,10 @@
             <div class="pca-note">${t("targetNote")}</div>
             <h4 class="pca-queue-title">${t("collectionQueue")}</h4>
             <div id="pca-collection-queue" class="pca-targets"><div class="pca-note">${t("queueEmpty")}</div></div>
+          </div>
+          <div class="pca-card"><h4>${t("roamersTitle")}</h4>
+            <div id="pca-roamers" class="pca-targets"></div>
+            <div class="pca-note">${t("roamersNote")}</div>
           </div>
           <div class="pca-card"><h4>${t("roamers")}</h4>
             <div class="pca-note">${t("roamerNote")}</div>
@@ -12940,6 +13458,31 @@
         const box = panel.querySelector("#pca-source-search");
         if (box) box.focus();
       }
+      else if (action === "task-queue-add") {
+        const type = panel.querySelector("#pca-tq-type")?.value || TASK_QUEUE_TYPES[0];
+        const minutes = Number(panel.querySelector("#pca-tq-minutes")?.value) || 0;
+        const task = taskQueueAdd(type, minutes);
+        if (task) log(`任务队列：已添加 ${taskQueueLabel(task.type)}${task.minutes ? ` · 预算 ${task.minutes} 分钟` : ""}`);
+        renderTaskQueue();
+      } else if (action === "task-queue-remove") {
+        taskQueueRemove(Number(event.target.closest("[data-task-index]")?.dataset.taskIndex));
+        renderTaskQueue();
+      } else if (action === "task-queue-start") taskQueueStart();
+      else if (action === "task-queue-pause") taskQueuePause();
+      else if (action === "task-queue-skip") taskQueueSkip();
+      else if (action === "task-queue-clear") taskQueueClear();
+      else if (action === "hunt-add" || action === "hunt-remove") {
+        const huntId = Number(event.target.closest("[data-hunt-id]")?.dataset.huntId);
+        if (species(huntId)) toggleHuntTarget(huntId);
+      } else if (action === "hunt-start") startHuntQueue();
+      else if (action === "hunt-clear") {
+        settings.huntQueue = [];
+        saveSettings();
+        runtime.collectionQueueSignature = "";
+        log("追捕队列已清空");
+        renderHuntQueue();
+        renderSourcePanel();
+      } else if (action === "roam-auto") startRoamAuto();
       else if (action === "copydiag") navigator.clipboard.writeText(JSON.stringify(runtime.error || { status: t("noError"), build: gameBuild() }, null, 2));
       else if (action === "selfcheck") {
         renderSelfCheck();
@@ -13007,6 +13550,13 @@
         runtime.sourceQuery = event.target.value;
         runtime.sourceId = null; // 重新输入就收起旧结果，只留候选
         renderSourcePanel();
+        return;
+      }
+      if (event.target.id === "pca-item-farm") {
+        settings.itemFarmKey = String(event.target.value || "");
+        saveSettings();
+        log(settings.itemFarmKey ? t("itemFarmAutoPicked").replace("{name}", itemKeyLabel(settings.itemFarmKey)) : "已取消指定道具刷取");
+        renderItemFarm();
         return;
       }
       if (event.target.id === "pca-mega-search") {
@@ -13251,6 +13801,8 @@
     if (tab === "mega") renderMegaPanel();
     if (tab === "casino") renderCasinoPanel();
     if (tab === "collect") renderSourcePanel();
+    if (tab === "collect") { renderItemFarm(); renderHuntQueue(); renderRoamers(); }
+    if (tab === "push") renderTaskQueue();
   }
 
   function applyDockPosition(panel) {
@@ -15621,7 +16173,12 @@
     if (settings.activeTab === "collect") {
       const sourceOut = panel.querySelector("#pca-source-out");
       if (sourceOut && sourceOut.dataset.srcReady !== "1") renderSourcePanel();
+      const farmOut = panel.querySelector("#pca-item-farm-out");
+      if (farmOut && farmOut.dataset.sig === undefined) renderItemFarm();
+      renderHuntQueue();
+      renderRoamers();
     }
+    if (settings.activeTab === "push") renderTaskQueue();
     if (settings.activeTab === "pension") renderPensionPanel();
     if (settings.activeTab === "underground") { renderUndergroundPanel(); renderRankPanel(); }
     if (settings.activeTab === "mega") renderMegaPanel();
@@ -15751,6 +16308,12 @@
       if (!manualGo) return;
       runtime.paused = true;
       log("检测到用户手动切换章节，自动任务已暂停");
+      // 游走传说追踪的护栏：手动切章 = 立刻停（不再接着追）。
+      if (runtime.mode === "roaming" && runtime.roamGuard) {
+        runtime.roamGuard = null;
+        stopMode(t("roamStopChapter"));
+        return;
+      }
       renderStatus();
     }, true);
     window.__pokeCatchAssistant = {
