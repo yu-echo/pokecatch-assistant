@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261223.3
+// @version      261224.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261223.3";
+  const VERSION = "261224.1";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -72,7 +72,7 @@
   //   数据逐字段比只有 2 处改动：mega.spotFresh.from 30 → 35；mega.chapter.pity.shinyFrom 5 → 10。
   //   species / chapters / specialZones / habitats / battle / casino 全部照旧；宝可方块选择器照旧。
   //   旧包留在列表里，免得 CDN 还发着旧文件时被误判成「未验证」。
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "242da9ca97", "d8f0c00f1d", "1c6ca6eb54", "784c82c0ab", "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313", "95e43dca13"]);
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "242da9ca97", "d8f0c00f1d", "1c6ca6eb54", "784c82c0ab", "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313", "95e43dca13", "ed54d3cde5"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
@@ -9138,6 +9138,10 @@
     pension: { id: "screen-pension", labels: ["培育屋", "pension", "day care"], title: "培育屋" },
     // 新版（bd2af65dff）侧栏把这一项改叫「活动 / Event」了，不再叫团体战。
     raid: { id: "screen-raid", labels: ["团体战", "活动", "raids", "raid", "event", "évènement", "evenement"], title: "团体战" },
+    // ★ 对战塔从「活动」里搬出来了，游戏给它单开了一屏（#screen-tower）。
+    //   侧栏入口是 [data-screen="tower"]（没解锁时带 .locked）。活动屏里**没有**
+    //   [data-raid-page="tower"] 那张卡片 —— 别再拿它当入口。
+    tower: { id: "screen-tower", labels: ["对战塔", "tour de combat", "tower"], title: "对战塔" },
   };
 
   // 标题页：登录态还在的时候，那个大红按钮写的是「继续」而不是「新游戏」。
@@ -10648,7 +10652,10 @@
   // 它的回调会 `leaveTower()` + 重开一趟，把这一趟的层数白扔掉。
   const TOWER = {
     root: "#tower-root",
-    tab: '[data-raid-page="tower"]',
+    // ★ 塔不在「活动」页里：游戏给塔单开了一屏（#screen-tower），入口是侧栏的
+    //   [data-screen="tower"]。而且 #tower-root 是 boot.js 写死的静态壳 ——
+    //   不管人在哪一屏，document.querySelector("#tower-root") 都拿得到（空的/旧的）。
+    //   所以进塔页只能走 openGameScreen("tower")，并且必须先确认 #screen-tower.active。
     go: "[data-tw-go]",
     follow: "[data-tw-follow]",
     quit: "[data-tw-quit]", // 只用来认状态，绝不点
@@ -10669,7 +10676,8 @@
   //   busy     [data-tw-go] 但 disabled —— 云端锁定（`Cloud.hold`）或 PC 里没有可出战的
   //   shop     停在「商店」页签上：上面三种按钮都不渲染，得先切回「塔」页签
   function towerPageState(root = document.querySelector(TOWER.root)) {
-    if (!root) return "missing";
+    // #tower-root 是静态壳：人不在塔屏时它照样在文档里，里面是空的或上一次的旧内容。
+    if (!root || !gameScreenActive("tower")) return "missing";
     if (root.querySelector(TOWER.follow)) return "watching";
     const go = root.querySelector(TOWER.go);
     if (go && !go.disabled) return root.querySelector(TOWER.quit) ? "resume" : "start";
@@ -10724,16 +10732,31 @@
       return false;
     }
 
-    const root = await gotoRaidPage(TOWER.tab, TOWER.root, "对战塔页", { optional: true });
-    if (!root) {
-      // 活动首页没有塔的卡片 = 还没打通丰缘联盟。本周不再试，也别在面板上冒充「已完成」。
-      if (settings.towerLockedWeek !== week) {
-        settings.towerLockedWeek = week;
-        saveSettings();
+    // 塔单开一屏（#screen-tower），入口是侧栏的 [data-screen="tower"]。
+    // 侧栏按钮的 .locked 是游戏自己挂的（没打通丰缘联盟 / 冒险进度不够），锁着的按钮
+    // 点了不动（游戏的 onclick 直接忽略 locked）—— 先认它，别点了白等 5 秒超时。
+    if (!gameScreenActive("tower")) {
+      const entry = findScreenButton("tower");
+      if (entry?.classList?.contains("locked")) {
+        if (settings.towerLockedWeek !== week) {
+          settings.towerLockedWeek = week;
+          saveSettings();
+        }
+        autoNote("tower", t("towerLocked"));
+        return autoSkip(t("towerLocked"));
       }
-      autoNote("tower", t("towerLocked"));
-      return autoSkip(t("towerLocked"));
+      try {
+        await openGameScreen("tower");
+      } catch (error) {
+        if (error?.uiNotReady) throw error;
+        towerFail(week, `对战塔页没打开（${error?.message || "入口点不动"}）`);
+      }
     }
+    const root = await waitFor(() => {
+      const node = document.querySelector(TOWER.root);
+      return gameScreenActive("tower") && node ? node : null;
+    }, { label: "对战塔页", timeout: 8_000 }).catch(() => null);
+    if (!root) towerFail(week, "对战塔页没认出可用状态（missing）");
     await sleep(400);
 
     const recognize = () => waitFor(() => {

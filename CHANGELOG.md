@@ -1,5 +1,25 @@
 # Changelog
 
+## 261224.1 — 2026-12-24
+
+### 修：对战塔「没认出可用状态（unknown）」—— 塔已搬出「活动」页，助手还在活动页找旧卡片
+
+真机 00:27:17 / 00:30:09 / 07:04:52 三次 `对战塔：对战塔页没认出可用状态（unknown）` → `diagnostic` 安全暂停。游戏包（`9c5cbb99cb` 起，`ed54d3cde5` 同）已经把塔从「活动」里搬出来单开一屏。
+
+- 游戏结构（`ed54d3cde5` 实测）：
+  - 活动子页注册表 `et` 只有 `chroma / candy / bloc / wb`，没有 `[data-raid-page="tower"]` 那张卡片；
+  - 塔是独立屏：boot.js 静态壳 `<section class="screen" id="screen-tower"><div id="tower-root"></div></section>`，入口是侧栏「娱乐」分组里的 `[data-screen="tower"]`（未解锁带 `.locked`，游戏 `onclick` 直接忽略 locked 的点击）；
+  - `a.Screens.tower = { render: ne, recap: Ce }`，`ne()` 读 `#tower-root` 渲染 `[data-tw-go]` / `[data-tw-tab]` / `[data-tw-quit]` 等（属性集与旧包一致）。
+- 根因：`towerAutoTick` 走 `gotoRaidPage('[data-raid-page="tower"]', '#tower-root', …)` —— `gotoRaidPage` 先 `openGameScreen("raid")` 打开活动屏，再 `document.querySelector("#tower-root")`，**命中了 boot 静态壳**（不管人在哪一屏都在文档里）→ 直接返回空的 `#tower-root` → `towerPageState` = `unknown` → 8 秒后 `towerFail` 抛错、诊断暂停。人一直停在「活动」页，塔屏从没被打开。旧测试把 `gotoRaidPage` mock 成 `() => rootNode`，没拦住这类结构变化。
+- 修：
+  - `GAME_SCREENS` 加 `tower: { id: "screen-tower", labels: ["对战塔", "tour de combat", "tower"], title: "对战塔" }`。
+  - `TOWER` 去掉 `tab: '[data-raid-page="tower"]'`；`towerAutoTick` 改走 `openGameScreen("tower")`（含侧栏分组自动展开 / 收起）。
+  - 不在塔屏时先看入口是否 `.locked`：锁着 → 记 `towerLockedWeek` + `autoSkip(towerLocked)`（与「没打通丰缘联盟」同义，零点击、不报 unknown）；`openGameScreen` 抛非 `uiNotReady` 的错 → `towerFail("对战塔页没打开（…）")`；进屏后等 `gameScreenActive("tower") && #tower-root` 再进入原来的三态识别（8 秒）；`uiNotReady` 原样上抛，`autoRun` 不计失败。
+  - `towerPageState` 先判 `gameScreenActive("tower")`，不在塔屏一律 `missing`（静态壳 / 上次的旧内容不算数）。
+- `tests/tower-auto.test.mjs`：沙盒改成塔屏导航（`gameScreenActive` / `findScreenButton` / `openGameScreen`，调 `gotoRaidPage` 直接抛错）；新增 6 条 —— 先 `openGameScreen("tower")` 再点开始、已在塔屏不点导航、侧栏锁着 → `towerLocked` 零点击、静态 `#tower-root` 不算塔页、入口打开超时 / 侧栏入口缺失都报「没打开」而不是误判未解锁 / unknown、源码不再出现 `data-raid-page`。
+- `COMPATIBLE_APP_BUILDS` 收录 `ed54d3cde5`（`node scripts/audit-compat.mjs .cache/app.ed54d3cde5.js .cache/app.0bc93a71a6.css .cache/boot-live.js` 全过）；DATA 基线仍 `3e8639af06`。
+- 真机核对（Edge 261223.3 页面）：侧栏「娱乐」→「对战塔」→ `#screen-tower.active`，`#tower-root` 渲染出未禁用的「开始挑战」（`[data-tw-go]`），塔可进。
+
 ## 261223.3 — 2026-12-23
 
 ### 修：远征选队弹窗卡 32 分钟（只剩 1 只、出发灰、`busy` 不释放、无日志）

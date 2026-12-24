@@ -36,6 +36,7 @@ const LAST_WEEK = weekKeyOf(Date.now() - 7 * 86_400_000);
 // 另外还有两个页签（塔 / 商店），停在商店上时上面三种按钮一个都不渲染。
 function loadTower(world = {}) {
   const clicks = [];
+  const opened = [];
   const notes = {};
   const logs = [];
   const notifications = [];
@@ -92,15 +93,33 @@ function loadTower(world = {}) {
         return null;
       },
     };
-    const gotoRaidPage = async () => (world.entry === false ? null : rootNode);
+    // 塔单开一屏（#screen-tower），侧栏入口是 [data-screen="tower"]（未解锁带 .locked）。
+    // #tower-root 是 boot.js 静态壳：人不在塔屏时它也照样在文档里（空的 / 旧的）。
+    let onTower = Boolean(world.startsOnTower);
+    const gameScreenActive = (key) => key === "tower" && onTower;
+    const entryButton = {
+      disabled: false,
+      classList: { contains: (name) => name === "locked" && Boolean(world.locked) },
+    };
+    const findScreenButton = (key) => (key === "tower" && world.entry !== false ? entryButton : null);
+    const openGameScreen = async (key) => {
+      opened.push(key);
+      if (key !== "tower") throw new Error("unexpected screen " + key);
+      if (!findScreenButton("tower")) throw new Error("找不到对战塔入口");
+      if (world.locked) throw new Error("等待对战塔页面超时");
+      if (world.openFails) throw new Error("等待对战塔页面超时");
+      onTower = true;
+      return true;
+    };
+    const gotoRaidPage = async () => { throw new Error("the tower no longer lives inside the events page"); };
     ${PURE}
     ${TICK}
     return { towerAutoTick, towerPageState, towerSnapshot, towerWeekKey, towerTodoThisWeek };
   `;
 
-  const factory = new Function("world", "settings", "runtime", "clicks", "notes", "logs", "notifications", source);
-  const api = factory(world, settings, runtime, clicks, notes, logs, notifications);
-  return { ...api, clicks, notes, logs, notifications, settings, runtime, world };
+  const factory = new Function("world", "settings", "runtime", "clicks", "opened", "notes", "logs", "notifications", source);
+  const api = factory(world, settings, runtime, clicks, opened, notes, logs, notifications);
+  return { ...api, clicks, opened, notes, logs, notifications, settings, runtime, world };
 }
 
 const freshSave = (extra = {}) => ({ adv: {}, tower: {}, ...extra });
@@ -163,12 +182,50 @@ test("last week's result does not stop this week's run", async () => {
   assert.deepEqual(api.clicks, ["开始对战塔"]);
 });
 
-test("no tower card on the events home means the Hoenn league is not cleared yet", async () => {
-  const api = loadTower({ save: freshSave(), entry: false });
+test("a locked sidebar entry means the Hoenn league is not cleared yet", async () => {
+  const api = loadTower({ save: freshSave(), locked: true });
   assert.equal(await api.towerAutoTick(), false);
   assert.equal(api.settings.towerLockedWeek, WEEK, "remembered so it is not retried all week");
   assert.equal(api.notes.skip, "towerLocked");
   assert.deepEqual(api.clicks, []);
+  assert.deepEqual(api.opened, [], "a locked button does nothing — never click it");
+});
+
+test("the tower opens its own screen instead of hunting for a card inside the events page", async () => {
+  const api = loadTower({ save: freshSave(), go: { disabled: false } });
+  assert.equal(await api.towerAutoTick(), true);
+  assert.deepEqual(api.opened, ["tower"], "go through openGameScreen('tower'), not gotoRaidPage");
+  assert.deepEqual(api.clicks, ["开始对战塔"]);
+});
+
+test("already sitting on the tower screen needs no navigation", async () => {
+  const api = loadTower({ save: freshSave(), startsOnTower: true, go: { disabled: false } });
+  assert.equal(await api.towerAutoTick(), true);
+  assert.deepEqual(api.opened, []);
+  assert.deepEqual(api.clicks, ["开始对战塔"]);
+});
+
+test("the static #tower-root shell is not the tower page until #screen-tower is active", () => {
+  const api = loadTower({ save: freshSave(), startsOnTower: false, go: { disabled: false } });
+  assert.equal(api.towerPageState(), "missing", "an empty shell that exists on every screen is not a recognisable tower page");
+});
+
+test("a tower entry that refuses to open is reported as a failed open, not an unknown page", async () => {
+  const api = loadTower({ save: freshSave(), openFails: true });
+  await assert.rejects(() => api.towerAutoTick(), /对战塔页没打开/);
+  assert.equal(api.settings.towerSkipWeek, "");
+});
+
+test("a missing sidebar entry fails loudly instead of pretending the league is not cleared", async () => {
+  const api = loadTower({ save: freshSave(), entry: false });
+  await assert.rejects(() => api.towerAutoTick(), /对战塔页没打开/);
+  assert.equal(api.settings.towerLockedWeek, "");
+  assert.deepEqual(api.clicks, []);
+});
+
+test("the tower code never routes through the events sub-pages again", () => {
+  assert.equal(TICK.includes("data-raid-page"), false, "the tower left the events page");
+  assert.ok(TICK.includes('openGameScreen("tower")'), "and enters its own screen");
 });
 
 test("a disabled button is not an unrecognised page — it just waits", async () => {
