@@ -1,5 +1,14 @@
 # Changelog
 
+## 261225.2 — 2026-12-25
+
+### 适配游戏 v0.6.32（app.84d26a2ecc）：树果补时长 + PC「Méga」筛选
+
+- 线上仍是 `app.84d26a2ecc.js`（boot BUILD `d26d21e3d6`，lang `dd74fd52d5`，游戏内更新日志最新一条 v0.6.32 / 2026-12-24）：12-25 21:10 重拉 boot.js 与 app 包，md5 与 261225.1 基线一致，数据/选择器不需要再动。
+- 树果（v0.6.32 新规：`BUFF_TOPUP=5`、`BUFF_STACK=8`、`BUFF_MIN=60`）：同种树果在 buff 剩余 ≤ 7h55m 时可再吃一颗补时长，每颗 +60min 封顶 8h。`berryUseCandidates` 同步：剩余 > 60min 不补；≤ 60min 只补当前生效的同一种 key（换种会顶掉旧 buff、剩余时长作废；断货就等过期）；无生效 buff / 对面侧的 buff 照旧按原优先级（金色优先）。补一颗正好吃满 60 分钟，不会一口气把库存烧到 8h。
+- PC / 选队 / 培育屋 / 图鉴的「Méga」筛选是 toggle，打开后会出现在 `#pc-active` 药丸里（`data-clear="mega"`）——助手清筛选的 `#pc-active button` 循环本来就会点掉；选队弹窗的 `#evt-active` 由游戏每次打开重置。新增包内 DOM 属性只有 `data-clear="mega"` / `data-gt="open"` / `id="fr-note"` / `data-fr-note`，没有删除。
+- 测试：`tests/build-data.test.mjs` 的树果用例补 v0.6.32 补时长断言。
+
 ## 261225.1 — 2026-12-25
 
 ### issue #2 特殊个体（圣诞皮卡丘 90125 等）入数据 + 配队空值防护；issue #3 推图卡关临时补员

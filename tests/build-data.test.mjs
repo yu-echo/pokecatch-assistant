@@ -1454,7 +1454,7 @@ test("berry controls provide Chinese and English names followed by their effects
   assert.ok(source.includes('node.dataset.berryStock'));
 });
 
-test("berry renewal respects families, reserve, strength, and region-side buffs", () => {
+test("berry renewal respects families, reserve, strength, region-side buffs and the v0.6.32 top-up rule", () => {
   const berries = {
     "razz-berry": { family: "capture" },
     "golden-razz-berry": { family: "capture" },
@@ -1467,12 +1467,18 @@ test("berry renewal respects families, reserve, strength, and region-side buffs"
   } };
   const { berryUseCandidates } = sourceFunctions(["berryUseCandidates"], { BERRIES: berries, settings, Date });
   const base = { lastTick: 1_000, items: { "razz-berry": 5, "golden-razz-berry": 1, "rowap-berry": 2 }, buffs: {} };
-  assert.deepEqual(Array.from(berryUseCandidates(base, 1_000), (item) => item.key), ["golden-razz-berry"]);
-  assert.deepEqual(Array.from(berryUseCandidates({ ...base, buffs: { capture: { until: 2_000 } } }, 1_000), (item) => item.key), []);
+  const keys = (save) => Array.from(berryUseCandidates(save, 1_000), (item) => item.key);
+  assert.deepEqual(keys(base), ["golden-razz-berry"]);
+  // v0.6.32：剩余 > 60 分钟不补；≤ 60 分钟只补当前生效的同一种（换种会把剩余时长顶掉）
+  assert.deepEqual(keys({ ...base, buffs: { capture: { key: "golden-razz-berry", until: 1_000 + 2 * 3600_000 } } }), []);
+  assert.deepEqual(keys({ ...base, buffs: { capture: { key: "golden-razz-berry", until: 1_000 + 30 * 60_000 } } }), ["golden-razz-berry"]);
+  assert.deepEqual(keys({ ...base, buffs: { capture: { key: "razz-berry", until: 1_000 + 30 * 60_000 } } }), ["razz-berry"]);
   assert.deepEqual(
-    Array.from(berryUseCandidates({ ...base, link: { side: "to" }, buffs: { capture: { until: 2_000, side: "from" } } }, 1_000), (item) => item.key),
-    ["golden-razz-berry"],
+    keys({ ...base, items: { "razz-berry": 1, "golden-razz-berry": 1, "rowap-berry": 2 }, buffs: { capture: { key: "razz-berry", until: 1_000 + 30 * 60_000 } } }),
+    [],
+    "生效中的 key 断货时不换别的果子顶掉它",
   );
+  assert.deepEqual(keys({ ...base, link: { side: "to" }, buffs: { capture: { until: 2_000, side: "from" } } }), ["golden-razz-berry"]);
 });
 
 test("expired berries renew independently using the game's clock and verify activation", () => {

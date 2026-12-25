@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261225.1
+// @version      261225.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261225.1";
+  const VERSION = "261225.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -7893,7 +7893,12 @@
     }
   }
 
+  // 261225.2 · 游戏 v0.6.32 起，同种树果在 buff 没走完时也能再吃一颗补时长：
+  // 剩余 ≤ 8h − 5min 就允许（`BUFF_TOPUP=5`），每颗 +60min、封顶 8h（`BUFF_STACK=8`，`BUFF_MIN=60`）。
+  // 助手只在「剩余不到一颗的量（≤ 60min）」时才补：每颗都吃满 60 分钟不浪费，
+  // 也不会一口气把库存烧到 8h。buff 还在时换另一种会顶掉旧 buff（剩余时长作废），所以补时长只认当前生效的 key。
   function berryUseCandidates(save, now = Number(save.lastTick) || Date.now()) {
+    const topupMs = 60 * 60_000;
     const choices = [];
     const enabled = Object.entries(settings.berries).filter(([, config]) => config.enabled);
     const byFamily = new Map();
@@ -7908,9 +7913,13 @@
     for (const [family, options] of byFamily) {
       const active = save.buffs?.[family];
       const activeOnCurrentSide = active?.until > now && !(active.side === "from" && save.link?.side === "to");
-      if (activeOnCurrentSide) continue;
-      options.sort((a, b) => Number(b.key === "golden-razz-berry") - Number(a.key === "golden-razz-berry"));
-      const choice = options.find(({ key, config }) => Number(save.items?.[key] || 0) > Number(config.reserve || 0));
+      let pool = options;
+      if (activeOnCurrentSide) {
+        if (active.until - now > topupMs) continue;
+        pool = options.filter(({ key }) => key === active.key);
+      }
+      pool.sort((a, b) => Number(b.key === "golden-razz-berry") - Number(a.key === "golden-razz-berry"));
+      const choice = pool.find(({ key, config }) => Number(save.items?.[key] || 0) > Number(config.reserve || 0));
       if (choice) choices.push({ ...choice, family });
     }
     return choices;
