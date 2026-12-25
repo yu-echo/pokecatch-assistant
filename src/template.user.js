@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261224.7
+// @version      261225.1
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261224.7";
+  const VERSION = "261225.1";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -72,7 +72,11 @@
   //   数据逐字段比只有 2 处改动：mega.spotFresh.from 30 → 35；mega.chapter.pity.shinyFrom 5 → 10。
   //   species / chapters / specialZones / habitats / battle / casino 全部照旧；宝可方块选择器照旧。
   //   旧包留在列表里，免得 CDN 还发着旧文件时被误判成「未验证」。
-  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "242da9ca97", "d8f0c00f1d", "1c6ca6eb54", "784c82c0ab", "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313", "95e43dca13", "ed54d3cde5"]);
+  // 2026-12-25：线上换包（3e8639af06 → 84d26a2ecc，boot BUILD d26d21e3d6）。
+  //   用新包重建 DATA 逐字段比对：除了 appBuild / langBuild 两个字段外完全相同（归一化后两份构建产物逐字节一致）。
+  //   新包多了运行时的 `SPECIALS`（圣诞皮卡丘 90125 / 插画家皮卡丘 90225 / Pika'Squette 90025）；
+  //   构建脚本现在会把它们并进 species（见 scripts/build.mjs），DATA 基线改指 84d26a2ecc，旧包留在列表里。
+  const COMPATIBLE_APP_BUILDS = new Set([DATA.appBuild, "3e8639af06", "242da9ca97", "d8f0c00f1d", "1c6ca6eb54", "784c82c0ab", "4a1547283b", "04653a29e3", "d013573e60", "d9070633e4", "6cf4932077", "f382fb907a", "f0f2fa4e23", "c6e894e455", "355cbfe644", "7acad22262", "021c85dbba", "6e45170313", "95e43dca13", "ed54d3cde5"]);
   const ROAMING_GROUPS = DATA.roamingGroups;
   const ROAMING_LEGENDARIES = ROAMING_GROUPS.flatMap(({ ids }) => ids);
   const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
@@ -413,6 +417,8 @@
       guideMissingSuffix: "（缺）",
       guideNoNeed: "需道具进化",
       guideStandInReady: "正主缺 {n} 只，先用同族的顶上",
+      guideSupplementStatus: "推图补员：还缺 {list}",
+      guideSupplementWaiting: "推图补员等条件：还缺 {list}",
       autoBuddyTitle: "自动伙伴练级", autoBuddy: "自动选择并轮换伙伴宝可梦",
       autoBuddyScope: "伙伴候选范围", autoBuddyScopeAll: "队伍内外全部", autoBuddyScopeTeam: "仅队伍内", autoBuddyScopeBox: "仅队伍外（电脑中）",
       autoBuddyNote: "从所选范围中选择综合能力最高、且未达到该地区徽章等级上限的宝可梦；达到上限或100级后自动选择下一只。战斗和事件进行中不会切换。",
@@ -769,6 +775,8 @@
       guideMissingSuffix: " (missing)",
       guideNoNeed: "item evo",
       guideStandInReady: "{n} missing, filled with same-family stand-ins",
+      guideSupplementStatus: "Story supplement: missing {list}",
+      guideSupplementWaiting: "Story supplement waiting: missing {list}",
       autoBuddyTitle: "Automatic Buddy training", autoBuddy: "Automatically choose and rotate the Buddy",
       autoBuddyScope: "Buddy candidate range", autoBuddyScopeAll: "Team and PC", autoBuddyScopeTeam: "Team only", autoBuddyScopeBox: "PC only (outside team)",
       autoBuddyNote: "Chooses the highest combined-stat Pokemon in the selected range that is below its regional badge level cap, then rotates at the cap or level 100. It never switches during battles or events.",
@@ -1096,6 +1104,11 @@
     duplicateKeep: null,
     collectionQueue: [],
     collectionQueueSignature: "",
+    // 推图卡关 → 临时补员（261225.1）：{ chapter, region, routeKey, missing:[{id,name}], startedAt }。
+    // 只在「推图卡关触发、还没补齐」的 collect 期间有值；guideSupplementPlan 是这一 tick 选出的目标。
+    guideSupplement: null,
+    guideSupplementPending: null,
+    guideSupplementPlan: null,
     waitingPlan: null,
     // 游走传说：只读搜索词 / 选中编号（与「获取途径」同款，不落盘）。
     sourceQuery: "",
@@ -2550,6 +2563,11 @@
     const foe = { id: enemy.id, level: enemy.level, shiny: false, rank: 0 };
     const allyStats = battleStats(mon);
     const enemyStats = battleStats(foe);
+    // 资料缺失的物种（例如游戏新加、DATA 还没收录的特殊个体）返回一份「打不过」的保守估计，
+    // 不能让这里的空指针把整轮配队打断（issue #2：圣诞皮卡丘 90125）。
+    if (!allyStats || !enemyStats) {
+      return { clears: false, tempo: -99, turnsToWin: Infinity, turnsToLose: 0, outgoing: 0, incoming: 0 };
+    }
     const outgoing = bestDamageMove(mon, foe).damage;
     const incoming = bestDamageMove(foe, mon, { enemy: true }).damage;
     const turnsToWin = Math.ceil(enemyStats.hp / Math.max(1, outgoing));
@@ -2864,6 +2882,7 @@
       unit.confusionCycle = ((unit.confusionCycle || 0) + 1) % Math.max(1, Math.round(1 / (DATA.battle?.confusionSelfHitChance || 1 / 3)));
       if (unit.confusionCycle === 1) {
         const stats = battleStats(unit);
+        if (!stats) return { skip: true };
         const damage = Math.max(1, Math.floor((2 * unit.level / 5 + 2) * 40 * stats.atk / Math.max(1, stats.def) / 50 + 2));
         unit.hp = Math.max(0, unit.hp - damage);
         return { skip: true, selfDamage: damage };
@@ -3360,7 +3379,17 @@
     const enemies = enemyProfiles(enemyIds, fallbackLevel);
     const currentFive = new Set(save.teamSets?.list?.[4] || save.team || []);
     const rawCandidates = candidateOverride ?? teamCandidatesForRecommendation(save);
-    const candidates = removeClearlyDominatedCandidates(save, rawCandidates, enemies, fallbackLevel);
+    // 资料缺失的物种不进评分：battleProfile / scoreCandidate 都按 DATA.species 算，
+    // 查不到就会在 duelEstimate 里炸（issue #2：圣诞皮卡丘 90125）。跳过它们并写明编号，
+    // 其余的照常配队；游戏新加了没收录的个体时也不至于整轮配队停摆。
+    const candidateSpeciesKnown = (mon) => Boolean(species(mon?.id));
+    const skippedSpeciesIds = [...new Set(rawCandidates.filter((mon) => !candidateSpeciesKnown(mon))
+      .map((mon) => Number(mon?.id) || String(mon?.id)))];
+    if (skippedSpeciesIds.length && typeof log === "function") {
+      log(`配队跳过资料缺失的候选：${skippedSpeciesIds.join("、")}（其余成员照常配队）`, "error");
+    }
+    const knownCandidates = rawCandidates.filter(candidateSpeciesKnown);
+    const candidates = removeClearlyDominatedCandidates(save, knownCandidates, enemies, fallbackLevel);
     const preferredUids = new Set(preferredTeamCandidates(save).map((mon) => String(mon.uid)));
     const availableIdentities = new Set(candidates.map(teamIdentity));
     const selected = [];
@@ -7330,9 +7359,15 @@
       }
     }
 
-    const preferred = prerequisitePlan || refreshCollectionQueue(save)[0] || null;
+    // 推图卡关的临时补员（261225.1，issue #3）：只刷攻略缺的、当前地区能上场的成员；补齐自动回推图。
+    if (runtime.guideSupplement) {
+      const supplementHandled = await guideSupplementTick(save);
+      if (supplementHandled) return;
+    }
+
+    const preferred = prerequisitePlan || runtime.guideSupplementPlan || refreshCollectionQueue(save)[0] || null;
     if (runtime.targetPlan && !runtime.targetPlan.roaming && preferred && preferred.speciesId !== runtime.targetPlan.speciesId) {
-      const shouldPreempt = runtime.targetPlan.moneyFarm
+      const shouldPreempt = Boolean(runtime.guideSupplementPlan) || runtime.targetPlan.moneyFarm
         || comparePriority(planPriority(save, preferred), planPriority(save, runtime.targetPlan)) < 0;
       if (shouldPreempt) {
         const oldName = runtime.targetPlan.moneyFarm ? t("moneyFarm") : species(runtime.targetPlan.speciesId)?.n;
@@ -7345,9 +7380,11 @@
     }
 
     if (runtime.targetPlan?.speciesId && !runtime.targetPlan.roaming && !isSpecialComplete(save, runtime.targetPlan.speciesId)) {
-      const stillAvailable = collectionPlansForSpecies(save, runtime.targetPlan.speciesId).some((plan) => (
-        plan.chapter === runtime.targetPlan.chapter && plan.zone === runtime.targetPlan.zone
-      ));
+      // 补员目标是按「当前地区」单独算的（不受普通收集的地区范围设置影响），同一个目标就视为仍可用。
+      const stillAvailable = Boolean(runtime.guideSupplementPlan && runtime.guideSupplementPlan.speciesId === runtime.targetPlan.speciesId)
+        || collectionPlansForSpecies(save, runtime.targetPlan.speciesId).some((plan) => (
+          plan.chapter === runtime.targetPlan.chapter && plan.zone === runtime.targetPlan.zone
+        ));
       if (!stillAvailable) {
         log(`${species(runtime.targetPlan.speciesId)?.n || runtime.targetPlan.speciesId}当前昼夜或天气条件已变化，重新规划目标`);
         runtime.target = null;
@@ -7358,7 +7395,7 @@
     }
 
     if (!runtime.targetPlan || (runtime.targetPlan.speciesId && isSpecialComplete(save, runtime.targetPlan.speciesId))) {
-      const next = prerequisitePlan || chooseMissingPlan(save);
+      const next = prerequisitePlan || runtime.guideSupplementPlan || chooseMissingPlan(save);
       if (!next) {
         const unlock = collectionStoryUnlockPlan(save);
         if (unlock) {
@@ -8323,6 +8360,11 @@
     runtime.targetPlan = null;
     runtime.collectionQueue = [];
     runtime.collectionQueueSignature = "";
+    // 推图卡关的临时补员：只有 guideStuckFallback 带着 pending 标记进来的 collect 才保留；
+    // 玩家自己点「普通图鉴收集」或任何别的模式进来，一律清掉，不替人做主。
+    runtime.guideSupplement = mode === "collect" && runtime.guideSupplementPending ? runtime.guideSupplementPending : null;
+    runtime.guideSupplementPending = null;
+    runtime.guideSupplementPlan = null;
     runtime.waitingPlan = null;
     runtime.teamPlan = null;
     runtime.chapterReset = null;
@@ -8371,6 +8413,9 @@
     runtime.teamPlan = null;
     runtime.chapterReset = null;
     runtime.userTeamOverride = false;
+    runtime.guideSupplement = null;
+    runtime.guideSupplementPending = null;
+    runtime.guideSupplementPlan = null;
     runtime.collectionQueue = [];
     runtime.collectionQueueSignature = "";
     runtime.waitingPlan = null;
@@ -8717,7 +8762,8 @@
         isDitto,
         stage,
         noEgg,
-        lays: !isDitto && !noEgg && (lucky || (!flags.g && !flags.m)),
+        // 特别个体（SPECIALS，如圣诞皮卡丘）在游戏里 `unique:true` → 稀有度档 4，同样不产蛋。
+        lays: !isDitto && !noEgg && (lucky || (!flags.g && !flags.m && !flags.unique)),
       };
     });
     if (cacheKey) store.resCache = { key: cacheKey, value };
@@ -14678,6 +14724,8 @@
         if (setting === "guideTeam") {
           runtime.guideRetryAt = 0;
           runtime.guideMissing = null;
+          runtime.guideSupplement = null;
+          runtime.guideSupplementPlan = null;
           renderStatus();
         }
         // 清单行内的开关勾完要就地重算「未开启 / 待办」，否则文字还停在旧状态。
@@ -14739,6 +14787,8 @@
         // 换路线等于换一套人，卡关记账要重来；面板上那行小结也得立刻跟着变。
         runtime.guideRetryAt = 0;
         runtime.guideMissing = null;
+        runtime.guideSupplement = null;
+        runtime.guideSupplementPlan = null;
         saveSettings();
         renderStatus();
       }
@@ -16995,9 +17045,18 @@
       const extra = manual.length
         ? `（其中 ${guideMissingText(manual)} 助手抓不到，得手动：${manual.map((item) => guideObtainHint(save, item.id)).filter(Boolean).join("；")}）`
         : "";
-      log(`${name}：攻略阵容还缺 ${resolved.missing.length} 只 —— ${list}；切到图鉴收集去补齐${extra}`, "error");
-      notifyUser("攻略阵容缺成员，已切到图鉴收集", `${name} 需要：${list}${extra}。收集到之后回到推图即可。`);
+      log(`${name}：攻略阵容还缺 ${resolved.missing.length} 只 —— ${list}；切到临时补员：只刷当前地区能上阵的成员（含进化前形态），六只齐了自动回推图${extra}`, "error");
+      notifyUser("攻略阵容缺成员，先临时补员", `${name} 需要：${list}${extra}。补齐后会自动回到推图。`);
       runtime.guideMissing = resolved.missing.map((item) => item.name);
+      // 推图卡关 → 临时补员（issue #3）：记住原推图章节 / 地区 / 缺的成员，只把这几只（及其进化前形态）
+      // 放进收集队列，补齐就自动切回推图；普通图鉴收集照旧留给玩家自己点。
+      runtime.guideSupplementPending = {
+        chapter: Number(frontier),
+        region: chapter(frontier)?.region || currentRegion(save),
+        routeKey,
+        missing: resolved.missing.map((item) => ({ id: Number(item.id) || 0, name: item.name })),
+        startedAt: Date.now(),
+      };
       startMode("collect");
       return true;
     }
@@ -17007,6 +17066,104 @@
     });
     log(`${name}：整章模拟没过，改用攻略阵容（${resolved.mons.map((mon) => species(mon.id)?.n || mon.id).join("、")}）${standText.length ? `；替补 ${standText.join("；")}` : ""}`);
     await exclusive("应用攻略阵容", () => applyRecommendedTeam(guideTeamPlan(resolved, frontier), "攻略阵容（卡关自动切换）"));
+    return true;
+  }
+
+  // ── 推图卡关 → 临时补员（261225.1，issue #3） ────────────────────────────
+  // 只刷「当前地区能上阵」的缺失成员及其进化前形态（按攻略行顺序，先正主后前置）。
+  // 普通收集队列（buildCollectionQueue）照旧不动；补员只是给 collectTick 一个优先目标。
+  function guideSupplementPlan(save) {
+    const supp = runtime.guideSupplement;
+    if (!supp) return null;
+    const region = supp.region || currentRegion(save);
+    const chapters = DATA.chapters.filter((item) => (
+      item.region === region && item.index <= Number(save.adv?.unlocked || 0) && !chapterSwitchBlocked(item.index)
+    ));
+    const now = Number(save.lastTick) || Date.now();
+    const seen = new Set();
+    const candidates = [];
+    for (const item of supp.missing || []) {
+      const id = Number(item.id) || 0;
+      if (!id) continue;
+      // 正主在前，前置形态按「离正主近」排（guideAncestorOptions 已经是这个顺序）。
+      for (const option of [{ id }, ...guideAncestorOptions(id)]) {
+        const candidate = Number(option.id) || 0;
+        if (!candidate || seen.has(candidate)) continue;
+        seen.add(candidate);
+        // 图鉴里已经有的（哪怕只在别的地区）收集模式不会再抓；跳过，免得目标刚设好就被判「已完成」。
+        if (isCaught(save, candidate)) continue;
+        candidates.push(candidate);
+      }
+    }
+    for (const candidate of candidates) {
+      const plans = plansForSpecies(save, candidate, now, { chapters });
+      if (plans.length) return plans[0];
+    }
+    return null;
+  }
+
+  // 补员 tick：在 collectTick 里调用。
+  //   返回 true  = 这一 tick 处理完了（补齐切回推图 / 暂时补不齐、已经给出原因并停在原地等）；
+  //   返回 false = 有可刷目标，runtime.guideSupplementPlan 已备好，交给 collectTick 正常流程。
+  async function guideSupplementTick(save) {
+    runtime.guideSupplementPlan = null;
+    const supp = runtime.guideSupplement;
+    if (!supp) return false;
+    const name = chapter(supp.chapter)?.name || `章节${supp.chapter}`;
+    const row = guideRowFor(supp.routeKey, supp.chapter);
+    if (!row) {
+      log("推图补员：攻略行已失效（路线或章节变了），取消补员");
+      runtime.guideSupplement = null;
+      return false;
+    }
+    const resolved = resolveGuideTeam(save, row);
+    if (!resolved.missing.length) {
+      if (runtime.tabYield) return true;
+      // 「六只可上阵」和面板同一判据：resolveGuideTeam 不再缺人（正主或同族前置替补）。
+      log(`推图补员完成：${name} 攻略阵容六只齐了 → 回到推图重新配队`);
+      notifyUser("推图补员完成", `${name} 的攻略阵容已补齐，已切回推图。`);
+      runtime.guideRetryAt = 0;
+      startMode("push");
+      return true;
+    }
+    supp.missing = resolved.missing.map((item) => ({ id: Number(item.id) || 0, name: item.name }));
+    const plan = guideSupplementPlan(save);
+    const missingText = guideMissingText(resolved.missing);
+    if (plan) {
+      runtime.guideSupplementPlan = plan;
+      runtime.teamStatus = t("guideSupplementStatus").replace("{list}", missingText);
+      const key = `dex:${plan.speciesId}`;
+      if (supp.lastTarget !== key) {
+        supp.lastTarget = key;
+        const hint = resolved.missing.map((item) => guideObtainHint(save, item.id)).filter(Boolean).join("；");
+        log(`推图补员：${name} 还缺 ${missingText} → 先抓 ${species(plan.speciesId)?.n || plan.speciesId}（${chapter(plan.chapter)?.name || `章节${plan.chapter}`} · ${plan.zone}）${hint ? `；${hint}` : ""}`);
+      }
+      return false;
+    }
+    // 当前地区暂时没有可刷来源：把缺谁、为什么、怎么拿说清楚，停在原地等（不落回普通图鉴收集）。
+    const reasons = resolved.missing.map((item) => {
+      const id = Number(item.id) || 0;
+      if (!id) return `${item.name}（攻略里的名字没认出来）`;
+      const hint = guideObtainHint(save, id);
+      const route = wildRouteOf(id);
+      const inRegion = route && chapter(route.chapter)?.region === supp.region;
+      const why = isCaught(save, id)
+        ? "图鉴里已有，但当前地区不能上阵（跨地区限制）"
+        : hint || (route && !inRegion
+          ? `野外有（${route.chapterName} · ${route.routeName}），但不在当前地区`
+          : route ? `野外有（${route.chapterName} · ${route.routeName}），但还没解锁` : "助手找不到可刷的来源");
+      return `${item.name}(${id})：${why}`;
+    });
+    const waitingKey = `guide:waiting:${supp.chapter}:${missingText}`;
+    if (runtime.target !== waitingKey) {
+      runtime.target = waitingKey;
+      runtime.targetPlan = null;
+      runtime.teamPlan = null;
+      runtime.waitingPlan = null;
+      log(`推图补员暂时补不齐：${name} 还缺 ${missingText} —— ${reasons.join("；")}`, "error");
+      notifyUser("推图补员暂时补不齐", `${name} 还缺：${missingText}\n${reasons.join("\n")}`);
+    }
+    runtime.teamStatus = t("guideSupplementWaiting").replace("{list}", missingText);
     return true;
   }
 

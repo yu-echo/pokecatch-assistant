@@ -61,6 +61,9 @@ test("generated data matches the inspected game build", () => {
   //   · mega.spotFresh.from 30 → 35（定点刷新的保底次数）；
   //   · mega.chapter.pity.shinyFrom 5 → 10（章节首领异色保底次数）。
   //   lang 包 2bd229d5ee：0 条文案差异；species / chapters / specialZones / habitats / battle / casino 全部照旧。
+  // 84d26a2ecc 是 2026-12-25 线上包（boot BUILD d26d21e3d6，lang dd74fd52d5）：与 3e8639af06 除 appBuild/langBuild
+  //   外逐字段一致（归一化后构建产物逐字节相同）；新包多了运行时的 SPECIALS（90125/90225/90025），
+  //   构建脚本提取进 species → 907 → 910（基础 721 + 特殊形态 189）。
   // 242da9ca97 是 2026-12-16 晚线上新包（784c82c0ab → 242da9ca97）：与上一版逐字段比只有 3 处差异：
   //   · 章节 67（七宝市 Maillard）第 5 步 levelBand [20,21] → [18,20]；
   //   · 推币机天空币 every 100 → 50，bins 权重 30/66/80/66/30 → 24/80/64/80/24；
@@ -75,11 +78,11 @@ test("generated data matches the inspected game build", () => {
   // 04653a29e3 是 2026-12-09 19:30 游戏自己弹「有新版本」那次换的包：同样**只换了哈希**。
   // d013573e60（12-08 23:01）是上一版：章节没变，只有朋友狩猎区从 197 个物种缩到 94。
   // bd2af65dff（12-08 中午）带进来的卡洛斯（dex 650–721、章节 84–101）全部保留。
-  assert.equal(data.appBuild, "3e8639af06");
-  assert.equal(data.langBuild, "2bd229d5ee");
+  assert.equal(data.appBuild, "84d26a2ecc");
+  assert.equal(data.langBuild, "dd74fd52d5");
   assert.deepEqual(data.mega.spotFresh, { from: 35, step: 0.005 });
   assert.equal(data.mega.chapter.pity.shinyFrom, 10);
-  assert.equal(Object.keys(data.species).length, 907);
+  assert.equal(Object.keys(data.species).length, 910);
   assert.equal(data.chapters.length, 102);
   assert.equal(data.species[4].n, "小火龙");
   assert.deepEqual(data.species[4].t, ["fire"]);
@@ -165,7 +168,7 @@ test("compatibility verifies known bundles and allows structurally compatible un
   const unknown = validateCompatibility();
   assert.equal(unknown.ok, true);
   assert.equal(unknown.verified, false);
-  assert.equal(unknown.expected, "3e8639af06, 242da9ca97, 04653a29e3, fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313, 95e43dca13");
+  assert.equal(unknown.expected, "84d26a2ecc, 242da9ca97, 04653a29e3, fa3dcbd8be, d9070633e4, 6cf4932077, f382fb907a, f0f2fa4e23, c6e894e455, 355cbfe644, 7acad22262, 021c85dbba, 6e45170313, 95e43dca13");
   document.querySelector = (selector) => selector === "#timeline" ? null : {};
   const incompatible = validateCompatibility();
   assert.equal(incompatible.ok, false);
@@ -543,7 +546,7 @@ test("new regions accept missing presets and only recommend locally available Po
   assert.equal(requiredTeamSize(save), 4);
   assert.equal(requiredTeamSize({ ...save, link: { ...save.link, side: "from" } }), 2);
   assert.ok(source.includes("const rawCandidates = candidateOverride ?? teamCandidatesForRecommendation(save);"));
-  assert.ok(source.includes("removeClearlyDominatedCandidates(save, rawCandidates"));
+  assert.ok(source.includes("removeClearlyDominatedCandidates(save, knownCandidates"));
   assert.ok(source.includes("const fullTeamSize = requiredTeamSize(save);"));
 });
 
@@ -773,7 +776,7 @@ test("special legendary zones include locations and unlock conditions", () => {
 });
 
 test("alternate forms use the game's visible Pokedex numbers", () => {
-  assert.equal(Object.keys(data.species).length, 907);
+  assert.equal(Object.keys(data.species).length, 910);
   assert.equal(data.species[201].d, "201-A");
   assert.equal(data.species[20107].d, "201-H");
   assert.equal(data.species[20107].n, "未知图腾 H");

@@ -211,6 +211,25 @@ if (!Number.isFinite(shinyStatBonus) || !undergroundStats) throw new Error("stat
 const kalos = evaluateLiteral(extractLiteralEndingAtPattern(/\.KALOS=\{/, "{", "}"));
 const forms = extractFormsList(kalos, pokedex);
 
+// 特别个体：游戏运行时 `a.SPECIALS=function(){const t=[…]}` 往 POKEDEX 追加的那几只
+// （圣诞皮卡丘 90125 / 插画家皮卡丘 90225 / Pika'Squette 90025 …），不在 POKEDEX 字面量里。
+// 表的结构：{ id, base, name? | label?, types?, stats?, learn?, noShiny?, unique? }。
+// 老包没有这一块就返回空数组；表格存在却读不出来时直接抛错，别让「静默少几只」混过去。
+function extractSpecialList() {
+  const start = bundle.indexOf(".SPECIALS=function(");
+  if (start < 0) return [];
+  const body = bundle.slice(start, Math.min(bundle.length, start + 60_000));
+  const match = /=\s*\[/.exec(body);
+  if (!match) throw new Error("SPECIALS table not found");
+  const literalStart = match.index + match[0].length - 1;
+  const list = evaluateLiteral(sliceBalanced(body, literalStart, "[", "]", "SPECIALS"));
+  if (!Array.isArray(list) || !list.every((item) => item && Number(item.id) && Number(item.base))) {
+    throw new Error("SPECIALS table is malformed");
+  }
+  return list;
+}
+const specialList = extractSpecialList();
+
 // ── 地下升星 / 宝石（a.Underground）────────────────────────────────────
 // 宝石 key 形如 `"{属性}:{档位}"`，档位 0..4（4 = 蛋白石，只给 supreme mega 升星用）。
 //   `gemKey(id)`  = 主属性 + ":" + ht(id)，`ht` 把 tierIndex 5 压成 4、其余夹到 0..3
@@ -1008,6 +1027,38 @@ for (const form of forms) {
     // 超级进化形态标记：对应游戏 `FORMS.isMega(id)`（形态表里的 `mega` 位）。
     // 队伍规则「一队只能一只 mega」靠它判；缺了它，推荐会把两只 mega 放进同一队。
     ...(form.mega ? { mega: true } : {}),
+  };
+}
+
+// SPECIALS：继承基础物种（`base`），名字走语言包（`label` 是法文键：「Pikachu de Noël」→ 圣诞皮卡丘）；
+// `learn` 是整张学习表的替换（不是叠加），没有就沿用基础物种。`d` 接着普通特殊形态的字母排，
+// 家族图鉴 / PC 搜索才认得出它是基础物种的形态（例如 25-A / 25-B / 25-C）。
+// 攻击 / 防御 / 血量等 6 项照游戏 `stats` 的键序转成 `s` 数组。
+for (const special of specialList) {
+  const base = compactSpecies[special.base];
+  if (!base) continue;
+  const index = formIndexes.get(special.base) || 0;
+  formIndexes.set(special.base, index + 1);
+  const suffix = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[index] || `S${index + 1}`;
+  const stats = special.stats
+    ? [special.stats.hp, special.stats.atk, special.stats.def, special.stats.spa, special.stats.spd, special.stats.spe]
+    : base.s;
+  const learn = Array.isArray(special.learn)
+    ? special.learn
+      .filter(([, key]) => moves[key])
+      .map(([level, key]) => [level, key])
+      .sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]))
+    : base.l;
+  const label = special.name || special.label || "";
+  compactSpecies[special.id] = {
+    ...base,
+    n: translate(label) || base.n,
+    t: special.types || base.t,
+    s: stats,
+    l: learn,
+    d: `${special.base}-${suffix}`,
+    // 游戏里的 SPECIALS 条目一律带 `unique:!0`（稀有度档 Ua=4）：不能产蛋、不能交换。
+    unique: true,
   };
 }
 

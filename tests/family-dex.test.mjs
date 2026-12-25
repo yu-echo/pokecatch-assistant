@@ -66,7 +66,7 @@ function api() {
   return sandbox.result;
 }
 
-test("基础物种与特殊形态：721 个基础编号 + 186 个特殊形态，编号沿用基础全国编号", () => {
+test("基础物种与特殊形态：721 个基础编号 + 189 个特殊形态，编号沿用基础全国编号", () => {
   const p = api();
   assert.equal(p.speciesBaseDexNumber(6), 6);
   assert.equal(p.speciesBaseDexNumber(70061), 6, "喷火龙 (Méga X) 的 d=6-A → 归 No.6");
@@ -80,11 +80,13 @@ test("基础物种与特殊形态：721 个基础编号 + 186 个特殊形态，
   assert.equal(p.specialFormIdsOf(201).includes(201), false, "基础条目不算自己的形态");
   const summary = p.familyDexSummary({ dex: { 25: { caught: 1 }, 70061: { caught: 1 } } });
   assert.equal(summary.base.total, 721);
-  assert.equal(summary.forms.total, 186);
+  assert.equal(summary.forms.total, 189);
   assert.equal(summary.base.caught, 1);
   assert.equal(summary.forms.caught, 1);
   assert.equal(summary.base.missing.includes(25), false);
   assert.ok(summary.base.missing.includes(1));
+  // 261225.1：SPECIALS 三只（Pika'Squette / 插画家皮卡丘 / 圣诞皮卡丘）挂在 25 号家族下面。
+  assert.deepEqual(Array.from(p.specialFormIdsOf(25)), [90025, 90125, 90225]);
 });
 
 test("搜索：精确编号 / 基础编号 / 全名 / 前缀排前，属性兜底；形态可精确搜到", () => {
@@ -97,6 +99,8 @@ test("搜索：精确编号 / 基础编号 / 全名 / 前缀排前，属性兜�
   assert.equal(six[0].id, 6, "基础编号命中喷火龙");
   assert.equal(six.some((hit) => hit.id === 70061), false, "基础编号不把两只 mega 混进候选");
   assert.equal(p.familyMatchQuery("皮卡丘")[0].id, 25);
+  assert.equal(p.familyMatchQuery("圣诞皮卡丘")[0].id, 90125, "特殊个体按名字能搜到");
+  assert.equal(p.familyMatchQuery("插画家皮卡丘")[0].id, 90225);
   assert.ok(p.familyMatchQuery("皮卡").length > 0 && p.familyMatchQuery("皮卡").every((hit) => hit.name.includes("皮卡")));
   const fairy = p.familyMatchQuery("fairy");
   assert.equal(fairy.length, 10, "属性匹配封顶 10 条");
@@ -134,6 +138,8 @@ test("进化家族报告：按进化顺序列出成员、进化条件与每只�
   const baseReport = p.familyDexReport({ dex: {} }, 25);
   assert.equal(baseReport.anchorForm, null);
   assert.equal(baseReport.base.total, 3, "皮丘 → 皮卡丘 → 雷丘");
+  const pikaNode = baseReport.nodes.find((node) => node.id === 25);
+  assert.deepEqual(Array.from(pikaNode.forms, (form) => form.id), [90025, 90125, 90225], "25 号家族的特殊个体挂在皮卡丘下面");
   // 分支进化：伊布 8 个分支都在同一家族，条件带道具名。
   const eevee = p.familyDexReport({ dex: {} }, 133);
   assert.equal(eevee.nodes.length, 9);

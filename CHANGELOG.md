@@ -1,5 +1,26 @@
 # Changelog
 
+## 261225.1 — 2026-12-25
+
+### issue #2 特殊个体（圣诞皮卡丘 90125 等）入数据 + 配队空值防护；issue #3 推图卡关临时补员
+
+**#2 配队 `reading 'hp'` 报错（圣诞皮卡丘 90125）**
+
+- 根因：`DATA.species` 没有 90125 → `battleStats` 返回 `null` → `recommendTeam → removeClearlyDominatedCandidates → battleProfile → duelEstimate` 读 `allyStats.hp` 崩溃。
+- `scripts/build.mjs` 提取游戏包运行时表 `a.SPECIALS`（新包 `app.84d26a2ecc.js`）：`90025 Pika'Squette`（继承 25）、`90225 插画家皮卡丘`（继承 25）、`90125 圣诞皮卡丘`（电+冰，种族值 45/60/50/70/60/95，独立 15 招）；名字用语言包按 `label` 翻译（`Pikachu de Noël → 圣诞皮卡丘`、`Pikachu Illustrateur → 插画家皮卡丘`）；`d` 接在普通形态字母后（`25-A / 25-B / 25-C`），家族图鉴口径仍是 721 基础物种、特殊形态 186 → 189。
+- 数据基线随线上换包改到 `84d26a2ecc`（lang `dd74fd52d5`）：与 `3e8639af06` 逐字段比对只差 `appBuild / langBuild` 两个哈希；`COMPATIBLE_APP_BUILDS` 显式保留旧包 `3e8639af06`。
+- `recommendTeam`：评分前跳过 `species` 查不到的候选并记日志 `配队跳过资料缺失的候选：…`，其余成员照常配队。
+- `duelEstimate`：任一方 `battleStats` 为 null 时返回保守结果（`clears:false, tempo:-99`）；`beforeBattleAction` 混乱自伤补 null 保护。
+- `pensionResidents`：SPECIALS 三只在游戏里 `unique:true`（稀有度档 4，不产蛋 / 不可交换）→ `lays` 判据补 `!flags.unique`，可产蛋数仍 803（910 只 − 107 只不可产蛋）；`tests/pension-lays.test.mjs` 口径注释同步 910 / 107。
+
+**#3 推图卡关 → 临时补员（只刷攻略缺的成员，补齐自动回推图）**
+
+- `guideStuckFallback` 缺人切收集时不再进普通图鉴收集：先置 `runtime.guideSupplementPending`（原章节 / 地区 / routeKey / 缺失列表），`startMode("collect")` 里只有带 pending 的才落成 `runtime.guideSupplement`；玩家自己开收集 / 换模式 / 停止 / 切攻略开关或路线都会清掉。
+- `guideSupplementPlan`：补员队列 = 攻略缺失成员（按行顺序）+ `guideAncestorOptions` 前置形态，只取**当前地区已解锁章节**的 `plansForSpecies`（不受 `regionScope` 设置影响）；图鉴里已抓过（跨区不能上场）的跳过。
+- `guideSupplementTick`（`collectTick` 开头）：`resolveGuideTeam(save, row).missing.length === 0`（六只可上阵，含前置替补）→ 清补员、`guideRetryAt = 0`、`startMode("push")` 自动回推图重新配队；有目标 → 设 `runtime.guideSupplementPlan` 并抢占当前目标（`preferred / next / shouldPreempt`）；当前地区暂时没来源 → 写 `推图补员暂时补不齐：…`（缺谁 / 为什么 / `guideObtainHint` 路线）停在原地等，不落回普通收集。
+- 新增双语 `guideSupplementStatus / guideSupplementWaiting`。
+- 测试：`tests/special-species.test.mjs`（#2）、`tests/guide-supplement.test.mjs`（#3）；`tests/build-data.test.mjs`、`tests/family-dex.test.mjs` 同步 910 / 189 口径。
+
 ## 261224.7 — 2026-12-24
 
 ### 家族图鉴 · 特殊形态说明（补齐 261224.2 待办最后一项）

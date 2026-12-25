@@ -12,9 +12,9 @@ import { fileURLToPath } from "node:url";
 // 换包核对记录（bd2af65dff 相对 fa3dcbd8be）：
 //   NO_EGG  [137,442,479,47901,47902,47903,47904,47905,556,**707**]  多了钥圈儿
 //   LAYS     {490:489,489:489}                                      完全一致
-//   族谱 906 只（721 + 185 形态）→ 906 − 103 = 803 只可产蛋
-//   其中不可产蛋的 103 = 传说 51 + 幻兽 43（489/490 被 LAYS 放行）+ 百变怪 132 + 钥圈儿 707
-//                       + NO_EGG 里的 137/442/479/556 与罗托姆五形态 47901–47905
+//   族谱 910 只（721 + 189 形态，含 84d26a2ecc 新增的 3 只 SPECIALS）→ 910 − 107 = 803 只可产蛋
+//   不可产蛋的 107 = 传说/幻兽 95（489/490 被 LAYS 放行）− 2 + 百变怪 132 + SPECIALS 3 只（unique，档 4）
+//                     + NO_EGG 10（137/442/479/556/707 与罗托姆五形态 47901–47905）
 //
 // 注：超进化形态在游戏里 La=5（mega）也不产蛋，但真实存档里超级形态进不了培育屋，
 // 所以这里按族谱全量算出来的 803 就是游戏侧的天花板。
@@ -42,7 +42,7 @@ test("laying eligibility matches the game's rarity gate, not evolution stage", (
   const residents = loadResidents().pensionResidents(save);
   const byId = new Map(residents.map((resident) => [resident.id, resident]));
 
-  // 游戏侧算出来是 803 只可产蛋（906 − 103），对不上就是判据漂了
+  // 游戏侧算出来是 803 只可产蛋（910 − 107，含 3 只 SPECIALS 的 unique 不算），对不上就是判据漂了
   assert.equal(residents.filter((resident) => resident.lays).length, 803);
 
   // 三阶进化体：游戏允许，旧实现（stage<3）错误地排除了它们
