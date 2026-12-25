@@ -1,5 +1,16 @@
 # Changelog
 
+## 261225.3 — 2026-12-25
+
+### 交换/进化过场不再空点：LinkFx 动画等待播完（不点 ▼）；「反复战败回血」只对回血层报；CI 锚点自检白名单
+
+- 真机 2026-12-25 21:02：日志 `全屏结算点了 12 次还停在同一格（你的交换被接受了！），先放过它`，20:53 起还被记成 `「你的交换被接受了！」十分钟内已经跳过 3 次 —— 多半是在反复战败回血，队伍先练上去`。根因：`FX_TAP` 里带着 `.lk-more`（LinkFx 层的 ▼ 提示符）——游戏**没给它绑任何点击**，它只是「对话打完了」的动画提示；交换完成（`.rc-fx.lk-fx.tx-fx`，标题 `Ton offre a été acceptée !` / `你的交换被接受了！`）是正常动画，播到末尾才淡入 `.rc-tap`（点击继续）等一次 pointerdown。助手点的正是 ▼ → 连点 12 次不动 → 触发 `fxHold` 报错，又被 `noteFxSkipped` 当成「全屏结算」记进日志、十分钟三次就报「反复战败回血」。
+- `FX_TAP = ".rc-tap, .hx-tap, .gift-tap, .gd-ok"`（去掉 `.lk-more`）。`fxTapTarget` 在 LinkFx 层里只会拿到 `.rc-tap`（不透明时才返回），▼ 不再入选。
+- `tapThroughFx`：`const linkFx = layer.classList.contains("lk-fx")`；LinkFx 层先看 `.lk-ask`（「保留 / 放弃」这种要人选的按钮）——不代选，只提示一次 `过场里有一道要你选的问题（例如「保留 / 放弃」），助手不代选，等你动手`（`runtime.fxAskLayer`）；没弹出问题时 `fxTapTarget` 为空 → `return true` 占住这一 tick 等它自己播完，播完 `.rc-tap` 淡入后再 `pacedClick` 推进。LinkFx 层全程不进「跳过全屏结算」日志（`if (done && !linkFx) noteFxSkipped(title, layer)`）。
+- `noteFxSkipped(title, layer)`：「十分钟内已经跳过 N 次 —— 多半是在反复战败回血，队伍先练上去」只在 `layer.classList.contains("heal-fx")` 时才报；交换 / 进化 / 孵化这些正常动画重复了只闭嘴（`warned` 照样记），不再吓玩家。
+- 顺带修 CI 一直红的 `scripts/audit-compat.mjs`「页面锚点自检」：`ownAttrs` 漏了助手面板自己的 8 个 `pca-*` data 属性（`data-single / data-group / data-source-pick / data-family-pick / data-family-form / data-task-index / data-hunt-id / data-subgroup`），每条 run 都报 8 条 x0 失败；已加入白名单，本地复跑 `全部命中`。
+- 测试：`tests/cutscene-fx.test.mjs` 加「▼ 不是点击目标」与 async vm 用例（LinkFx 层：无 tap → 等待不点不记日志；有 `.rc-tap` → 点；有 `.lk-ask` → 不代选只提示一次）；`noteFxSkipped` 用例改用 `heal` / `hatch` 层并断言非回血层不报战败回血；`tests/geode-fx.test.mjs` 同步 `FX_TAP` 并断言与模板一致。
+
 ## 261225.2 — 2026-12-25
 
 ### 适配游戏 v0.6.32（app.84d26a2ecc）：树果补时长 + PC「Méga」筛选

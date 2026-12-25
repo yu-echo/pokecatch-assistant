@@ -54,7 +54,10 @@ const ownAttrs = ["act", "setting", "status", "tab", "tabpanel", "grp", "region"
   "select-setting", "number-setting", "roamer", "auto-hint", "guide-hint", "zone",
   // 助手自己的更新提示：横幅 / 徽章 / 折叠栏标记 / 检查更新里的状态与历史 / 超级石筛选按钮，
   // 以及面板自己用到的 data-mega-filter 等，游戏包里当然没有。
-  "update-bar", "update-text", "update-native", "update-status", "update-history", "mega-filter"];
+  "update-bar", "update-text", "update-native", "update-status", "update-history", "mega-filter",
+  // 261225.3：面板自己的分组 / 子页签、图鉴筛选芯片、任务队列与捕获队列按钮（都是 pca-* 里画的），
+  // 之前在 CI 的「页面锚点自检」里被当成了要跟游戏包核对的锚点 → 永远 8 条对不上。
+  "group", "subgroup", "single", "source-pick", "family-pick", "family-form", "task-index", "hunt-id"];
 const dataAttrs = [...new Set([...template.matchAll(/\[data-([a-z0-9-]+)/g)].map((m) => m[1]))]
   .filter((name) => !ownAttrs.includes(name));
 

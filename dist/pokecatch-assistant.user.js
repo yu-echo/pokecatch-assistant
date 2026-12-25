@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261225.2
+// @version      261225.3
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261225.2";
+  const VERSION = "261225.3";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -1087,6 +1087,8 @@
     fxAt: 0,
     fxHold: 0,
     fxWarned: "",
+    // 过场里弹出「保留 / 放弃」这种要人选的按钮（`.lk-ask`）时只提示一次。
+    fxAskLayer: null,
     // 过场日志去重：title -> { at, count, warned }
     fxLog: {},
     sideNote: "",
@@ -9764,7 +9766,11 @@
   // 「跳过」是游戏自带的按钮（Passer ⏭）：点一下直接把整段动画快进掉，
   // 比一步一步点「点击继续」省事得多，所以优先用它。
   const FX_SKIP = ".fx-skip, .gd-skip";
-  const FX_TAP = ".rc-tap, .hx-tap, .gift-tap, .gd-ok, .lk-more";
+  // 能把过场往前推的按钮。注意**不含 `.lk-more`**：LinkFx（交换 / 进化 / 兑换…，`.rc-fx.lk-fx`）
+  // 里的 ▼ 只是个「对话打完了」的提示符，游戏没给它绑任何点击，点它毫无反应。
+  // 真机 2026-12-25 21:02：交换完成层「你的交换被接受了！」被当成「全屏结算点了 12 次还停在同一格」，
+  // 20:53 还被判成「十分钟内跳过 3 次 —— 多半是在反复战败回血」，就是点 ▼ 空点空转出来的。
+  const FX_TAP = ".rc-tap, .hx-tap, .gift-tap, .gd-ok";
   // 兜底认文案：游戏换语言或改了类名，只要还写着「点击继续」就还能点。
   const FX_TAP_TEXT = /^(?:点击继续|點擊繼續|Touche pour continuer|Tap to continue|Toca para continuar|Pulsa para continuar)$/i;
 
@@ -9848,12 +9854,15 @@
     return "quiet";
   }
 
-  function noteFxSkipped(title) {
+  function noteFxSkipped(title, layer) {
     const key = title || "过场";
     runtime.fxLog = runtime.fxLog || {};
     const now = Date.now();
     const seen = runtime.fxLog[key];
     const verdict = fxLogVerdict(seen, now);
+    // 只有战斗失败回血那一层（`.heal-fx`）才谈得上「反复战败」；交换 / 进化 / 孵化这些
+    // 是正常动画，重复了也只是闭嘴，绝不能把玩家吓成「队伍先练上去」。
+    const defeat = Boolean(layer?.classList?.contains?.("heal-fx"));
     runtime.fxLog[key] = {
       at: now,
       count: verdict === "log" ? 1 : (Number(seen?.count) || 0) + 1,
@@ -9863,7 +9872,7 @@
       log(`跳过全屏结算${title ? `：${title}` : ""}`);
       return;
     }
-    if (verdict === "warn") {
+    if (verdict === "warn" && defeat) {
       log(`「${key}」十分钟内已经跳过 ${runtime.fxLog[key].count} 次 —— 多半是在反复战败回血，队伍先练上去`, "error");
     }
   }
@@ -9912,8 +9921,23 @@
       // 判定连开场那一帧都要算：`.gift-balls` 先建、球后渲染，这中间一个 `.gift-ball` 都没有，
       // 旧判据认不出来就去点那颗还隐着的「点击继续」—— 真机 2026-12-09 那 12 次空点就是这么来的。
       if (layer.classList.contains("gift") || layer.querySelector(".gift-balls")) continue;
+      // LinkFx 动画（`.rc-fx.lk-fx`：交换 / 进化 / 兑换…）：它自己会一路播到末尾，
+      // 这时才淡入「点击继续」等一次 pointerdown；中途只有 ▼ 提示符，没有任何能推它的东西。
+      // 所以中途占住这一 tick 等它（不动手），播完再点；也不计入「全屏结算」日志（这是正常动画）。
+      const linkFx = Boolean(layer.classList?.contains?.("lk-fx"));
+      if (linkFx && layer.querySelector(".lk-ask")) {
+        // 播到一半弹出「保留 / 放弃」这类要人选的按钮：不代选，也不空点。
+        if (runtime.fxAskLayer !== layer) {
+          runtime.fxAskLayer = layer;
+          log("过场里有一道要你选的问题（例如「保留 / 放弃」），助手不代选，等你动手");
+        }
+        return true;
+      }
       const tap = fxTapTarget(layer);
-      if (!tap) continue;
+      if (!tap) {
+        if (linkFx) return true;
+        continue;
+      }
       const title = (layer.querySelector(".rc-title, .hx-title, .hm-title")?.textContent || "").trim();
       const step = `${layer.className}|${tap.className}|${(tap.textContent || "").trim().slice(0, 16)}`;
       // 一步点完往往还是同一层（孵化要连点好几次）。同一格没进展就慢一点，
@@ -9948,7 +9972,7 @@
       } else {
         done = await exclusive("跳过结算动画", act);
       }
-      if (done) noteFxSkipped(title);
+      if (done && !linkFx) noteFxSkipped(title, layer);
       return done;
     }
     return false;

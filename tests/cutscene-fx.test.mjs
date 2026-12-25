@@ -21,7 +21,7 @@ function loadFxPicker() {
       opacity: node._opacity,
     });
     ${template.slice(start, end)}
-    return { fxVisible, fxTapTarget, FX_LAYERS };
+    return { fxVisible, fxTapTarget, FX_LAYERS, FX_TAP };
   `;
   return new Function(source)();
 }
@@ -126,6 +126,21 @@ test("the picker prefers the game's Skip and waits for the fade-in", () => {
   assert.ok(fxTapTarget(renamed), "the text fallback must still find Tap to continue");
 });
 
+// 真机 2026-12-25 21:02：交换完成层「你的交换被接受了！」被连点 12 次还停在同一格。
+// LinkFx 的 ▼（.lk-more）只是个提示符，游戏没给它绑点击 —— 不能把它算进可点目标。
+test("the LinkFx ▼ hint is not a tap target; only Tap-to-continue moves it", () => {
+  const { fxTapTarget, FX_TAP } = loadFxPicker();
+  assert.ok(!FX_TAP.includes(".lk-more"), "the ▼ dialogue hint must not be treated as a button");
+  const hint = fakeNode({ cls: "lk-more", text: "▼" });
+  hint._opacity = 1;
+  const rcTap = fakeNode({ cls: "rc-tap", text: "Touche pour continuer" });
+  rcTap._opacity = 0;
+  const layer = fakeNode({ cls: "rc-fx lk-fx tx-fx", children: [hint, rcTap] });
+  assert.equal(fxTapTarget(layer), null, "while the link animation is still playing there is nothing to click");
+  rcTap._opacity = 1;
+  assert.equal(fxTapTarget(layer), rcTap, "once the final Tap-to-continue fades in, click that");
+});
+
 // fixed 层没有 offsetParent，用 offsetParent 判可见就等于功能永远不触发 —— 这是本轮踩过的坑。
 test("visibility never leans on offsetParent, because these layers are position:fixed", () => {
   const { fxVisible } = loadFxPicker();
@@ -170,13 +185,15 @@ test("the same cutscene is only logged once per window, then turns into a warnin
   // 窗口内的重复仍然闭嘴（窗口是十分钟，不是"永远"也不是"零"）。
   assert.equal(api.fxLogVerdict({ at: now - 5 * 60 * 1000, count: 3, warned: true }, now), "quiet");
 
-  // 点击路径必须走这个去重函数，不能自己再 log 一行。
+  // 点击路径必须走这个去重函数，不能自己再 log 一行；LinkFx 动画（交换等）不进这个记账。
   const tap = template.slice(template.indexOf("  async function tapThroughFx("), template.indexOf("  // 结算 / 图鉴卡这类弹窗"));
-  assert.ok(tap.includes("if (done) noteFxSkipped(title);"), "the skip must go through the dedupe helper");
+  assert.ok(tap.includes("if (done && !linkFx) noteFxSkipped(title, layer);"), "the skip must go through the dedupe helper");
   assert.ok(!tap.includes("跳过全屏结算"), "and must not log the line itself any more");
 
-  // 端到端：同一个标题点五次，只留两条日志（第一条 + 一条提示）。
-  for (let i = 0; i < 5; i += 1) api.noteFxSkipped("宝可梦联盟宝可梦中心");
+  const heal = { classList: { contains: (name) => name === "heal-fx" } };
+  const hatch = { classList: { contains: (name) => name === "hatch-fx" } };
+  // 端到端：同一层失败回血点五次，只留两条日志（第一条 + 一条提示）。
+  for (let i = 0; i < 5; i += 1) api.noteFxSkipped("宝可梦联盟宝可梦中心", heal);
   assert.equal(api.logs.length, 2, "five skips must not produce five lines");
   assert.ok(api.logs[0].message.includes("跳过全屏结算：宝可梦联盟宝可梦中心"));
   assert.equal(api.logs[1].level, "error");
@@ -184,6 +201,83 @@ test("the same cutscene is only logged once per window, then turns into a warnin
   assert.equal(api.runtime.fxLog["宝可梦联盟宝可梦中心"].count, 5, "the count is still tracked");
 
   // 不同的过场各记各的。
-  api.noteFxSkipped("孵化");
+  api.noteFxSkipped("孵化", hatch);
   assert.ok(api.logs.some((item) => item.message.includes("跳过全屏结算：孵化")));
+  // 不是失败回血（`.heal-fx`）的层重复再多，也只记第一条，绝不冒「反复战败回血」。
+  for (let i = 0; i < 5; i += 1) api.noteFxSkipped("孵化", hatch);
+  assert.ok(!api.logs.some((item) => item.message.includes("反复战败回血") && item.message.includes("孵化")));
+  assert.equal(api.runtime.fxLog["孵化"].warned, true, "still marked so it stays quiet");
+});
+
+// 真机 2026-12-25：交换完成层（.rc-fx.lk-fx.tx-fx「你的交换被接受了！」）被当成战斗结算去点，
+// 点了 12 次停在同一格，还被记成「十分钟内跳过 3 次 —— 反复战败回血」。
+test("a link animation is waited out, never clicked at ▼, and never logged as a battle settlement", async () => {
+  const vm = await import("node:vm");
+  const at = template.indexOf("  async function tapThroughFx(");
+  assert.ok(at > 0, "tapThroughFx not found");
+  let paren = 0, pi = template.indexOf("(", at);
+  for (; pi < template.length; pi += 1) {
+    if (template[pi] === "(") paren += 1;
+    else if (template[pi] === ")") { paren -= 1; if (!paren) break; }
+  }
+  let depth = 0, end = template.indexOf("{", pi);
+  for (; end < template.length; end += 1) {
+    if (template[end] === "{") depth += 1;
+    else if (template[end] === "}") { depth -= 1; if (!depth) break; }
+  }
+  const block = template.slice(at, end + 1);
+
+  const run = async ({ tap, ask = false } = {}) => {
+    const calls = { clicks: [], logs: [], notes: [] };
+    const layer = {
+      className: "rc-fx lk-fx tx-fx",
+      dataset: {},
+      classList: { contains: (name) => name === "lk-fx" },
+      querySelector: (selector) => (ask && selector === ".lk-ask" ? {} : null),
+    };
+    const sandbox = {
+      settings: { autoTapFx: true },
+      runtime: { paused: false, busy: false, fxStep: "", fxHold: 0, fxAt: 0, fxWarned: "", fxAskLayer: null, fxLog: {} },
+      document: { querySelectorAll: () => [layer] },
+      pacedClick: async (node, label) => { calls.clicks.push(label); return true; },
+      sleep: async () => {},
+      log: (message, level) => calls.logs.push({ message, level }),
+      exclusive: async (_label, action) => { await action(); return true; },
+      diagnostic: () => {},
+      noteFxSkipped: (title, fxLayer) => calls.notes.push({ title, fxLayer }),
+      nudgePointer: () => true,
+      fxVisible: () => true,
+      fxTapTarget: () => tap,
+      FX_LAYERS: ".rc-fx, .hatch-fx, .lab-fx, .heal-fx, .gd-fx",
+      FX_SKIP: ".fx-skip, .gd-skip",
+      USER_TOUCH_KEY: "pcaUser",
+      USER_TOUCH_AT: "pcaUserAt",
+      USER_FX_HANDOFF_MS: 8_000,
+      WeakSet,
+      Date,
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(`${block}\nthis.api = { tapThroughFx };`, sandbox);
+    return { calls, api: sandbox.api };
+  };
+
+  // 动画还在播：没有可点的目标 → 占住这一 tick 等它，不点任何东西、不记「跳过全屏结算」
+  const waiting = await run({ tap: null });
+  assert.equal(await waiting.api.tapThroughFx(), true, "hold the tick while the link animation plays");
+  assert.deepEqual(waiting.calls.clicks, []);
+  assert.deepEqual(waiting.calls.notes, []);
+  assert.deepEqual(waiting.calls.logs, []);
+
+  // 播到末尾「点击继续」淡入：点它，但依旧不算「跳过全屏结算 / 战败回血」
+  const done = await run({ tap: { className: "rc-tap", textContent: "点击继续", matches: () => false } });
+  assert.equal(await done.api.tapThroughFx(), true);
+  assert.deepEqual(done.calls.clicks, ["点击继续"]);
+  assert.deepEqual(done.calls.notes, [], "normal link animations must not enter the battle-settlement log");
+
+  // 中途弹出「保留 / 放弃」：不代选，提示一次，两次调用只出一条日志
+  const asked = await run({ tap: null, ask: true });
+  assert.equal(await asked.api.tapThroughFx(), true);
+  assert.equal(await asked.api.tapThroughFx(), true);
+  assert.equal(asked.calls.logs.length, 1);
+  assert.match(asked.calls.logs[0].message, /不代选/);
 });

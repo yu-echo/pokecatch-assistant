@@ -16,8 +16,14 @@ function block(startMarker, endMarker) {
 }
 
 const FX_SKIP = ".fx-skip, .gd-skip";
-const FX_TAP = ".rc-tap, .hx-tap, .gift-tap, .gd-ok, .lk-more";
+// 和模板里的声明保持一致（见下方 test）；`.lk-more`（LinkFx 的 ▼ 提示符）不是可点目标。
+const FX_TAP = ".rc-tap, .hx-tap, .gift-tap, .gd-ok";
 const FX_TAP_TEXT = /^(?:点击继续|點擊繼續|Touche pour continuer|Tap to continue|Toca para continuar|Pulsa para continuar)$/i;
+
+test("the FX_TAP constant in this test matches the template", () => {
+  assert.equal(/const FX_TAP = "([^"]+)";/.exec(template)?.[1], FX_TAP);
+  assert.ok(!FX_TAP.includes("lk-more"));
+});
 
 // 假节点：只实现 fxVisible / fxTapTarget 真正会碰到的那些方法。
 function node(overrides = {}) {
