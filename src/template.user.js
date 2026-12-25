@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261225.3
+// @version      261225.4
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261225.3";
+  const VERSION = "261225.4";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -276,8 +276,8 @@
       prioritizeDailyRaidNote: "启动任一自动任务后，每天先完成可用的异色团体战；己方队伍用游戏原生“优化”，盟友由游戏自己补齐（好友借出的宝可梦，空位由训练家补上），不会改动第五队。",
       autoReloadTitle: "更新与回场",
       autoReloadUpdate: "游戏更新后自动刷新并继续",
-      watchdog: "挂机守护（崩溃页 / 失联超过一小时就重载）",
-      watchdogNote: "页面变成「喔唷，崩溃啦」或者脚本失联超过一小时（标签页被冻结 / 休眠 / 挂起）就自动重载一次。十分钟内最多三次，再不行就停手并通知你。不做心跳巡检，也不会碰存档 —— 只刷新网页。",
+      watchdog: "挂机守护（崩溃页 / 失联 / 游戏卡死时自动重载）",
+      watchdogNote: "页面变成「喔唷，崩溃啦」、脚本失联超过一小时（标签页被冻结 / 休眠 / 挂起），或者游戏自己的心跳停了（冒险页开着、存档里的 lastTick 三分钟没动 —— 游戏冻结了，只有刷新能救）就自动重载一次。十分钟内最多三次，再不行就停手并通知你。不新开定时器，也不会碰存档 —— 只刷新网页。",
       autoResume: "刷新后自动接着跑原来的任务",
       multiTabGuard: "多页互斥（同一份存档开两个游戏页时，旧的那页自动让路）",
       autoReloadNote: "换包时刷新一次页面，标题页自动点「继续」（登录态还在，等于自动登录），再关掉「欢迎回来」窗口。游戏自己弹的「有新版本！」窗口也会替你点「重新加载」（游戏会先存档）。遇到战斗会等这场打完；一分钟内只刷一次，防止缓存把旧包发回来时来回刷。",
@@ -636,8 +636,8 @@
       prioritizeDailyRaidNote: "Before any automatic task, complete the daily Shiny raid first: optimize your own side with the game's own control, while the game fills the allies itself (friend-lent Pokemon, trainers for empty spots). Team 5 is never changed.",
       autoReloadTitle: "Updates & relaunch",
       autoReloadUpdate: "Reload and resume when the game ships a new build",
-      watchdog: "Idle watchdog (reload on a crash page or after an hour of silence)",
-      watchdogNote: "Reloads once when the page turns into \"Aw, snap\" or when the script has been silent for over an hour (tab frozen, suspended or throttled to death). At most three reloads per ten minutes, then it stops and notifies you. No heartbeat patrol, and it never touches the save — it only reloads the page.",
+      watchdog: "Idle watchdog (reload on a crash page, an hour of silence, or a frozen game)",
+      watchdogNote: "Reloads once when the page turns into \"Aw, snap\", when the script has been silent for over an hour (tab frozen, suspended or throttled to death), or when the game's own heartbeat freezes (the adventure screen is open and the save's lastTick has not moved for three minutes — only a reload brings the game back). At most three reloads per ten minutes, then it stops and notifies you. No extra timers, and it never touches the save — it only reloads the page.",
       autoResume: "Resume the previous task after a reload",
       multiTabGuard: "Tab guard (when two game tabs share one save, let the older one step aside)",
       autoReloadNote: "Reloads once when the build changes, clicks Continue on the title screen (the session is still there, so this is effectively an auto sign-in) and closes the Welcome back window. The game's own “Update available” window gets clicked too (the game saves first). It waits for the current battle to end, and reloads at most once a minute so a cached old bundle cannot cause a loop.",
@@ -8155,6 +8155,10 @@
         return;
       }
 
+      // 游戏自己的心跳停了（存档 lastTick 三分钟没动、冒险页还在前台）→ 整局冻结，
+      // 只有刷新能救。走 watchdogReload 那本账（十分钟最多三次，超了停手 + 通知）。
+      if (gameHeartbeatStalled(save)) return;
+
       // 游戏换了构建号 → 刷新页面拿新代码。战斗中先不打岔，等这一场结束。
       const changed = buildChanged();
       if (changed) {
@@ -10254,11 +10258,13 @@
   // 我们自己点的这次刷新，和「换包后自动刷新」那条路要能分开记 —— 见 buildChanged 调用处。
   const GAME_RELOAD_KEY = "pca.gameReloadAt";
 
-  // ── 挂机守护：崩溃页 / 失联过久就重载 ────────────────────────────────
-  // 只做两件事，**不做心跳巡检**（用户脚本没有 service worker，起不了后台定时器）：
+  // ── 挂机守护：崩溃页 / 失联过久 / 游戏心跳停更就重载 ──────────────────
+  // 只做三件事，**不新开定时器**（用户脚本没有 service worker，起不了后台定时器）：
   //   ① 页面已经变成浏览器的崩溃页（喔唷，崩溃啦 / Aw, snap）→ 重载；
   //   ② 这一拍距上一拍超过一小时 → 说明标签页被冻结 / 休眠 / 挂起过，游戏自己的
-  //      计时器和存档早就错位了 → 重载。
+  //      计时器和存档早就错位了 → 重载；
+  //   ③ 游戏自己的心跳（存档 lastTick）在冒险页前台三分钟没动 → 游戏冻结，见下面
+  //      gameHeartbeatStalled（2026-12-25 22:03 真机：团体战 0/150 卡了 20 分钟）。
   // 后台标签页最多被节流到一分钟一拍，所以一小时一定是真被挂住了，不是节流。
   // 防死循环：十分钟内最多重载三次，再不行就停手 + 通知，等人来看。
   // 重载只刷新网页：存档在 localStorage，不会丢。
@@ -10329,6 +10335,44 @@
       return watchdogReload(`脚本已经失联 ${Math.round((now - last) / 60_000)} 分钟`);
     }
     return false;
+  }
+
+  // ── 游戏自己的心跳停了（存档 lastTick 冻住）→ 整局卡死，重载页面 ──────
+  // 真机 2026-12-25 22:03:29：刚开异色团体战，存档里 lastTick 停在 22:03:29 ——
+  // 22:12 再导出还是它（updatedAt 倒被 22:12:20 那一下点击写成了新值），
+  // 团体战一直 0/150、在线存档也不再推（上次在线保存 20 分钟前）。
+  // 游戏冒险主循环每拍先看 `now - lastTick > 3e4`，超了只睡 500ms 空转；
+  // lastTick 只由 5 秒心跳在「页面可见 + 没在补算（tt=false）+ 没停在未打的道馆」时刷新。
+  // 补算（Ta）里一旦抛错 / 卡住把 tt 留在 true，就再没有谁把它放回 false —— 整局冻结，
+  // 游戏自己没有恢复路径，唯一的办法是重新加载页面（存档在 localStorage，不会丢）。
+  // 判据只取最硬的：冒险页在前台（这时「道馆停驻」那条不成立，见游戏里 parked 的
+  // getter）+ 页面可见 + 存档 lastTick 三分钟没变。正常 5 秒动一次；离线补算最多停
+  // ~50 秒（Cloud 8s + Clock 20s + 补算 20s），3 分钟是它的一倍半以上。
+  // 后台标签页 / 不在冒险页 / 暂停 / 让路 / 有弹层开着时不算，计时起点往后推。
+  const GAME_HB_STALL_MS = 3 * 60_000;
+
+  function gameHeartbeatStalled(save) {
+    const now = Date.now();
+    const lastTick = Number(save?.lastTick) || 0;
+    if (!lastTick) return false;
+    const reset = () => { runtime.gameHbAt = now; };
+    if (runtime.gameHbLast !== lastTick) {
+      runtime.gameHbLast = lastTick;
+      reset();
+      return false;
+    }
+    if (!settings.watchdog) return false;
+    if (runtime.paused || runtime.tabYield) { reset(); return false; }
+    // 后台标签页游戏心跳里直接 return；不在冒险页时可能正停在未打的道馆（parked）——
+    // 那两种都是游戏故意停的，不算。
+    if (document.hidden) { reset(); return false; }
+    if (!document.querySelector("#screen-adventure.active")) { reset(); return false; }
+    // 确认框 / 结算弹层还开着：先让人看完，别在他眼前把页面刷掉。
+    if (document.querySelector("#modal-root.open")) { reset(); return false; }
+    if (!runtime.gameHbAt) { reset(); return false; }
+    if (now - runtime.gameHbAt < GAME_HB_STALL_MS) return false;
+    const at = new Date(lastTick).toTimeString().slice(0, 8);
+    return watchdogReload(`游戏心跳停更 ${Math.round((now - runtime.gameHbAt) / 60_000)} 分钟（存档 lastTick 停在 ${at}）`);
   }
 
   function gameUpdateModal() {
