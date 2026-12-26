@@ -1,5 +1,18 @@
 # Changelog
 
+## 261226.3 — 2026-12-26
+
+### 世界首领：自动配攻略阵容，连败 10 次跳过今天
+
+- 根因：游戏自己的「一键优化」（`#evt-opt`）对世界首领只是通用最佳伤害重排，不针对阿尔宙斯；配上 3 只初始队（`battle.brought=3`）打不过 —— 敌方每回合 `rage += 6/brought`，brought=3 时 4 回合满怒就放全屏一般系制裁光砾，满编 6 只也要 6 回合。游戏 `legTries[493]` 只在结算出「捕获」时 +1，战败不涨，所以连败界面上一直是「0 次」。
+- 新增 `WORLDBOSS_GUIDE`（6 只 / `maxFails: 10` / `key: "zone:493"`）：
+  - `worldBossGuideScore(mon)` 用 `bestDamageMove(mon, arceus)` 算期望伤害，幽灵系（一般系免疫制裁光砾）×2.2、其余抗一般 ×1.25；`worldBossGuideTeam(save)` 从 `availableTeamCandidates(save)` 贪心选 6 只，按 `teamMembersConflict` 排除互斥。
+  - `worldBossConfigureTeam(team)`：点 `button[data-wbz-team]`（「更换」）开 `#evt-pick.open`，先用 `ugTapPokemon` 撤掉 `#evt-team .slot.filled[data-uid]` 里不在名单的槽（弹窗只认 pointer 事件，DOM 的 click 事件没用），再按名单 `findFixedTeamCard` + `ugTapPokemon` 逐个加入；每步以存档 `eventTeams["zone:493"]` 为准，最后清搜索、校验缺员、`evtPickClose()` 关弹窗。
+  - 手动在浏览器里配过一次验证路径：师父鼬 L98 / 斗笠菇 L97 / 投摔鬼 L96 + 三只原有，6/6 写入 `eventTeams["zone:493"]`，进战后 `brought=6`。
+- `worldBossAutoTick` 重写为状态机：`worldBossTryOpen` 进战标记 → 下一轮结算（`isCaught(save, 493)` 成功记 `worldBossDoneDay`，否则 `worldBossTryCount` +1，`worldBossTryDay` 按巴黎日；满 10 写 `worldBossSkipDay` 当天不再进战）；捕获期进战前比对名单与攻略队，不一致才配，关弹窗 `App.refresh()` 后重新认 `[data-wbz-go]`，任务没进战则重进一次子页；仍没进战下一轮再来。护盾期逻辑不变。
+- settings 新增 `worldBossSkipDay / worldBossTryDay / worldBossTryCount / worldBossTryOpen`；`worldBossTodoToday` / `manageDailyAuto`（`ok: 15_000`）/ `weeklyRows` 都认跳过日；重新勾选 `autoWorldBoss` 清这四项。文案 zh/en：`weeklyBossNote`、`autoWorldBossNote`、`worldBossSkipped / Caught / TeamSet / TryFail`。
+- 文档：`docs/功能与模式.md` 世界首领节补整套配队与失败计数判据。
+
 ## 261226.2 — 2026-12-26
 
 ### 去掉「前往世界首领」按钮

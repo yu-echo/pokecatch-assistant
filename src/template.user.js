@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261226.2
+// @version      261226.3
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261226.2";
+  const VERSION = "261226.3";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -292,7 +292,7 @@
       weeklyTower: "对战塔", weeklyTowerCycle: "每周一换周",
       weeklyTowerNote: "游戏自己从 PC 里按强弱上、每物种只上一次、中途不回复。助手只负责点「开始 / 继续」，奖励（对战点数、异色蛋、边框）由游戏自己发。",
       weeklyBoss: "世界首领 · 阿尔宙斯", weeklyBossCycle: "每周六 07:00 换期",
-      weeklyBossNote: "护盾期每天 3 次攻击、每次游戏自己换下一队，破盾后开放 24 小时、每期只能捕获一次。助手用游戏自己的自动编队点「攻击」，每天最多 3 次（等存档 wb.n 加一才算数）；破盾后点「挑战阿尔宙斯」进捕获战（每球 1%）。每期只记一次「今天处理完」。",
+      weeklyBossNote: "护盾期每天 3 次攻击、每次游戏自己换下一队；破盾后开放 24 小时、每期只能捕获一次。助手用游戏自己的自动编队点「攻击」，每天最多 3 次（等存档 wb.n 加一才算数）；破盾后**自动配好攻略阵容**（6 只：格斗系高伤主力 + 幽灵系免疫制裁光砾，满编 6 只怒气涨得最慢）再点「挑战阿尔宙斯」进捕获战（每球 1%）。没通过就重配再打，**当天连败 10 次就跳过**。",
       weeklyLegend: "传说超级团体战", weeklyLegendCycle: "每周二",
       weeklyLegendLocked: "🔒 卡洛斯联盟通关后开放",
       weeklyLegendOpen: "已开放 · 每周二刷新",
@@ -302,10 +302,14 @@
       weeklyBossLocked: "🔒 通关神奥联盟后开放",
       worldBossDone: "今日已打完",
       worldBossLockedToday: "今天去不了（活动页没入口）",
+      worldBossSkipped: "今天连败 10 次，已跳过",
+      worldBossCaught: "阿尔宙斯捕获成功！",
+      worldBossTeamSet: "已自动配好攻略阵容（6 只：格斗主力 + 幽灵免疫）",
+      worldBossTryFail: "第 {n}/10 次没通过，重新配队再打",
       weeklyPending: "待接入",
       autoWorldBoss: "世界首领 · 阿尔宙斯",
-      autoWorldBossOn: "每周自动打世界首领（护盾期 3 次 / 破盾后进捕获战）",
-      autoWorldBossNote: "活动页首页的「世界首领」横幅 → 子页。护盾期点游戏自己的「攻击」（编队由游戏按当日未休息的最强个体自动填，每天 3 次，每次等存档 wb.n 加一才点下一次）；破盾后的 24 小时点「挑战阿尔宙斯 / Réessayer」进区域 493 的捕获战。每天记一次，第二天接着来。",
+      autoWorldBossOn: "每周自动打世界首领（护盾期 3 次 / 破盾后自动配攻略阵容进捕获战）",
+      autoWorldBossNote: "活动页首页的「世界首领」横幅 → 子页。护盾期点游戏自己的「攻击」（编队由游戏按当日未休息的最强个体自动填，每天 3 次，每次等存档 wb.n 加一才点下一次）；破盾后的 24 小时会先自动配好攻略阵容（6 只：格斗系高伤 + 幽灵系免疫全场 AOE，游戏自己的一键优化配出来的队打不过）再点「挑战阿尔宙斯 / Réessayer」进区域 493 的捕获战。没通过（战败或 1% 的球没中）记一次，当天连败 10 次就跳过（worldBossSkipDay），重新勾选开关可清掉计数再试。",
       worldBossTodo: "今天还没打世界首领，稍后会去",
       worldBossNoEntry: "活动页找不到世界首领入口",
       worldBossAttack: "已点世界首领攻击，正在等结算",
@@ -660,7 +664,7 @@
       weeklyTower: "Battle Tower", weeklyTowerCycle: "new week every Monday",
       weeklyTowerNote: "The game sends your PC from strongest to weakest, one per species, with no healing. The assistant only taps Start / Resume; the game hands out the rewards (BP, shiny eggs, frames) itself.",
       weeklyBoss: "World boss · Arceus", weeklyBossCycle: "new edition every Saturday 07:00",
-      weeklyBossNote: "3 attacks a day during the shield (the game swaps in the next team itself); once the shield falls it stays open 24 h and one capture is allowed per edition. The assistant taps the game's own Attack (the team is auto-filled from your strongest rested Pokémon, 3 a day, waiting for wb.n to tick up each time); after the shield breaks it taps Fight Arceus to enter the capture battle (1% per Ball). One \"done for today\" mark per edition.",
+      weeklyBossNote: "3 attacks a day during the shield (the game swaps in the next team itself); once the shield falls it stays open 24 h and one capture is allowed per edition. The assistant taps the game's own Attack (the team is auto-filled from your strongest rested Pokémon, 3 a day, waiting for wb.n to tick up each time); after the shield breaks it first builds the guide team (6 mons: hard-hitting Fighting types + Ghost types immune to the field-wide Judgment) and then taps Fight Arceus to enter the capture battle (1% per Ball). Failed attempts are retried with a fresh team and the assistant skips the rest of the day after 10 failures.",
       weeklyLegend: "Legendary super raid", weeklyLegendCycle: "every Tuesday",
       weeklyLegendLocked: "🔒 Opens after beating the Kalos League",
       weeklyLegendOpen: "Open · resets every Tuesday",
@@ -670,10 +674,14 @@
       weeklyBossLocked: "🔒 Opens after beating the Sinnoh League",
       worldBossDone: "done for today",
       worldBossLockedToday: "cannot go today (no entry on the events page)",
+      worldBossSkipped: "skipped today after 10 failed attempts",
+      worldBossCaught: "Arceus captured!",
+      worldBossTeamSet: "guide team set automatically (6 mons: Fighting attackers + Ghost immunity)",
+      worldBossTryFail: "attempt {n}/10 failed, rebuilding the team and trying again",
       weeklyPending: "not wired up",
       autoWorldBoss: "World boss · Arceus",
-      autoWorldBossOn: "Fight the world boss every day (3 shield attacks / capture after the shield breaks)",
-      autoWorldBossNote: "Events home → the world boss banner → its sub-page. During the shield it taps the game's own Attack (the team is auto-filled with your strongest rested Pokémon, 3 a day, and the next tap only happens once wb.n ticks up); in the 24 h after the shield falls it taps Fight Arceus / Réessayer to enter the capture battle in zone 493. One mark per day, back again tomorrow.",
+      autoWorldBossOn: "Fight the world boss every day (3 shield attacks / auto guide team for the capture battle)",
+      autoWorldBossNote: "Events home → the world boss banner → its sub-page. During the shield it taps the game's own Attack (the team is auto-filled with your strongest rested Pokémon, 3 a day, and the next tap only happens once wb.n ticks up); in the 24 h after the shield falls it first sets the guide team (6 mons: high-damage Fighting types + Ghost types immune to the field-wide AOE — the game's own Optimise button loses) and then taps Fight Arceus / Réessayer to enter the capture battle in zone 493. Each failed attempt (defeat, or the 1% Ball missing) counts once; after 10 failures in a day it skips the rest of the day (worldBossSkipDay). Re-ticking the switch clears the counter and tries again.",
       worldBossTodo: "world boss not done yet today",
       worldBossNoEntry: "no world boss entry on the events page",
       worldBossAttack: "tapped attack, waiting for the server to settle",
@@ -999,6 +1007,11 @@
     autoWorldBoss: false,
     worldBossDoneDay: "",
     worldBossLockedDay: "",
+    // 261226.3 捕获战：当天连败次数（满 10 次写 worldBossSkipDay 跳过今天）+ 进行中的一次尝试标记。
+    worldBossSkipDay: "",
+    worldBossTryDay: "",
+    worldBossTryCount: 0,
+    worldBossTryOpen: false,
     ugAutoFloor: 0,
     ugAutoOpenGeodes: true,
     ugAutoBuySlot: true,
@@ -12141,11 +12154,12 @@
     return left;
   }
 
-  // 世界首领今天还值不值得去：神奥联盟通关后才有入口；今天已处理 / 判定进不去都不挡路。
+  // 世界首领今天还值不值得去：神奥联盟通关后才有入口；今天已处理 / 进不去 / 连败跳过都不挡路。
   function worldBossTodoToday(save, now = Date.now()) {
     const day = ugParisDay(now);
     if (!regionChampionDone(save, "sinnoh")) return false;
     if (settings.worldBossDoneDay === day || settings.worldBossLockedDay === day) return false;
+    if (settings.worldBossSkipDay === day) return false;
     return !save?.adv?.event?.raid;
   }
 
@@ -12390,8 +12404,11 @@
         if (done) return true;
       }
     }
-    // ③'' 世界首领 · 阿尔宙斯（每天 3 次护盾期攻击；破盾后 24h 内进一次捕获战）。
-    // 排在塔 / 超级团体战之后、地下之前；`[data-wb-atk]` 的编队由游戏 `autoTeam` 自动填。
+    // ③'' 世界首领 · 阿尔宙斯（每天 3 次护盾期攻击；破盾后 24h 内进捕获战 × 当天最多 10 次）。
+    // 排在塔 / 超级团体战之后、地下之前；`[data-wb-atk]` 的编队由游戏 `autoTeam` 自动填，
+    // 捕获战（`[data-wbz-go]`）前由助手自动配好攻略阵容（WORLDBOSS_GUIDE）。
+    // ok 给 15 秒：进了捕获战下一拍会被 `battleLive` 挡住，等这仗打完、`battle` 一归零就
+    // 很快回来结算/再进，不会像原来那样一等三分钟。
     if (worldBossOn && !battleLive && now >= autoReadyAt("worldBoss")) {
       if (save?.adv?.event?.raid) {
         autoNote("worldBoss", t("towerWaitingRaid"));
@@ -12399,8 +12416,10 @@
         autoNote("worldBoss", t("worldBossDone"));
       } else if (settings.worldBossLockedDay === ugParisDay()) {
         autoNote("worldBoss", t("worldBossLockedToday"));
+      } else if (settings.worldBossSkipDay === ugParisDay()) {
+        autoNote("worldBoss", t("worldBossSkipped"));
       } else {
-        const done = await autoRun("worldBoss", t("autoWorldBoss"), () => worldBossAutoTick(), { ok: 180_000, fail: 300_000 });
+        const done = await autoRun("worldBoss", t("autoWorldBoss"), () => worldBossAutoTick(), { ok: 15_000, fail: 300_000 });
         if (done) return true;
       }
     }
@@ -12468,6 +12487,132 @@
     follow: "[data-mr-follow]",
   };
 
+  // ── 世界首领 · 捕获战（261226.3）：自动配攻略阵容 + 连败 10 次当天跳过 ──────────
+  // 机制全部来自游戏包 c66a5bfb29（`WorldBossView` / `wr` / `Vn` / `CONFIG.LEGEND_ZONE`）：
+  //   · 捕获战的队伍键是 `eventTeams["zone:493"]`；捕获期视图的「更换」`[data-wbz-team]` 打开的是
+  //     普通 `EventTeam` 弹窗（`EventTeam.open(493,{key:"zone:493"})`），里面**没有**专属互斥，
+  //     但游戏自己带了个 `#evt-opt`「一键优化」—— 用户实测它配的队打不过（30 分钟 0 进度）。
+  //   · 阿尔宙斯（一般 · Lv100）每挨一次攻击怒气 +TEAM_SIZE/brought：满编 6 只怒气涨得最慢
+  //     （8 次攻击才放一次「制裁光砾」），只带 3 只 4 次就满 —— 所以必须凑满 6 只。
+  //   · 满怒的制裁光砾是全场一般属性 AOE：一般打不到幽灵 → 幽灵系直接闪避；
+  //   · 一般系打阿尔宙斯没有弱点，只有格斗系 ×2 —— 输出全看格斗招（本系 ×1.5）。
+  // 攻略评分 = 对阿尔宙斯的最强招式期望伤害 × 存活系数（幽灵 ×2.2，岩石/钢抗一般 ×1.25）。
+  const WORLDBOSS_GUIDE = {
+    size: 6,
+    maxFails: 10,
+    // `EventTeam.open(493,{key: zt})` 的 zt：世界首领捕获期固定是这个串。
+    key: "zone:493",
+  };
+
+  // 单只对阿尔宙斯的评分：`bestDamageMove` 按游戏同一套伤害公式（本系 1.5、格斗打一般 ×2、
+  // 等级差 1.06^Δ、命中折算）算最强招期望伤害；幽灵免疫一般系（制裁光砾）再加一档。
+  function worldBossGuideScore(mon) {
+    const meta = species(mon?.id);
+    if (!meta || !(Number(mon.level) > 0)) return null;
+    const { move, damage } = bestDamageMove(mon, { id: WORLD_BOSS.id, level: 100 });
+    const offense = Math.max(1, Number(damage) || 1);
+    let guard = 1;
+    if (meta.t?.includes("ghost")) guard = 2.2;
+    else if (typeEffect("normal", meta.t) <= 0.5) guard = 1.25;
+    return { score: offense * guard, damage: offense, guard, moveType: move?.type || "", moveKey: move?.key || "" };
+  }
+
+  // 按评分从高到低挑满 6 只；同组（beingOf）/ 互斥对（TEAM_APART）跳过，和游戏弹窗同一套规则
+  // （`ve()` 里的 `keepOne(..., beingOf)`）。同分比综合能力、等级，再按 uid 定序保证可复现。
+  function worldBossGuideTeam(save) {
+    const scored = availableTeamCandidates(save)
+      .map((mon) => ({ mon, ...worldBossGuideScore(mon) }))
+      .filter((item) => item.score != null)
+      .sort((a, b) => (b.score - a.score)
+        || combinedStatValue(b.mon) - combinedStatValue(a.mon)
+        || b.mon.level - a.mon.level
+        || String(a.mon.uid).localeCompare(String(b.mon.uid)));
+    const picked = [];
+    for (const item of scored) {
+      if (picked.length >= WORLDBOSS_GUIDE.size) break;
+      if (picked.some((other) => teamMembersConflict(item.mon, other.mon))) continue;
+      picked.push(item);
+    }
+    return picked;
+  }
+
+  function worldBossGuideUids(save) {
+    return worldBossGuideTeam(save).map((item) => String(item.mon.uid));
+  }
+
+  // 游戏存档里 `eventTeams["zone:493"]` 的当前名单（弹窗里每次改动都立刻 `F.save()`）。
+  function worldBossTeamUids(save) {
+    const list = save?.eventTeams?.[WORLDBOSS_GUIDE.key];
+    return Array.isArray(list) ? list.map(String) : [];
+  }
+
+  // 当天捕获战「没通过」的次数（跨天清零；记在 settings 里，刷新页面不丢）。
+  function worldBossFailCount(day = ugParisDay()) {
+    return settings.worldBossTryDay === day ? Math.max(0, Math.trunc(Number(settings.worldBossTryCount) || 0)) : 0;
+  }
+
+  // 捕获期视图上的「更换」按钮（`button[data-wbz-team]`，`onclick = W` → `EventTeam.open`）。
+  function worldBossTeamDialogButton() {
+    return document.querySelector(`${WORLD_BOSS.capv} button[data-wbz-team]`)
+      || document.querySelector("button[data-wbz-team]");
+  }
+
+  // 打开 `#evt-pick.open` 把 `eventTeams["zone:493"]` 改写成攻略名单（`team` 是 worldBossGuideTeam 的结果）。
+  //   撤人 / 加人都走 `ugTapPokemon`（pointerdown → pointerup 原地不动）：弹窗的选人只认 pointer 事件
+  //   （`#evt-pc` 的 pointerdown → `ls` → `Ga` 的「点选」分支），DOM 的 click 事件完全没用。
+  //   排队顺序：先把不在名单里的撤掉（腾出槽位），再按名单顺序逐个 tap 加入。
+  async function worldBossConfigureTeam(team) {
+    const desired = team.map((item) => String(item.mon.uid));
+    const savedUids = () => worldBossTeamUids(readSave());
+    const opener = worldBossTeamDialogButton();
+    if (!opener) throw new Error("世界首领捕获页找不到「更换」队伍按钮");
+    await pacedClick(opener, "打开攻略阵容面板");
+    const dialog = await waitFor(evtPickOpen, { label: "攻略阵容面板", timeout: 6_000 });
+    const grid = dialog.querySelector("#evt-pc");
+    const search = dialog.querySelector("#evt-search");
+    if (!grid || !search) throw new Error("攻略阵容面板结构缺失");
+    try {
+      for (let guard = 0; guard < 12; guard += 1) {
+        const extra = savedUids().find((uid) => !desired.includes(uid));
+        if (extra == null) break;
+        const slot = dialog.querySelector(`#evt-team .slot.filled[data-uid="${CSS.escape(extra)}"]`);
+        if (!slot) break;
+        await ugTapPokemon(slot);
+        await waitFor(() => !savedUids().includes(extra), { label: "移除攻略阵容旁员", timeout: 6_000 }).catch(() => {});
+      }
+      for (const item of team) {
+        const uid = String(item.mon.uid);
+        if (savedUids().includes(uid)) continue;
+        const name = species(item.mon.id)?.n || item.mon.id;
+        let card = await findFixedTeamCard(item.mon, search, grid);
+        if (!card) throw new Error(`攻略阵容面板里找不到 ${name}`);
+        await ugTapPokemon(card);
+        try {
+          await waitFor(() => savedUids().includes(uid), { label: "攻略成员入队", timeout: 10_000 });
+        } catch {
+          // 弹窗重绘后旧句柄作废：重新搜一次再点，别直接判失败。
+          card = await findFixedTeamCard(item.mon, search, grid);
+          if (card) await ugTapPokemon(card);
+          await waitFor(() => savedUids().includes(uid), { label: "攻略成员入队", timeout: 10_000 });
+        }
+      }
+      if (search) {
+        search.value = "";
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      const finalUids = savedUids();
+      const missing = desired.filter((uid) => !finalUids.includes(uid));
+      if (missing.length) throw new Error(`攻略阵容没配齐（缺 ${missing.length} 只）`);
+      return finalUids;
+    } finally {
+      const close = evtPickClose();
+      if (close && evtPickOpen()) {
+        await pacedClick(close, "关闭攻略阵容面板").catch(() => {});
+        await waitFor(() => !evtPickOpen(), { label: "关闭攻略阵容面板", timeout: 5_000 }).catch(() => {});
+      }
+    }
+  }
+
   // 世界首领那一页认三种锚：护盾期视图（只有 `[data-wb-atk]`）、
   // 开放期视图（`.wb-capv` + `[data-wbz-go]`）、以及两者共有的 `.wb-view`。
   function wbPageOpen() {
@@ -12500,7 +12645,9 @@
   }
 
   // 世界首领：护盾期用游戏自己的自动编队点攻击（每天 ≤ 3 次，以存档 `wb.n` 加一为准）；
-  // 捕获期点 `[data-wbz-go]` 进区域 493 的捕获战。每天处理完记 `worldBossDoneDay`。
+  // 捕获期先自动配好攻略阵容（`eventTeams["zone:493"]`，见 WORLDBOSS_GUIDE）再点 `[data-wbz-go]`
+  // 进区域 493 的捕获战。没通过（战败，或打赢了 1% 的球没中）记一次；连败 10 次写
+  // `worldBossSkipDay` 当天跳过 —— 用户原话：「直接自动配置攻略阵容，十次不通过就跳过」。
   async function worldBossAutoTick() {
     if (!settings.autoWorldBoss) return false;
     const save = readSave();
@@ -12508,6 +12655,7 @@
     const day = ugParisDay();
     if (settings.worldBossDoneDay === day) return autoSkip(t("worldBossDone"));
     if (settings.worldBossLockedDay === day) return autoSkip(t("worldBossLockedToday"));
+    if (settings.worldBossSkipDay === day) return autoSkip(t("worldBossSkipped"));
     if (!regionChampionDone(save, "sinnoh")) {
       settings.worldBossLockedDay = day;
       saveSettings();
@@ -12518,6 +12666,34 @@
       autoNote("worldBoss", t("towerWaitingRaid"));
       return false;
     }
+
+    // ① 上一次进过捕获战、现在已不在战斗里 → 结算：捕获成功就收工；没捕获记一次「不通过」。
+    if (settings.worldBossTryOpen) {
+      settings.worldBossTryOpen = false;
+      if (isCaught(readSave(), WORLD_BOSS.id)) {
+        settings.worldBossDoneDay = day;
+        saveSettings();
+        autoNote("worldBoss", t("worldBossCaught"));
+        log("世界首领：捕获成功（阿尔宙斯到手）");
+        return true;
+      }
+      const fails = worldBossFailCount(day) + 1;
+      settings.worldBossTryDay = day;
+      settings.worldBossTryCount = fails;
+      if (fails >= WORLDBOSS_GUIDE.maxFails) {
+        settings.worldBossSkipDay = day;
+        saveSettings();
+        autoNote("worldBoss", t("worldBossSkipped"));
+        log(`世界首领：连续 ${fails} 次没通过，今天跳过（明天接着来）`, "error");
+        return autoSkip(t("worldBossSkipped"));
+      }
+      saveSettings();
+      autoNote("worldBoss", t("worldBossTryFail").replace("{n}", String(fails)));
+      log(`世界首领：第 ${fails}/${WORLDBOSS_GUIDE.maxFails} 次没通过，重新配队再打`);
+      // 「阿尔宙斯 revient… Retour au chapitre」那屏还要播一小会儿，等它收完再回去点。
+      await sleep(1_800);
+    }
+
     const opened = await worldBossOpenView();
     if (!opened) {
       settings.worldBossLockedDay = day;
@@ -12527,24 +12703,45 @@
     }
     await sleep(400);
 
-    // ① 破盾后的捕获期：`[data-wbz-go]` 可点 → 进区域 493 的捕获战。
-    const capGo = document.querySelector(WORLD_BOSS.go);
+    // ② 破盾后的捕获期：`[data-wbz-go]` 可点 → 先配攻略阵容（不是攻略队就经弹窗改写）→ 进捕获战。
+    let capGo = document.querySelector(WORLD_BOSS.go);
     if (capGo && !capGo.disabled) {
-      await pacedClick(capGo, "进入世界首领捕获战");
-      const entered = await waitFor(
-        () => Boolean(readSave()?.adv?.battle) || Number(readSave()?.adv?.zone?.id) === WORLD_BOSS.id,
-        { timeout: 10_000, label: "进入世界首领捕获战" },
-      ).then(() => true).catch(() => false);
-      if (!entered) {
-        autoNote("worldBoss", t("megaRaidNoEnter"));
-        log("世界首领：点了挑战但存档没进捕获战，下一轮再试", "error");
-        return false;
+      const team = worldBossGuideTeam(readSave());
+      if (team.length) {
+        const desired = team.map((item) => String(item.mon.uid));
+        if (JSON.stringify(worldBossTeamUids(readSave())) !== JSON.stringify(desired)) {
+          const uids = await worldBossConfigureTeam(team);
+          autoNote("worldBoss", t("worldBossTeamSet"));
+          log(`世界首领：已自动配好攻略阵容（${uids.length} 只：${team
+            .map((item) => `${species(item.mon.id)?.n || item.mon.id} Lv.${item.mon.level}`)
+            .join("、")}）`);
+          await sleep(300);
+          // 关弹窗会触发 `App.refresh()`：旧句柄可能已经换掉，重新认一次；子页被刷回首页就再进一次。
+          capGo = document.querySelector(WORLD_BOSS.go);
+          if (!capGo || capGo.disabled) {
+            await worldBossOpenView();
+            await sleep(400);
+            capGo = document.querySelector(WORLD_BOSS.go);
+          }
+        }
       }
-      settings.worldBossDoneDay = day;
-      saveSettings();
-      autoNote("worldBoss", t("worldBossJoined"));
-      log("世界首领：已进捕获战（破盾期，每球 1%）");
-      return true;
+      if (capGo && !capGo.disabled) {
+        await pacedClick(capGo, "进入世界首领捕获战");
+        const entered = await waitFor(
+          () => Boolean(readSave()?.adv?.battle) && Number(readSave()?.adv?.zone?.id) === WORLD_BOSS.id,
+          { timeout: 10_000, label: "进入世界首领捕获战" },
+        ).then(() => true).catch(() => false);
+        if (!entered) {
+          autoNote("worldBoss", t("megaRaidNoEnter"));
+          log("世界首领：点了挑战但存档没进捕获战，下一轮再试", "error");
+          return false;
+        }
+        settings.worldBossTryOpen = true;
+        saveSettings();
+        autoNote("worldBoss", t("worldBossJoined"));
+        log(`世界首领：已进捕获战（攻略阵容 ${worldBossTeamUids(readSave()).length}/6，第 ${worldBossFailCount(day) + 1} 次尝试）`);
+        return true;
+      }
     }
 
     // ② 护盾期：点 `[data-wb-atk]`，等存档 `wb.n` 加一（或页面换成捕获期视图）再点下一次。
@@ -13698,6 +13895,8 @@
       bossStatus = t("worldBossDone");
     } else if (settings.worldBossLockedDay === day) {
       bossStatus = t("worldBossLockedToday");
+    } else if (settings.worldBossSkipDay === day) {
+      bossStatus = t("worldBossSkipped");
     }
     return [
       { key: "tower", label: t("weeklyTower"), cycle: t("weeklyTowerCycle"), status: towerStatus, note: t("weeklyTowerNote"), locked: towerLocked, setting: "autoTower", on: Boolean(settings.autoTower) },
@@ -15027,11 +15226,15 @@
           }
           renderWeekly();
         }
-        // 世界首领按天记账：重新勾上 = 「今天再试一次」。
+        // 世界首领按天记账：重新勾上 = 「今天再试一次」—— 连败计数和跳过也一并清掉。
         if (setting === "autoWorldBoss") {
           if (event.target.checked) {
             settings.worldBossDoneDay = "";
             settings.worldBossLockedDay = "";
+            settings.worldBossSkipDay = "";
+            settings.worldBossTryDay = "";
+            settings.worldBossTryCount = 0;
+            settings.worldBossTryOpen = false;
             runtime.autoFails = runtime.autoFails || {};
             runtime.autoFails.worldBoss = 0;
             autoSetReady("worldBoss", 0);
