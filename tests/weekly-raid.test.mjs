@@ -36,7 +36,9 @@ test("the world boss / mega raid selectors match the game bundle", () => {
 });
 
 const WB_PAGE = block("  function wbPageOpen() {", "  // 世界首领：地图 → 神奥页签");
-const WB_OPEN = block("  async function openWorldBoss() {", "  // 传说超级团体战");
+const WB_OPEN = block("  async function openWorldBoss() {", "  // 活动首页 → 世界首领子页");
+const WB_VIEW = block("  async function worldBossOpenView() {", "  // 传说超级团体战");
+const WB_TICK = WB_VIEW.slice(WB_VIEW.indexOf("  async function worldBossAutoTick() {"));
 
 test("recognising the world boss page uses both of its two views, and clicks nothing", () => {
   assert.ok(WB_PAGE.includes("document.querySelector(WORLD_BOSS.root)"), "先看共有的 .wb-view");
@@ -45,17 +47,51 @@ test("recognising the world boss page uses both of its two views, and clicks not
   assert.ok(!WB_PAGE.includes("pacedClick("), "认页面不许点东西");
 });
 
-test("the world boss helper only takes you there — it never throws the punch", () => {
-  // 每天只有 3 次攻击（PER_DAY），伤害提交云端，点错就真少一次 → 助手只导航。
-  assert.ok(!WB_OPEN.includes("data-wb-atk"), "不许碰攻击键");
-  assert.ok(!WB_OPEN.includes("data-wb-cap"), "不许碰每期一次的捕获战");
-  assert.ok(!WB_OPEN.includes("WORLD_BOSS.go"), "连 [data-wbz-go] 都不点 —— 那是「进入战斗」");
+test("the world boss map helper only navigates — it never throws the punch", () => {
+  assert.ok(!WB_OPEN.includes("data-wb-atk"), "地图导航不碰攻击键");
+  assert.ok(!WB_OPEN.includes("data-wb-cap"), "也不碰捕获结算键");
+  assert.ok(!WB_OPEN.includes("WORLD_BOSS.go"), "连 [data-wbz-go] 都不点");
   const clicks = WB_OPEN.match(/pacedClick\(/g) || [];
   assert.equal(clicks.length, 2, "只点两下：神奥地图标签 + 世界首领地图条目");
   assert.ok(WB_OPEN.includes('data-ch="Z${WORLD_BOSS.id}"'), "地图条目按 Z<id> 找");
   assert.ok(WB_OPEN.includes('classList.contains("lz-seal")'), "碑文封印要如实报出来，不能硬点");
   assert.ok(WB_OPEN.includes("await openChapterMap()"), "复用已有的地图打开逻辑");
   assert.ok(WB_OPEN.includes('autoNote("worldboss"'), "面板上要说「已经切过去了」");
+});
+
+// 261226.1：世界首领接入自动化。护盾期点 `[data-wb-atk]`（游戏 `autoTeam` 自动填队），
+// 每天 3 次、每次等存档 `wb.n` 加一；破盾后点 `[data-wbz-go]` 进区域 493 的捕获战。
+test("the world boss tick refuses to run when the switch is off or Sinnoh is not cleared", () => {
+  assert.ok(WB_TICK.trimStart().startsWith("async function worldBossAutoTick() {"), "刀口要对准这个函数");
+  const off = WB_TICK.indexOf("if (!settings.autoWorldBoss) return false;");
+  const save = WB_TICK.indexOf("const save = readSave();");
+  const sinnoh = WB_TICK.indexOf('regionChampionDone(save, "sinnoh")');
+  assert.ok(off > 0 && off < save, "总开关必须挡在读存档之前");
+  assert.ok(sinnoh > save, "解锁判断要在拿到存档之后，且看神奥（CONFIG.WORLDBOSS.UNLOCK）");
+  assert.ok(WB_TICK.includes("settings.worldBossLockedDay = day;"), "没解锁记当天，不每分钟重试");
+  assert.ok(WB_TICK.includes("settings.worldBossDoneDay = day;"), "当天处理完要记账");
+});
+
+test("the world boss shield phase taps the game's own attack and waits for wb.n to tick up", () => {
+  assert.ok(WB_TICK.includes("document.querySelector(WORLD_BOSS.atk)"), "找攻击键");
+  assert.ok(WB_TICK.includes("(Number(readSave()?.wb?.n) || 0) > before"), "以存档 wb.n 加一为准");
+  assert.ok(WB_TICK.includes("timeout: 25_000"), "攻击动画 / 提交要等结算");
+  assert.ok(WB_TICK.includes("round < 3"), "每天最多 3 次（PER_DAY）");
+  assert.ok(!WB_TICK.includes("data-wb-cap"), "绝不点 [data-wb-cap]（只关客户端结算动画）");
+  assert.ok(!WB_TICK.includes("data-wb-pick"), "不碰手动配队（游戏 autoTeam 自动填）");
+});
+
+test("the world boss capture phase enters zone 493 through [data-wbz-go] and records it", () => {
+  const capAt = WB_TICK.indexOf("WORLD_BOSS.go");
+  assert.ok(capAt > 0, "捕获期要认 [data-wbz-go]");
+  assert.ok(WB_TICK.includes("Number(readSave()?.adv?.zone?.id) === WORLD_BOSS.id"), "进的是区域 493（阿尔宙斯）");
+  assert.ok(WB_TICK.includes("await pacedClick(capGo,"), "点挑战键进捕获战");
+});
+
+test("the world boss view helper enters through the events banner, never the map row", () => {
+  assert.ok(WB_VIEW.includes('.rh-hb.wb[data-wb-go]'), "活动首页横幅才是新包的入口");
+  assert.ok(WB_VIEW.includes('await openScreen("raid")'), "先切活动屏");
+  assert.ok(!WB_VIEW.includes("pacedClick(row"), "不重复地图导航");
 });
 
 const TICK = block("  async function megaRaidAutoTick() {", "  // ── 每周玩法");
@@ -115,14 +151,20 @@ test("the daily scheduler runs the mega raid after the tower and before the unde
   const ug = manage.indexOf('autoRun("underground"', mega);
   assert.ok(tower > 0 && mega > tower && ug > mega, "塔 → 超级团体战 → 地下");
   assert.ok(manage.includes("const megaRaidOn = Boolean(settings.autoMegaRaid);"));
-  assert.ok(manage.includes("!towerOn && !megaRaidOn"), "开关全关时要提前返回");
+  assert.ok(manage.includes("const worldBossOn = Boolean(settings.autoWorldBoss);"));
+  assert.ok(manage.includes("!towerOn && !megaRaidOn && !worldBossOn"), "开关全关时要提前返回");
 });
 
 test("the panel gives the mega raid a switch, a hint slot and a real status row", () => {
-  assert.ok(template.includes('data-setting="autoMegaRaid"'), "面板要有总开关");
+  // 261226.1：每周玩法的开关都是行内勾选框（`setting` → `data-setting`）。
+  assert.ok(template.includes('setting: "autoMegaRaid"'), "每周行要带超级团体战的开关键");
+  assert.ok(template.includes('setting: "autoWorldBoss"'), "每周行要带世界首领的开关键");
+  assert.ok(template.includes('data-setting="${row.setting}"'), "行内勾选框统一渲染");
   assert.ok(template.includes('data-auto-hint="megaRaid"'), "要有「为什么没动手」的提示位");
+  assert.ok(template.includes('data-auto-hint="worldBoss"'), "世界首领也要有提示位");
   assert.ok(template.includes('t("autoMegaRaidNote")'), "开关下面要有说明");
   assert.ok(template.includes("autoNoteOf(\"megaRaid\")"), "提示位要接上运行时笔记");
+  assert.ok(template.includes("autoNoteOf(\"worldBoss\")"), "世界首领的提示位也要接上");
   const rows = block("  function weeklyRows(save", "  function renderWeekly() {");
   assert.ok(rows.includes('action: "wb-open"'), "世界首领那一行挂一个「前往」按钮");
   assert.ok(rows.includes("settings.megaRaidDoneWeek === week"), "团体战那一行读自己的记账");
@@ -151,10 +193,13 @@ test("both languages have the new weekly raid labels", () => {
   }
 });
 
-test("both languages agree that the world boss is not attacked automatically", () => {
-  // 这条是给「以后想加自动攻击的人」看的：两套文案都写明了不代点。
-  assert.ok(template.includes("助手只负责把页面切到世界首领"));
-  assert.ok(template.includes("the assistant only switches the page to the world boss"));
+test("both languages agree that the world boss is automated now, and the copy says so", () => {
+  // 261226.1 起世界首领由助手自己点攻击 / 进捕获战（每天最多 3 次护盾期攻击，以存档 wb.n 为准）。
+  assert.ok(template.includes("护盾期每天 3 次攻击、每次游戏自己换下一队"));
+  assert.ok(template.includes("The assistant taps the game's own Attack"));
+  assert.ok(template.includes("autoWorldBossOn"));
+  const hits = template.split("autoWorldBossNote:").length - 1;
+  assert.ok(hits >= 2, "autoWorldBossNote needs a zh and an en string");
 });
 
 test("the weekly raid code adds no second click site", () => {

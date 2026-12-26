@@ -1,5 +1,23 @@
 # Changelog
 
+## 261226.1 — 2026-12-26
+
+### 世界首领接入自动化 + 每周玩法行内勾选框（同每日清单）
+
+- 新包 `c66a5bfb29` 把活动屏重排：首页横幅 `.rh-hb.wb[data-wb-go]` → 世界首领子页（`WorldBossView.render`）。护盾期 `.wb-view` 里 `[data-wb-atk]` 的游戏 handlers 自己 `autoTeam` 填队（`ie()` 每次渲染把手动队伍换成当日未休息的最强 6 只，打完再换下一队），每天 3 次（`PER_DAY`）；破盾后 `.wb-view.wb-capv` + `[data-wbz-go]` 进区域 493 的捕获战（每球 1%）。`[data-wb-cap]` 只关结算面板，不点。
+- 新增 `worldBossAutoTick()`：活动首页横幅 → 子页；护盾期点 `[data-wb-atk]`，每次等存档 `wb.n` 加一（或页面转捕获期）再点下一次，最多 3 次；捕获期点 `[data-wbz-go]` 进战斗即记 `worldBossDoneDay`（巴黎日）。神奥联盟没通关记 `worldBossLockedDay`；入口横幅找不到同样记 lockedDay，不反复戳。`autoWorldBoss` 默认关；接入 `dailyTodoToday`（挡路）/ `manageDailyAuto`（塔 → 超级团体战 → 世界首领 → 地下）/ `renderStatus` 的 `data-auto-hint="worldBoss"`。
+- `weeklyRows` 每行带 `setting` + `on`，`renderWeekly` 像 `renderDailyList` 一样在每行右侧画 `<input type="checkbox" data-setting="…">`（自动/取消就地生效，`change` 里统一 `renderWeekly()`；重新勾 `autoWorldBoss` 清今天的记录）；原「前往世界首领」按钮保留；旧的两只独立开关行去掉（开关进每一行）。文案 zh/en 同步（`weeklyBossNote` / `weeklyNote` / 新 `autoWorldBoss*` / `worldBoss*`）。
+
+### 每日异色团体战「点了开始没反应」根因（新包抽签制）
+
+- 新包 `Raids` 改成**当天抽中一个地区**（`drawFrom`/`drawn()`/`block()`）：`block(region)` 对非抽中地区返回 `"Ce n'est pas ton raid du jour."`，点 `[data-raid-go]` 只弹 toast、不启动。前段 `F().regions()` 在云端同步完成（`he.at === today`）之前不过滤，列表会先把所有已通关地区都画出来 → 助手原先「取第一个可点的 `[data-raid-go]`」会在同步回来前点到关都/别的地区 → 被拦 → toast 2.6 秒即移除，12 秒后 `lastRaidToast()` 读空 → 日志只剩「点了开始没反应」。5 分钟后 `he.at` 已是今天、列表只剩抽中的神奥 → 成功（21:37:48 失败 ↔ 21:42:58 成功）。
+- `prioritizeDailyRaid`：列表先等稳定（连续 450ms 候选地区签名不变，最多 10 轮不涨也不再等），再逐个候选地区试；`launchDailyRaid` 点开始后轮询 toast（`readRaidToast` → `runtime.lastRaidToast`），1.4 秒内只弹 toast 无任何结果 = 被 `block` → 抛带 `raidBlocked` 的错（文案「点了开始被游戏拦下（游戏提示：…）」），上层换下一个候选；其他错误仍 5 分钟退避。`lastRaidToast` 优先读轮询存下的那条，错误里能直接看到游戏原文。
+- `COMPATIBLE_APP_BUILDS` 收 `c66a5bfb29`；数据基线暂留 `84d26a2ecc`。
+
+### 传说超级团体战：新包缺 base 宝可梦的诊断 + 规则说明
+
+- 新包 `MegaRaid.needs(boss) = [{text:"Possède {name}", ok: owns(base)}]`：没拥有本周 boss 的 base 时横幅只画 `<span class="warn">🔒 Possède {name}</span>`，没有 `data-raid-drawer="mega"`。`megaRaidAutoTick` 在 `gotoRaidPage` 拿不到抽屉时读 `.rh-hb.mr .warn / .mp-chips .warn`，把缺的名字写成 `megaRaidNeedBase`（「缺宝可梦：{name}」）；只在读不到时退回 `megaRaidNoEntry`。`megaRaidNoEntry` 文案改为「本周进不去（缺对应宝可梦或未通关）」。
+
 ## 261225.4 — 2026-12-25
 
 ### 游戏心跳停更（lastTick 冻住）→ 自动刷新页面：冒险页前台三分钟没动才动手

@@ -26,6 +26,7 @@ const CHAPTERS = [
   // 游戏数据里冠军步骤的 kind 是 "gym"，靠 champion:true 区分（不是 kind:"champion"）。
   { index: 91, region: "kalos", league: true, champion: true, steps: [{ kind: "gym", champion: true, badge: "卡洛斯冠军" }] },
   { index: 36, region: "unova", league: true, champion: true, steps: [{ kind: "gym", champion: true, badge: "合众冠军" }] },
+  { index: 65, region: "sinnoh", league: true, champion: true, steps: [{ kind: "gym", champion: true, badge: "神奥冠军" }] },
 ];
 
 // 2026-12-14 是周一（UTC），用它当"本周"基准。
@@ -37,6 +38,7 @@ function weeklyApi({ chapters = CHAPTERS, settings = {} } = {}) {
     const DATA = { chapters: arguments[0] };
     const settings = arguments[1];
     const t = (key) => key;
+    const ugParisDay = (now = 0) => new Date(now + 36e5).toISOString().slice(0, 10);
     ${block("  function regionChampionDone(save, region) {", "  function currentRegion(save) {")}
     ${block("  // ── 对战塔：按周记账的纯函数", "  function dailyLabelOf(key) {")}
     ${block("  function weeklyRows(save", "  function renderWeekly() {")}
@@ -54,10 +56,31 @@ test("the weekly card lists the three activities the game shows", () => {
   // 塔已经接入了：没成绩、没在跑、没记账 → 「本周可开跑」。
   assert.equal(rows[0].status, "weeklyTowerReady");
   assert.equal(rows[0].locked, false);
-  // 世界首领不代打：状态永远写「助手只送你到页面」，右侧挂「前往」按钮。
-  assert.equal(rows[1].status, "weeklyBossManual");
+  // 261226.1：世界首领也自动化了 —— 没通关神奥时锁着；每行都带行内勾选框的 setting/on。
+  assert.equal(rows[1].status, "weeklyBossLocked");
+  assert.equal(rows[1].locked, true);
   assert.equal(rows[1].action, "wb-open");
+  assert.deepEqual(rows.map((row) => row.setting), ["autoTower", "autoWorldBoss", "autoMegaRaid"]);
+  assert.deepEqual(rows.map((row) => row.on), [false, false, false]);
 });
+
+test("the world boss row follows the switch and today's bookkeeping", () => {
+  const openSave = { adv: { unlocked: 66 } }; // 神奥最后一个联盟章是 65：unlocked 越过即通关
+  const day = apiDay("2026-12-26T12:00:00Z");
+  const row = (settings) => weeklyApi({ settings }).weeklyRows(openSave, Date.parse("2026-12-26T12:00:00Z"))[1];
+  const off = row({});
+  assert.equal(off.status, "weeklyBossReady");
+  assert.equal(off.on, false);
+  assert.equal(off.locked, false);
+  assert.equal(row({ autoWorldBoss: true }).on, true);
+  assert.equal(row({ autoWorldBoss: true, worldBossDoneDay: day }).status, "worldBossDone");
+  assert.equal(row({ autoWorldBoss: true, worldBossLockedDay: day }).status, "worldBossLockedToday");
+  assert.equal(row({ autoWorldBoss: true, worldBossDoneDay: "2026-12-25" }).status, "weeklyBossReady", "昨天的记账不算数");
+});
+
+function apiDay(iso) {
+  return new Date(Date.parse(iso) + 36e5).toISOString().slice(0, 10);
+}
 
 test("the legendary super raid is shown as locked until the Kalos champion badge is in", () => {
   const api = weeklyApi();
@@ -70,15 +93,15 @@ test("the legendary super raid is shown as locked until the Kalos champion badge
   assert.equal(open[2].status, "weeklyLegendOpen");
 });
 
-// 261213.2：世界首领那一行永远挂「前往」按钮（助手只导航），
+// 261213.2：世界首领那一行永远挂「前往」按钮（手动导航留着），
 // 团体战那一行改成读自己的按周记账 —— 开关关着时仍然只说「已开放」。
 test("the world boss row always offers a jump button, wherever the switch is", () => {
   const off = weeklyApi().weeklyRows({ adv: {} })[1];
   assert.equal(off.action, "wb-open");
   assert.equal(off.actionLabel, "wbOpen");
-  const on = weeklyApi({ settings: { autoMegaRaid: true } }).weeklyRows({ adv: {} })[1];
-  assert.equal(on.status, "weeklyBossManual", "开着自动化也要说明只送到页面");
-  assert.equal(on.action, "wb-open");
+  const on = weeklyApi({ settings: { autoWorldBoss: true, autoMegaRaid: true } }).weeklyRows({ adv: {} })[1];
+  assert.equal(on.action, "wb-open", "自动化不影响手动导航按钮");
+  assert.equal(on.on, true);
 });
 
 test("the mega raid row reports this week's bookkeeping", () => {

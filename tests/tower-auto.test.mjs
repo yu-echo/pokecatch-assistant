@@ -294,7 +294,9 @@ test("the tower is scheduled after candy and bloc, and never during a raid", () 
 });
 
 test("the weekly switch exists, and re-ticking it clears this week's skip", () => {
-  assert.ok(template.includes('data-setting="autoTower"'), "the panel needs the switch");
+  // 261226.1：开关从独立一行挪进每周玩法每行右侧的勾选框（`setting` → `data-setting`）。
+  assert.ok(template.includes('setting: "autoTower"'), "the weekly row must carry the switch key");
+  assert.ok(template.includes('data-setting="${row.setting}"'), "the weekly row renders its own checkbox");
   assert.ok(template.includes('data-auto-hint="tower"'), "and a place to say why it is not moving");
   const change = template.slice(
     template.indexOf('panel.addEventListener("change"'),

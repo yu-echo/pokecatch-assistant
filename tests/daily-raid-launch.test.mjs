@@ -51,6 +51,7 @@ const FUNCTIONS = [
   "selectFirstDailyRaidAllies",
   "raidSetupStatus",
   "raidStartOutcome",
+  "readRaidToast",
   "lastRaidToast",
   "launchDailyRaid",
 ];
@@ -81,6 +82,7 @@ function raidWorld(options = {}) {
     confirmEvery: Boolean(options.confirmEvery),
     teamPanelOnce: Boolean(options.teamPanelOnce),
     noResponse: Boolean(options.noResponse),
+    silent: Boolean(options.silent),
     seq: [],
     goClicks: 0,
   };
@@ -109,7 +111,7 @@ function raidWorld(options = {}) {
   // 复刻 `ba(pa)`（点「开始」的那段）：先确认框（需要的话），再查队伍、查盟友槽。
   const resolveStart = () => {
     if (game.noResponse) {
-      game.toast = game.toast || "Choisis 2 alliés";
+      if (!game.silent) game.toast = game.toast || "Choisis 2 alliés";
       return;
     }
     if (game.teamPanelOnce) { game.teamPanelOnce = false; game.teamOpen = true; game.seq.push("team-panel"); return; }
@@ -284,13 +286,28 @@ test("点开始后弹配队面板（游戏认为队伍空了）：优化并关�
   assert.equal(world.game.seq.filter((item) => item === "optimize").length, 2, "开场补一次 + 面板弹出来后再补一次");
 });
 
-test("点了开始只弹一条提示（被游戏拦下）：报错要带出游戏原话，交给调用方推迟", async () => {
+// 261226.1：toast 只活 2.6 秒、会自己消失 —— 轮询里一见到就收手并带回游戏原话
+// （`error.raidBlocked` 让上层换下一个候选地区；不再干等 12 秒后读一条已经没了的 toast）。
+test("点了开始只弹一条提示（被游戏拦下）：马上收手，报错带出游戏原话并标 raidBlocked", async () => {
   const world = raidWorld({ free: [true, true], noResponse: true, toast: "Choisis 2 alliés" });
   const flow = loadRaidFlow(world);
   await assert.rejects(
     () => flow.launchDailyRaid(world.root, "kanto"),
-    /点了开始没反应（游戏提示：Choisis 2 alliés）/,
-    "把游戏的 toast 抄进错误，下次一眼能看出拦在哪",
+    (error) => {
+      assert.match(error.message, /点了开始被游戏拦下（游戏提示：Choisis 2 alliés）/,
+        "把游戏的 toast 抄进错误，下次一眼能看出拦在哪");
+      assert.equal(error.raidBlocked, true, "上层据此换下一个候选地区，而不是直接退避");
+      return true;
+    },
+  );
+});
+
+test("点了开始既没弹框也没 toast：12 秒后才报「点了开始没反应」", async () => {
+  const world = raidWorld({ free: [true, true], noResponse: true, silent: true });
+  const flow = loadRaidFlow(world);
+  await assert.rejects(
+    () => flow.launchDailyRaid(world.root, "kanto"),
+    /点了开始没反应$/,
   );
 });
 
