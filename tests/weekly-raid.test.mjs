@@ -35,8 +35,7 @@ test("the world boss / mega raid selectors match the game bundle", () => {
   assert.ok(CONSTS.includes('follow: "[data-mr-follow]"'));
 });
 
-const WB_PAGE = block("  function wbPageOpen() {", "  // 世界首领：地图 → 神奥页签");
-const WB_OPEN = block("  async function openWorldBoss() {", "  // 活动首页 → 世界首领子页");
+const WB_PAGE = block("  function wbPageOpen() {", "  // 活动首页 → 世界首领子页");
 const WB_VIEW = block("  async function worldBossOpenView() {", "  // 传说超级团体战");
 const WB_TICK = WB_VIEW.slice(WB_VIEW.indexOf("  async function worldBossAutoTick() {"));
 
@@ -47,16 +46,12 @@ test("recognising the world boss page uses both of its two views, and clicks not
   assert.ok(!WB_PAGE.includes("pacedClick("), "认页面不许点东西");
 });
 
-test("the world boss map helper only navigates — it never throws the punch", () => {
-  assert.ok(!WB_OPEN.includes("data-wb-atk"), "地图导航不碰攻击键");
-  assert.ok(!WB_OPEN.includes("data-wb-cap"), "也不碰捕获结算键");
-  assert.ok(!WB_OPEN.includes("WORLD_BOSS.go"), "连 [data-wbz-go] 都不点");
-  const clicks = WB_OPEN.match(/pacedClick\(/g) || [];
-  assert.equal(clicks.length, 2, "只点两下：神奥地图标签 + 世界首领地图条目");
-  assert.ok(WB_OPEN.includes('data-ch="Z${WORLD_BOSS.id}"'), "地图条目按 Z<id> 找");
-  assert.ok(WB_OPEN.includes('classList.contains("lz-seal")'), "碑文封印要如实报出来，不能硬点");
-  assert.ok(WB_OPEN.includes("await openChapterMap()"), "复用已有的地图打开逻辑");
-  assert.ok(WB_OPEN.includes('autoNote("worldboss"'), "面板上要说「已经切过去了」");
+// 261226.2：用户要求删掉「前往世界首领」按钮 —— 面板不再有地图导航，世界首领只靠行内勾选框。
+test("there is no go-to-world-boss button or map helper any more", () => {
+  assert.ok(!template.includes("openWorldBoss"));
+  assert.ok(!template.includes("wb-open"));
+  assert.ok(!template.includes("wbOpen"));
+  assert.ok(!template.includes("wbOpened"));
 });
 
 // 261226.1：世界首领接入自动化。护盾期点 `[data-wb-atk]`（游戏 `autoTeam` 自动填队），
@@ -166,24 +161,15 @@ test("the panel gives the mega raid a switch, a hint slot and a real status row"
   assert.ok(template.includes("autoNoteOf(\"megaRaid\")"), "提示位要接上运行时笔记");
   assert.ok(template.includes("autoNoteOf(\"worldBoss\")"), "世界首领的提示位也要接上");
   const rows = block("  function weeklyRows(save", "  function renderWeekly() {");
-  assert.ok(rows.includes('action: "wb-open"'), "世界首领那一行挂一个「前往」按钮");
+  assert.ok(!rows.includes("wb-open"), "261226.2 起世界首领行不再挂「前往」按钮");
   assert.ok(rows.includes("settings.megaRaidDoneWeek === week"), "团体战那一行读自己的记账");
   const render = block("  function renderWeekly() {", "  function renderPanel(");
-  assert.ok(render.includes("row.action"), "渲染时要画出按钮");
-});
-
-test("the go-to-world-boss button goes through exclusive like the other automation", () => {
-  const at = template.indexOf('else if (action === "wb-open")');
-  assert.ok(at > 0, "动作链里要接上 wb-open");
-  const body = template.slice(at, at + 500);
-  assert.ok(body.includes("exclusive("), "点击要串行，别和自动化抢屏幕");
-  assert.ok(body.includes("await openWorldBoss()"));
-  assert.ok(!body.includes("pacedClick("), "这里只管导航，点击都在 openWorldBoss 里");
+  assert.ok(!render.includes("row.action"), "渲染时不再画动作按钮（三个玩法都只有勾选框）");
 });
 
 test("both languages have the new weekly raid labels", () => {
   for (const key of [
-    "weeklyBossManual", "weeklyLegendReady", "wbOpen", "wbOpened",
+    "weeklyBossManual", "weeklyLegendReady",
     "autoMegaRaid", "autoMegaRaidOn", "autoMegaRaidNote", "megaRaidTodo",
     "megaRaidLocked", "megaRaidNoEntry", "megaRaidRunning", "megaRaidDone",
     "megaRaidWait", "megaRaidNoEnter", "megaRaidJoined",

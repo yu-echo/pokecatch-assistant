@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch Assistant / 全图鉴与推图助手
 // @namespace    local.pokecatch.assistant
-// @version      261226.1
+// @version      261226.2
 // @description  Bilingual story, Pokédex, roaming, team and berry automation / 中英双语推图、图鉴、神兽、队伍和果子自动化。
 // @match        https://pokecatch-online.netlify.app/*
 // @match        https://pokecatch-online.pages.dev/*
@@ -26,7 +26,7 @@
   const LOG_KEY = "pca.logs.v1";
   const SESSION_KEY = "pca.session.v1";
   const PANEL_ID = "pca-panel";
-  const VERSION = "261226.1";
+  const VERSION = "261226.2";
   // 私人构建：指自己的仓库。上游 stdAri/pokecatch-assistant 停在 v0.17.4（2026-11-21 后无提交），
   // 那个版本的数据基线早就对不上线上游戏，链接再指过去只会把人带进坑里。
   const PROJECT_URL = "https://github.com/yu-echo/pokecatch-assistant";
@@ -303,8 +303,6 @@
       worldBossDone: "今日已打完",
       worldBossLockedToday: "今天去不了（活动页没入口）",
       weeklyPending: "待接入",
-      wbOpen: "前往世界首领",
-      wbOpened: "已切到世界首领页",
       autoWorldBoss: "世界首领 · 阿尔宙斯",
       autoWorldBossOn: "每周自动打世界首领（护盾期 3 次 / 破盾后进捕获战）",
       autoWorldBossNote: "活动页首页的「世界首领」横幅 → 子页。护盾期点游戏自己的「攻击」（编队由游戏按当日未休息的最强个体自动填，每天 3 次，每次等存档 wb.n 加一才点下一次）；破盾后的 24 小时点「挑战阿尔宙斯 / Réessayer」进区域 493 的捕获战。每天记一次，第二天接着来。",
@@ -673,8 +671,6 @@
       worldBossDone: "done for today",
       worldBossLockedToday: "cannot go today (no entry on the events page)",
       weeklyPending: "not wired up",
-      wbOpen: "Open the world boss",
-      wbOpened: "Switched to the world boss page",
       autoWorldBoss: "World boss · Arceus",
       autoWorldBossOn: "Fight the world boss every day (3 shield attacks / capture after the shield breaks)",
       autoWorldBossNote: "Events home → the world boss banner → its sub-page. During the shield it taps the game's own Attack (the team is auto-filled with your strongest rested Pokémon, 3 a day, and the next tap only happens once wb.n ticks up); in the 24 h after the shield falls it taps Fight Arceus / Réessayer to enter the capture battle in zone 493. One mark per day, back again tomorrow.",
@@ -12480,29 +12476,6 @@
       || document.querySelector(WORLD_BOSS.atk));
   }
 
-  // 世界首领：地图 → 神奥页签 → `data-ch="Z493"` 条目 → `.wb-view`。
-  // 它不在 DATA.specialZones 里（那张表只有 56 个带条件的传说地点），
-  // 所以不能复用 enterSpecialZone，只能按 id 走同一条地图路径。
-  async function openWorldBoss() {
-    if (wbPageOpen()) return true;
-    await openChapterMap();
-    const region = await waitFor(
-      () => document.querySelector(`#map-root [data-rg="${WORLD_BOSS.region}"]`),
-      { label: "神奥地图标签", timeout: 8_000 },
-    );
-    if (!region.classList.contains("open")) await pacedClick(region, "神奥地图标签");
-    const row = await waitFor(
-      () => document.querySelector(`#map-root .mp-row[data-ch="Z${WORLD_BOSS.id}"]`),
-      { label: "世界首领地图条目", timeout: 8_000 },
-    );
-    if (row.classList.contains("lz-seal")) throw new Error("世界首领还在碑文封印里，请先在游戏中解开");
-    await pacedClick(row, "世界首领地图条目");
-    await waitFor(wbPageOpen, { label: "世界首领页", timeout: 8_000 });
-    autoNote("worldboss", t("wbOpened"));
-    log("每周玩法：已切到世界首领页");
-    return true;
-  }
-
   // 活动首页 → 世界首领子页。横幅 `[data-wb-go]` 只在游戏自己渲染出来时才有
   // （`WorldBossView.enter(() => ye("wb"))` 才切子页）；护盾期/捕获期都会画这张 `go` 横幅。
   async function worldBossOpenView() {
@@ -13737,8 +13710,6 @@
         locked: bossLocked,
         setting: "autoWorldBoss",
         on: Boolean(settings.autoWorldBoss),
-        action: "wb-open",
-        actionLabel: t("wbOpen"),
       },
       {
         key: "legendraid",
@@ -13764,7 +13735,7 @@
     const startedAt = performance.now();
     let save = null;
     try { save = readSave(); } catch { /* 读不到就当没通关，标成锁着 */ }
-    const html = weeklyRows(save).map((row) => `<div class="pca-weekly-item ${row.locked ? "locked" : ""} ${row.on ? "" : "off"}" data-weekly="${row.key}"><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.cycle)}</small><span class="pca-weekly-state">${escapeHtml(row.status)}</span>${row.action ? `<button class="pca-btn pca-mini" data-act="${row.action}">${escapeHtml(row.actionLabel)}</button>` : ""}<input type="checkbox" data-setting="${row.setting}" title="${escapeHtml(row.label)}" aria-label="${escapeHtml(row.label)}" ${row.on ? "checked" : ""}></div>`).join("");
+    const html = weeklyRows(save).map((row) => `<div class="pca-weekly-item ${row.locked ? "locked" : ""} ${row.on ? "" : "off"}" data-weekly="${row.key}"><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.cycle)}</small><span class="pca-weekly-state">${escapeHtml(row.status)}</span><input type="checkbox" data-setting="${row.setting}" title="${escapeHtml(row.label)}" aria-label="${escapeHtml(row.label)}" ${row.on ? "checked" : ""}></div>`).join("");
     if (host.dataset.sig !== html) {
       host.dataset.sig = html;
       host.innerHTML = html;
@@ -14926,22 +14897,6 @@
         else navigator.clipboard.writeText(ids.map((id) => `#${id}`).join(","))
           .then(() => log(`${t("dexCopied")}（${ids.length}）`))
           .catch((error) => log(`复制缺失编号失败：${error.message}`, "error"));
-      } else if (action === "wb-open") {
-        // 手动导航按钮：带你到世界首领页。自动打由行内勾选框（autoWorldBoss → worldBossAutoTick）负责；
-        // 目标正在跑（推图 / 收集 / 神兽）时不抢屏：切走地图会把那一轮打乱。
-        if (runtime.mode !== "idle" && !runtime.paused) {
-          log("先停下当前的推图 / 收集，再点「前往世界首领」", "error");
-        } else {
-          exclusive(t("wbOpen"), async () => {
-            try {
-              await openWorldBoss();
-            } catch (error) {
-              log(`世界首领入口没找到：${error.message}`, "error");
-              autoNote("worldboss", error.message);
-            }
-            renderWeekly();
-          });
-        }
       }
     });
 

@@ -59,7 +59,7 @@ test("the weekly card lists the three activities the game shows", () => {
   // 261226.1：世界首领也自动化了 —— 没通关神奥时锁着；每行都带行内勾选框的 setting/on。
   assert.equal(rows[1].status, "weeklyBossLocked");
   assert.equal(rows[1].locked, true);
-  assert.equal(rows[1].action, "wb-open");
+  assert.equal(rows[1].action, undefined, "261226.2 起没有「前往世界首领」按钮");
   assert.deepEqual(rows.map((row) => row.setting), ["autoTower", "autoWorldBoss", "autoMegaRaid"]);
   assert.deepEqual(rows.map((row) => row.on), [false, false, false]);
 });
@@ -93,14 +93,13 @@ test("the legendary super raid is shown as locked until the Kalos champion badge
   assert.equal(open[2].status, "weeklyLegendOpen");
 });
 
-// 261213.2：世界首领那一行永远挂「前往」按钮（手动导航留着），
-// 团体战那一行改成读自己的按周记账 —— 开关关着时仍然只说「已开放」。
-test("the world boss row always offers a jump button, wherever the switch is", () => {
+// 261226.2：世界首领行没有任何动作按钮（无论开关开没开），只留勾选框；团体战行读自己的按周记账。
+test("the world boss row carries no action button, whatever the switch says", () => {
   const off = weeklyApi().weeklyRows({ adv: {} })[1];
-  assert.equal(off.action, "wb-open");
-  assert.equal(off.actionLabel, "wbOpen");
+  assert.equal(off.action, undefined);
+  assert.equal(off.actionLabel, undefined);
   const on = weeklyApi({ settings: { autoWorldBoss: true, autoMegaRaid: true } }).weeklyRows({ adv: {} })[1];
-  assert.equal(on.action, "wb-open", "自动化不影响手动导航按钮");
+  assert.equal(on.action, undefined, "自动化开关不挂按钮");
   assert.equal(on.on, true);
 });
 

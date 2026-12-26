@@ -1,5 +1,12 @@
 # Changelog
 
+## 261226.2 — 2026-12-26
+
+### 去掉「前往世界首领」按钮
+
+- 按用户要求删除每周玩法世界首领行的「前往」按钮：`weeklyRows` 不再带 `action:"wb-open"` / `actionLabel`，`renderWeekly` 去掉 `row.action` 按钮分支，动作链里的 `wb-open` 分支、`openWorldBoss()`（地图 → 神奥页签 → `Z493`）以及文案 `wbOpen` / `wbOpened`（zh/en）一并删掉。世界首领只由行内勾选框 `autoWorldBoss` → `worldBossAutoTick` 驱动。
+- 测试：`tests/weekly-raid.test.mjs` 删 `WB_OPEN` 切片与两条旧断言，改为断言模板里不存在 `openWorldBoss` / `wb-open` / `wbOpen` / `wbOpened`；`tests/weekly-panel.test.mjs` 改为断言世界首领行 `action` 为 `undefined`。
+
 ## 261226.1 — 2026-12-26
 
 ### 世界首领接入自动化 + 每周玩法行内勾选框（同每日清单）
